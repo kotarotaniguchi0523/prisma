@@ -50,6 +50,8 @@ component App:
   state gaveUp = false
   state saving = allSaved()
   state tries = untried()
+  // 何拍めか。1拍ごとに、数えてから1回ずつ進める
+  state beat = 0
   state waiting: Waiting[] = []
   // ペンの線が、いま通っているマス。編集画面に置くと、ペンが動くたびに画面を全部描き直すので、ここに置く
   state trail: At[] = []
@@ -73,6 +75,8 @@ component App:
   derive isBrokenChart = broken.some(c => isSame(c, canvas))
   derive isOccupied = working != none || !waiting.isEmpty() || library != "open"
   derive busy = isOccupied || !isLoaded
+  derive needsReading = reading != none || !unread(work, canvases, broken).isEmpty()
+  derive hasSteps = working != none || needsReading || saving.writing != none
   derive viewed = `${top(nav).id} ${chart.id}`
 
   // 題名、色、消した印など、編み地と下書きのほかを変える
@@ -119,6 +123,7 @@ component App:
         send removed = removeFile(name=workFile(id))
   // 計算の上限を超えると、その計算は無かったことになる。先に数えておけば、次のこまで気づける
   action countTries:
+    beat = beat + 1
     tries = Tries(working=working == none ? 0 : tries.working + 1, reading=reading == none ? 0 : tries.reading + 1, writing=saving.writing == none ? 0 : tries.writing + 1)
   // どうしても上限を超える所は、止まったままにせず、あきらめて知らせる
   action giveUpWorking:
@@ -282,20 +287,21 @@ component App:
 
   task beginReading mount:
     after(1, readAgain)
-  // 画面の1こまごとに進める仕事は、アプリを離れると止まる。離れた直後に書き終えられるように、時計で進める
-  task readSteps when reading != none || !unread(work, canvases, broken).isEmpty():
-    every(16, readNext)
-  task workSteps when working != none:
-    every(16, keepWorking)
+  // 大きい編み地の仕事は、拍ごとに少しずつ進める。画面のこまに合わせると、アプリを離れた直後に書き終えられない。
+  // 進めるのは拍の1ミリ秒後、次の拍は8ミリ秒後なので、どんなに遅れても、数えるのと進めるのは必ず交互になる
+  task beats when hasSteps key=beat:
+    after(8, countTries)
+  task readSteps when needsReading key=beat:
+    after(1, readNext)
+  task workSteps when working != none key=beat:
+    after(1, keepWorking)
+  task writeSteps when saving.writing != none key=beat:
+    after(1, writeOn)
   task waitingSteps when working == none && !waiting.isEmpty():
     after(1, startWaiting)
   // 直すたびに書かず、少しのあいだの直しをまとめて書く
   task saveSteps when !saving.queue.isEmpty() && saving.writing == none && saving.sending == 0 && saving.pace != "held":
     after(saving.pace == "now" ? 1 : 500, saveNext)
-  task tryCounting when working != none || reading != none || saving.writing != none:
-    every(16, countTries)
-  task writeSteps when saving.writing != none:
-    every(16, writeOn)
   task releaseSoon when saving.writing == none && !isOccupied && canvases.some(c => c.work != openId && isWritten(ownerOf(works, c), c)):
     after(1, releaseCanvases)
   // 新しい図は、段がそろってから見せる
