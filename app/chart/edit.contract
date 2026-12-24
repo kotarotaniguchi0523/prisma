@@ -193,6 +193,15 @@ fn tiledBy(edit: Edit, fabric: Fabric, row: Row, number: number) -> Row = match 
 fn spotted(stitch: Stitch, offset: number, columns: number, across: number, mark: number) -> Stitch = offset < 0 || offset >= columns * across ? stitch : stitch with { spot: Spot(mark=mark, column=offset % columns + 1) }
 fn nextRepeat(fabric: Fabric) -> number = largest(fabric.repeats.map(r => r.id)) + 1
 
+// ペンでなぞった直しか
+fn isStroke(edit: Edit) -> bool = match edit {
+  case Draw(cells, symbol) => true,
+  case Dye(cells, yarn) => true,
+  case Put(targets) => true,
+  case Stain(targets, yarn) => true,
+  case _ => false,
+}
+
 // できない直しなら、その理由。できるなら空の文字
 fn refusalOf(fabric: Fabric, edit: Edit) -> string = match edit {
   case Move(block, to) => stampRefusal(fabric, block, to),

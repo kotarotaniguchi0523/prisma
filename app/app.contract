@@ -1,4 +1,4 @@
-use { Edit, Job, started, advanced, finished, result } from "./chart/edit.contract"
+use { Edit, Job, started, advanced, finished, isStroke, result } from "./chart/edit.contract"
 use { Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCanvas, isSame, newWork, nextChartId, nextWorkId, ownerOf, shownChart, withCanvas, withChart, withNewChart, withWork } from "./chart/work.contract"
 use { samples } from "./chart/samples.contract"
 use { isStuck, settledTries } from "./chart/fabric.contract"
@@ -25,10 +25,14 @@ routes nav:
 // 大きい編み地は、画面の1こまごとに何段かずつ直す。直し終わったら、作品 work の図 chart に入れる。
 // chart は、まだ作品にない新しい図のこともある。途中の姿は、取り消しの履歴に残さない
 type Working = { job: Job, work: number, chart: Chart }
+// 前の線の直しが終わるのを待っている、ペンの線
+type Waiting = { edit: Edit, canvas: Canvas }
 // いまの所を、続けて何回やってみたか。大きい値の中に入れると、数えるだけで重くなるので、分けて持つ
 type Tries = { working: number, reading: number, writing: number }
 fn untried() -> Tries = Tries(working=0, reading=0, writing=0)
 type Clock = { epochAtZero: number }
+
+fn isDrawing(working: Working?) -> bool = match working { case some(w) => isStroke(w.job.edit), case none => true }
 
 component App:
   // 前に残した作品を並べ終わる（open になる）までは、何も作れず、何も書かない
@@ -46,6 +50,7 @@ component App:
   state gaveUp = false
   state saving = allSaved()
   state tries = untried()
+  state waiting: Waiting[] = []
   // ペンの線が、いま通っているマス。編集画面に置くと、ペンが動くたびに画面を全部描き直すので、ここに置く
   state trail: At[] = []
   // 編み始めの右下から見せ終わった画面
@@ -66,7 +71,7 @@ component App:
   derive canvas = canvases.find(c => isSame(c, emptyCanvas(openId, chart.id))) ?? emptyCanvas(openId, chart.id)
   derive isLoaded = canvases.some(c => isSame(c, canvas))
   derive isBrokenChart = broken.some(c => isSame(c, canvas))
-  derive isOccupied = working != none || library != "open"
+  derive isOccupied = working != none || !waiting.isEmpty() || library != "open"
   derive busy = isOccupied || !isLoaded
   derive viewed = `${top(nav).id} ${chart.id}`
 
@@ -119,6 +124,9 @@ component App:
   action giveUpWorking:
     tries = untried()
     working = none
+    waiting = []
+    stopStroke()
+  action stopStroke:
     trail = []
     gaveUp = true
   action giveUpReading(canvas: Canvas):
@@ -236,10 +244,24 @@ component App:
           canvases = canvases.concat([canvasOf(next.work, next.chart.id, fabric) with { isSaved: false }])
     else:
       working = some(next)
-  // 前の直しが終わるまでは、次の直しを始めない
+  // 前の直しが終わるまでは、次の直しを始めない。続けて素早く描いた線だけは、順番に待たせる
   action editFabric(edit: Edit):
     if !busy:
       start(Working(job=started(edit, canvas.now.fabric), work=openId, chart=chart))
+    else:
+      if isLoaded && isStroke(edit) && isDrawing(working):
+        waiting = waiting.concat([Waiting(edit=edit, canvas=emptyCanvas(openId, chart.id))])
+      else:
+        trail = []
+  action startWaiting:
+    match waiting.at(0):
+      case some(next)
+        let owner = ownerOf(works, next.canvas)
+        let own = canvases.find(c => isSame(c, next.canvas)) ?? next.canvas
+        waiting = waiting.slice(1)
+        start(Working(job=started(next.edit, own.now.fabric), work=own.work, chart=owner.charts.find(c => c.id == own.chart) ?? shownChart(owner)))
+      case none
+        waiting = []
   // 新しい図 added を、編み地 fabric を edit で直した形で足す
   action make(added: Chart, fabric: Fabric, edit: Edit):
     if !isOccupied:
@@ -260,18 +282,21 @@ component App:
 
   task beginReading mount:
     after(1, readAgain)
+  // 画面の1こまごとに進める仕事は、アプリを離れると止まる。離れた直後に書き終えられるように、時計で進める
   task readSteps when reading != none || !unread(work, canvases, broken).isEmpty():
-    every(frame, readNext)
+    every(16, readNext)
   task workSteps when working != none:
-    every(frame, keepWorking)
+    every(16, keepWorking)
+  task waitingSteps when working == none && !waiting.isEmpty():
+    after(1, startWaiting)
   // 直すたびに書かず、少しのあいだの直しをまとめて書く
   task saveSteps when !saving.queue.isEmpty() && saving.writing == none && saving.sending == 0 && saving.pace != "held":
     after(saving.pace == "now" ? 1 : 500, saveNext)
   task tryCounting when working != none || reading != none || saving.writing != none:
-    every(frame, countTries)
+    every(16, countTries)
   task writeSteps when saving.writing != none:
-    every(frame, writeOn)
-  task releaseSoon when saving.writing == none && working == none && canvases.some(c => c.work != openId && isWritten(ownerOf(works, c), c)):
+    every(16, writeOn)
+  task releaseSoon when saving.writing == none && !isOccupied && canvases.some(c => c.work != openId && isWritten(ownerOf(works, c), c)):
     after(1, releaseCanvases)
   // 新しい図は、段がそろってから見せる
   task placeAtStart when !busy && top(nav).name == "work" && shownFromStart != viewed:
@@ -299,6 +324,7 @@ component App:
     eraseChart
     flipChart
     editFabric
+    stopStroke
     addWork
     addChart
 

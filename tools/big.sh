@@ -69,8 +69,10 @@ component App:
   action check:
     refusal = \`\${refusalOf(f, $edit)} \${shapeRefusal(f, shapeTo(f, steep, steep, 1))} \${remedies(f, 3).length}\`
   action ask:
+    tries = 0
     job = started($edit, f)
   action hand:
+    tries = 0
     writing = writingOf(canvasOf(1, 1, f), 0.75)
     canvas = canvasOf(1, 1, f)
   action write:
@@ -78,6 +80,7 @@ component App:
   action put:
     work = withWritten(work, writing)
   action open:
+    tries = 0
     reading = readingOf(work, shownChart(work))
   action read:
     reading = readOn(reading, tries)

@@ -79,6 +79,7 @@ component ChartEditor:
     putWork: action(Work)
     putCanvas: action(Canvas)
     editFabric: action(Edit)
+    stopStroke: action()
     trail: At[]
     follow: action(At[])
   state doing = Doing.Drawing
@@ -145,17 +146,22 @@ component ChartEditor:
   action cancelled:
     follow([])
   action traced(points: string):
-    let cells = cellsAlong(sheet, numbersIn(points))
+    // 1つの点が、およそ12文字。3000マスほどを1本で塗ると、マスに直すだけで上限を超える
+    if points.length > 36000:
+      stopStroke()
+    else:
+      passStroke(cellsAlong(sheet, numbersIn(points)))
+  action passStroke(cells: At[]):
     let at = cells.at(0) ?? At(row=0, column=0)
     // 描く時と塗る時は、直し終わるまで、なぞった所を見せておく
     follow([])
-    if !cells.isEmpty() && !busy:
+    if !cells.isEmpty():
       match doing:
         case Placing(block, copying)
           let edit = copying ? Edit.Copy(block, at) : Edit.Move(block, at)
           let problem = refusalOf(fabric, edit)
           placeProblem = problem
-          if problem == "":
+          if problem == "" && !busy:
             doing = Doing.Enclosing
             editFabric(edit)
         case Dyeing(chosen)

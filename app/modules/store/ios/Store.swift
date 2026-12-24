@@ -1,12 +1,14 @@
 import ExactAppModules
 import Foundation
+import UIKit
 
 import struct ExactModules.CallContext
 
 // Exact のモジュールは、決められたクラスを継ぐ形でしか書けない。ファイルの読み書きは、下にある関数に分ける。
 final class StoreModule: ExactModule {
   func loadFiles(context: CallContext, args: LocalStore_LoadFilesArgs) async throws -> String {
-    try await Task.detached { try joinedFiles(in: worksFolder()) }.value
+    await MainActor.run { _ = leaving }
+    return try await Task.detached { try joinedFiles(in: worksFolder()) }.value
   }
 
   func saveFile(context: CallContext, args: LocalStore_SaveFileArgs) async throws -> Bool {
@@ -25,6 +27,22 @@ final class StoreModule: ExactModule {
       try FileManager.default.removeItem(at: file)
       return true
     }.value
+  }
+}
+
+// 直してすぐアプリを離れても、書き終えられるように、しばらく動き続ける。最初に使った時から見張る
+@MainActor private let leaving = NotificationCenter.default.addObserver(
+  forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main
+) { _ in
+  MainActor.assumeIsolated { stayAwake() }
+}
+
+@MainActor private func stayAwake() {
+  let app = UIApplication.shared
+  let work = app.beginBackgroundTask(withName: "作品の保存")
+  Task { @MainActor in
+    try? await Task.sleep(nanoseconds: 5_000_000_000)
+    app.endBackgroundTask(work)
   }
 }
 
