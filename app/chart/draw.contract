@@ -1,7 +1,7 @@
 use { Symbol, loopsMade } from "./symbol.contract"
 use { Row, distinct, waiting } from "./fabric.contract"
 use { At, Block, Edge, Fabric } from "./shape.contract"
-use { Placed, placed, startsOf, workedFrom, workedTo } from "./placement.contract"
+use { Placed, placed, startsOf, workedFrom, workedTo, tornColumns, waitingCells } from "./placement.contract"
 
 // 記号と編み図の線。SVG の path の文字列を作る。左上が原点になるのは、ここから先だけ。
 // iPad の SVG は viewBox を後から変えられないので、拡大の倍率も、ここで座標に掛ける。
@@ -91,7 +91,7 @@ fn rowLines(sheet: Sheet, row: Row, top: number) -> string = placed(row).filter(
 fn rowDots(sheet: Sheet, row: Row, top: number) -> string = row.made == row.width ? "" : placed(row).filter(p => loopsMade(p.stitch.symbol) == 0).map(p => inkOf(sheet, p, top).dot).join("")
 fn inkOf(sheet: Sheet, at: Placed, top: number) -> Glyph = glyphOf(at.stitch.symbol, leftOf(sheet, at.column, at.width) + sheet.wide / 2, top + sheet.tall / 2, sheet.wide / 44)
 // 切れた記号の印
-fn rowTorn(sheet: Sheet, row: Row) -> string = row.torn.map(p => `M${n2(leftOf(sheet, row.start + p, 1))} 0h${n2(sheet.wide * 0.32)}l${n2(sheet.wide * -0.32)} ${n2(sheet.wide * 0.32)}z`).join("")
+fn rowTorn(sheet: Sheet, row: Row) -> string = tornColumns(row).map(c => `M${n2(leftOf(sheet, c, 1))} 0h${n2(sheet.wide * 0.32)}l${n2(sheet.wide * -0.32)} ${n2(sheet.wide * 0.32)}z`).join("")
 
 fn rowGrid(sheet: Sheet, row: Row) -> string = `${edgeOver(sheet, row)}${waitingCells(row).map(c => `M${n2(leftOf(sheet, c, 1))} 0v${n2(sheet.tall)}`).join("")}${placed(row).map(p => `M${n2(leftOf(sheet, p.column, p.width))} 0v${n2(sheet.tall)}`).join("")}`
 
@@ -100,8 +100,7 @@ fn edgeOver(sheet: Sheet, row: Row) -> string:
   let starts = [row.start].concat(row.gaps.map(g => g + 1))
   let ends = row.gaps.concat([row.start + row.width])
   starts.map((from, i) => ends.at(i) == some(from) ? "" : `M${n2(leftOf(sheet, ends.at(i) ?? from, 0))} 0H${n2(leftOf(sheet, from, 0))}`).join("")
-// 引き返し編みで休む目のマスと、そこに入れる薄い斜線（仮決め10）
-fn waitingCells(row: Row) -> number[] = waiting(row) == 0 ? [] : range(workedFrom(row) - row.start).map(i => row.start + i).concat(range(row.start + row.width - 1 - workedTo(row)).map(i => workedTo(row) + 1 + i)).filter(c => !row.gaps.includes(c))
+// 引き返し編みで休む目のマスに入れる、薄い斜線（仮決め10）
 fn rowRest(sheet: Sheet, row: Row) -> string = waitingCells(row).map(c => `M${n2(leftOf(sheet, c, 1))} ${n2(sheet.tall)}L${n2(leftOf(sheet, c, 0))} 0M${n2(leftOf(sheet, c, 1))} ${n2(sheet.tall / 2)}L${n2(leftOf(sheet, c, 1) + sheet.wide / 2)} 0M${n2(leftOf(sheet, c, 1) + sheet.wide / 2)} ${n2(sheet.tall)}L${n2(leftOf(sheet, c, 0))} ${n2(sheet.tall / 2)}`).join("")
 
 // 10目と10段ごとの、少し濃い線

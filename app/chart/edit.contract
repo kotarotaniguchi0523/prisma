@@ -1,7 +1,7 @@
 use { Symbol, cellsWide } from "./symbol.contract"
 use { Stitch, Row, Spot, distinct, largest, plain, rowsPerFrame, reversed, rowAt, knitOver, loopsOf, reconnected, turned, filled, castOn, many, markOf, repeatIn, waitingFor, waiting } from "./fabric.contract"
 use { Edge, Step, edgeOf, At, Block, Repeat, Fabric, cutRow, cutCells, aligned, topDrop, unevenRows, unfit, rowsOf, spotWithin } from "./shape.contract"
-use { Cell, cellsOf, startOf, arranged, laidOut, workedFrom, workedTo } from "./placement.contract"
+use { Cell, cellsOf, startOf, arranged, laidOut, workedFrom, workedTo, tornColumns } from "./placement.contract"
 use { mirroredPart, mirroredStitch, mirroredLeft, mirroredRight } from "./mirror.contract"
 
 // 編み地の直し。domain の ranges.sou、rows.sou、repeat.sou、mirror.sou、edges.sou にあたる。
@@ -30,9 +30,9 @@ enum Edit =
   // 囲んだ所を編まずに残して返す、残した所も編む
   | Rest(block: Block)
   | Unrest(block: Block)
-  // row 段めから上で、column の目をなくす、column に目を足す
-  | Lose(row: number, column: number)
-  | Gain(row: number, column: number)
+  // row 段めから上で、columns の目をなくす、columns のマスの手前に目を足す
+  | Lose(row: number, columns: number[])
+  | Gain(row: number, columns: number[])
   | FlipAll
 
 // === 1段の答え ===
@@ -63,8 +63,8 @@ fn turnoutsOf(edit: Edit, fabric: Fabric, row: Row, number: number, firstId: num
   case Grow(rows) => [Turnout(row=row, changed=false)],
   case Rest(block) => isIn(block, number) ? resized(edit, fabric, row, number, firstId) : [Turnout(row=row, changed=false)],
   case Unrest(block) => isIn(block, number) ? resized(edit, fabric, row, number, firstId) : [Turnout(row=row, changed=false)],
-  case Lose(first, column) => number >= first ? resized(edit, fabric, row, number, firstId) : [Turnout(row=row, changed=false)],
-  case Gain(first, column) => resized(edit, fabric, row, number, firstId),
+  case Lose(first, columns) => number >= first ? resized(edit, fabric, row, number, firstId) : [Turnout(row=row, changed=false)],
+  case Gain(first, columns) => resized(edit, fabric, row, number, firstId),
   case FlipAll => [],
   case _ => rewritten(row, targetsOf(edit, fabric, row, number), number, firstId).map(t => t with { row: tiledBy(edit, fabric, t.row, number) }),
 }
@@ -220,13 +220,13 @@ fn refusalOf(fabric: Fabric, edit: Edit) -> string = match edit {
   case FlipBlock(block) => hasTorn(fabric, block) ? "切れた記号が入っています。反転する前に、その目をどうするか決めてください。" : stampRefusal(fabric, block, cornerOf(block)),
   case RepeatBlock(block, across, up) => fits(fabric, block, cornerOf(block), across, up) ? "" : "この回数では、編み地からはみ出します。",
   case Rest(block) => fabric.rows.slice(block.row - 1, block.row - 1 + block.rows).some(r => restsRight(r, block) || restsLeft(r, block)) ? "" : "編まずに残せるのは、段の端から続く所だけです。",
-  case Lose(row, column) => isInside(fabric, row, column) ? "" : "上の段では、端で減らした所に当たります。",
-  case Gain(row, column) => isInside(fabric, row, column) ? "" : "上の段では、端で減らした所に当たります。",
+  case Lose(row, columns) => isInside(fabric, row, columns) ? "" : "上の段では、端で減らした所に当たります。",
+  case Gain(row, columns) => isInside(fabric, row, columns) ? "" : "上の段では、端で減らした所に当たります。",
   case _ => "",
 }
 fn stampRefusal(fabric: Fabric, block: Block, to: At) -> string = !fits(fabric, block, cornerOf(block), 1, 1) ? "囲みが、編み地からはみ出すか、休む目や目のないマスに掛かっています。" : to.row < 2 ? "作り目の段には置けません。" : !fits(fabric, block, to, 1, 1) ? "ここには収まりません。" : overlapping(fabric, block, to) ? "くり返した模様の、同じ所を2回含んでいます。1模様ぶんまでにしてください。" : ""
 fn fits(fabric: Fabric, block: Block, to: At, across: number, up: number) -> bool = to.row + block.rows * up - 1 <= fabric.rows.length && range(block.rows * up).every(v => fitsRow(fabric, to.row + v, to.column, to.column + block.columns * across - 1))
-fn fitsRow(fabric: Fabric, number: number, first: number, last: number) -> bool = first >= limitOf(fabric, number, first).first && last <= limitOf(fabric, number, first).last
+fn fitsRow(fabric: Fabric, number: number, first: number, last: number) -> bool = first >= limitOf(fabric, number, first).first && last <= limitOf(fabric, number, first).last && !rowAt(fabric.rows, number - 1).some(r => r.gaps.some(g => g >= first && g <= last))
 // 1模様の同じ位置を2度直すと、どちらを残すか決められない（仮決め52）。同じ模様の段は、いちばん下の1つだけを見る
 fn overlapping(fabric: Fabric, block: Block, to: At) -> bool:
   let marks = fabric.rows.slice(to.row - 1, to.row - 1 + block.rows).map(r => r.marks)
@@ -250,41 +250,47 @@ fn paired(block: Block, fabric: Fabric) -> Block:
 
 // === 内側で目を増減する ===
 
-// row 段めから上のどの段でも、column が編む目の間にあるか
-fn isInside(fabric: Fabric, row: number, column: number) -> bool = fabric.rows.slice(row - 1).every(r => column >= workedFrom(r) && column <= workedTo(r))
+// row 段めから上のどの段でも、columns が編む目の間にあるか
+fn isInside(fabric: Fabric, row: number, columns: number[]) -> bool = fabric.rows.slice(row - 1).every(r => columns.every(c => c >= workedFrom(r) && c <= workedTo(r)))
 
-// 段を並べ直した後の形。right から left までのマスを編み、その外は休ませる。gone の目はなくし、added には目を足す（どちらも、なければ0）
-type Resizing = { right: number, left: number, gone: number, added: number, gaps: number[] }
+// 段を並べ直した後の形。right から left までのマスを編み、その外は休ませる。gone の目はなくし、added のマスの手前には目を足す。
+// マスはどれも、直す前の所で数える。gaps だけは、直した後の所
+type Resizing = { right: number, left: number, gone: number[], added: number[], gaps: number[] }
+fn unresized(row: Row) -> Resizing = Resizing(right=workedFrom(row), left=workedTo(row), gone=[], added=[], gaps=row.gaps)
 fn resizingOf(edit: Edit, fabric: Fabric, row: Row, number: number, cells: Cell[]) -> Resizing:
-  let same = Resizing(right=workedFrom(row), left=workedTo(row), gone=0, added=0, gaps=row.gaps)
+  let same = unresized(row)
   match edit {
     case Rest(block) => same with { right: restsRight(row, block) ? lastOf(block) + 1 : same.right, left: restsLeft(row, block) ? block.column - 1 : same.left },
-    case Unrest(block) => same with { right: row.start, left: row.start + row.width - 1 },
+    case Unrest(block) => same with { right: block.column < same.right ? row.start : same.right, left: lastOf(block) > same.left ? row.start + row.width - 1 : same.left },
     // なくした所には、目のないマスを挟む。上の段の列がずれない
-    case Lose(first, column) => same with { gone: column, gaps: distinct(row.gaps.concat([column])) },
-    case Gain(first, column) => gainOf(fabric, row, number, first, column, cells, same),
+    case Lose(first, columns) => same with { gone: columns, gaps: distinct(row.gaps.concat(columns)) },
+    case Gain(first, columns) => gainOf(fabric, row, number, first, columns, cells),
     case _ => same,
   }
 // 目のないマスがあれば、そこを埋める。なければ左へ1マス広げ、下の段には目のないマスを挟む
-fn gainOf(fabric: Fabric, row: Row, number: number, first: number, column: number, cells: Cell[], same: Resizing) -> Resizing:
-  let open = fabric.rows.slice(first - 1, max(first, number)).map(r => r.gaps.includes(column))
+fn gainOf(fabric: Fabric, row: Row, number: number, first: number, columns: number[], cells: Cell[]) -> Resizing:
+  let same = unresized(row)
+  let through = fabric.rows.slice(first - 1, max(first, number))
+  let isEmptied = columns.map(c => through.slice(0, 1).some(r => r.gaps.includes(c)))
+  let filled = columns.filter((c, i) => isEmptied.at(i) == some(true) && number >= first && through.every(r => r.gaps.includes(c)))
   // 交差の途中なら、交差の左まで寄せる
-  let place = column + sum(cells.slice(column - row.start, column - row.start + 1).map(c => c.nth == 0 ? 0 : cellsWide(c.stitch.symbol) - c.nth))
-  let wider = same with { left: same.left + 1, gaps: row.gaps.map(g => g >= place ? g + 1 : g) }
-  open.at(0) == some(true) ? (number >= first && open.every(o => o) ? same with { added: column, gaps: row.gaps.filter(g => g != column) } : same) : number < first ? wider with { gaps: distinct(wider.gaps.concat([place])) } : wider with { added: place }
+  let places = columns.filter((c, i) => isEmptied.at(i) == some(false)).map(column => column + sum(cells.slice(column - row.start, column - row.start + 1).map(c => c.nth == 0 ? 0 : cellsWide(c.stitch.symbol) - c.nth)))
+  let moved = row.gaps.filter(g => !filled.includes(g)).map(g => g + places.filter(p => p <= g).length)
+  let last = row.start + row.width - 1
+  number >= first ? same with { added: filled.concat(places), gaps: moved } : same with { gaps: distinct(moved.concat(places.filter(p => p > row.start && p <= last).map((p, i) => p + i))) }
 
 fn resized(edit: Edit, fabric: Fabric, row: Row, number: number, firstId: number) -> Turnout[]:
   let cells = laidOut(row)
   let next = resizingOf(edit, fabric, row, number, cells)
   let spots = cells.map((c, p) => c.kind == "目なし" ? 0 : row.start + p)
-  let split = next.added == 0 ? cells.length : next.added - row.start
-  let kept = cells.map((c, p) => c.kind == "目なし" || row.start + p < next.right || row.start + p > next.left || row.start + p == next.gone ? [] : [c.kind == "目" ? c : c with { stitch: c.stitch with { id: firstId + 500 + p }, kind: "目" }])
-  let beside = kept.slice(0, split).flat().at(-1)?.stitch
-  // 右どなりが裏目なら裏目を、ほかは表目を足す
-  let fresh = next.added == 0 ? [] : contentOf(beside?.symbol == some(Symbol.Purl) ? Symbol.Purl : Symbol.Knit, beside?.yarn ?? 1).map(c => c with { stitch: c.stitch with { id: firstId + 900 } })
-  let laid = kept.slice(0, split).flat().concat(fresh).concat(kept.slice(split).flat())
+  let kept = cells.map((c, p) => c.kind == "目なし" || row.start + p < next.right || row.start + p > next.left || next.gone.includes(row.start + p) ? [] : [c.kind == "目" ? c : c with { stitch: c.stitch with { id: firstId + 500 + p }, kind: "目" }])
+  let laid = next.added.isEmpty() ? kept.flat() : kept.map((k, p) => freshAt(cells, p, next.added.filter(c => c == row.start + p).length, firstId).concat(k)).flat()
   let resting = row with { waitsRight: waitingFor(spots.filter(c => c > 0 && c < next.right).length), waitsLeft: waitingFor(spots.filter(c => c > next.left).length), gaps: next.gaps }
-  next == Resizing(right=workedFrom(row), left=workedTo(row), gone=0, added=0, gaps=row.gaps) ? [Turnout(row=row, changed=false)] : [Turnout(row=filled(resting, laid.map((c, p) => stitchFrom(laid, c, p, [c], firstId)).flat()), changed=true)]
+  next == unresized(row) ? [Turnout(row=row, changed=false)] : [Turnout(row=filled(resting, laid.map((c, p) => stitchFrom(laid, c, p, [c], firstId)).flat()), changed=true)]
+// p のマスの手前に足す目。右どなりが裏目なら裏目を、ほかは表目にする
+fn freshAt(cells: Cell[], p: number, count: number, firstId: number) -> Cell[]:
+  let beside = count == 0 ? none : cells.slice(max(0, p - 1), p).filter(c => c.kind == "目").map(c => c.stitch).at(0)
+  range(count).map(n => Cell(stitch=plain(firstId + 700 + p + n, beside?.symbol == some(Symbol.Purl) ? Symbol.Purl : Symbol.Knit) with { yarn: beside?.yarn ?? 1 }, nth=0, kind="目"))
 
 // === 段を差し込む、消す ===
 
@@ -371,8 +377,8 @@ fn rowsTouched(edit: Edit, fabric: Fabric) -> number[] = match edit {
   case Grow(rows) => [fabric.rows.length + 1, rows],
   case Rest(block) => [block.row, block.row + block.rows - 1],
   case Unrest(block) => [block.row, block.row + block.rows - 1],
-  case Lose(row, column) => [row, fabric.rows.length],
-  case Gain(row, column) => [1, fabric.rows.length],
+  case Lose(row, columns) => [row, fabric.rows.length],
+  case Gain(row, columns) => [1, fabric.rows.length],
   case FlipAll => [1, fabric.rows.length],
 }
 // first から count 段と、番号か模様の段が marks にある段
@@ -434,7 +440,7 @@ fn applied(edit: Edit, fabric: Fabric) -> Fabric:
   let done = edit == Edit.FlipAll ? mirroredPart(fabric.rows, 1, height, fabric.columns, fabric.repeats, fabric.nextId) : linked(range(height).map(i => turnoutsAt(located(edit, fabric), fabric, i + 1)).flat(), 0)
   result(started(edit, fabric) with { done: done, last: height })
 
-fn hasTorn(fabric: Fabric, block: Block) -> bool = fabric.rows.slice(block.row - 1, block.row - 1 + block.rows).some(r => r.torn.some(p => r.start + p >= block.column && r.start + p < block.column + block.columns))
+fn hasTorn(fabric: Fabric, block: Block) -> bool = fabric.rows.slice(block.row - 1, block.row - 1 + block.rows).some(r => tornColumns(r).some(c => c >= block.column && c <= lastOf(block)))
 
 // 切れた記号を、いまの表目のままに決める。そのマスだけに、表目を描き直すのと同じ
 fn settle(at: At) -> Edit = Edit.Put([Target(mark=at.row, first=at.column, last=at.column, content=contentOf(Symbol.Knit, 0))])

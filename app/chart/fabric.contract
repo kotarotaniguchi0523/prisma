@@ -38,7 +38,7 @@ type Row = {
   made: number,
   // 出てくる記号の短い書き方を、1つずつ
   kinds: string[],
-  // 切れた記号のある所。段の右端のマスを0として数える
+  // 切れた記号のある所。編む目だけを並べて、右端のマスを0として数える
   torn: number[],
   // いちばん右の目のマス。端の形から分かる数で、placement.contract の arranged だけが書く
   start: number,

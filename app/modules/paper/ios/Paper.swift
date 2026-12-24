@@ -172,7 +172,7 @@ private func color(_ hex: String) -> UIColor {
     blue: CGFloat(value & 255) / 255, alpha: 1)
 }
 
-// chart/draw.contract が使う書き方だけを読む。大文字の M H V と、小文字の h v l c q a z
+// chart/draw.contract が使う書き方だけを読む。大文字の M L H V と、小文字の h v l c q a z
 private func path(_ d: String, from origin: CGPoint) -> UIBezierPath {
   let path = UIBezierPath()
   for step in d.matches(of: /([A-Za-z])([^A-Za-z]*)/) {
@@ -187,6 +187,7 @@ private func extend(_ path: UIBezierPath, command: String, numbers: [CGFloat]) {
   func ahead(_ i: Int) -> CGPoint { CGPoint(x: now.x + numbers[i], y: now.y + numbers[i + 1]) }
   switch (command, numbers.count) {
   case ("M", 2): path.move(to: CGPoint(x: numbers[0], y: numbers[1]))
+  case ("L", 2): path.addLine(to: CGPoint(x: numbers[0], y: numbers[1]))
   case ("H", 1): path.addLine(to: CGPoint(x: numbers[0], y: now.y))
   case ("V", 1): path.addLine(to: CGPoint(x: now.x, y: numbers[0]))
   case ("h", 1): path.addLine(to: CGPoint(x: now.x + numbers[0], y: now.y))

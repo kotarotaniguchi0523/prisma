@@ -1,5 +1,5 @@
 use { Symbol, nameOf, loopsUsed, loopsMade } from "../chart/symbol.contract"
-use { Row, Notice, sentenceOf, waiting } from "../chart/fabric.contract"
+use { Row, Notice, sentenceOf } from "../chart/fabric.contract"
 use { Block, Fabric, Side, Step, stepLabel, At } from "../chart/shape.contract"
 use { Yarn } from "../chart/work.contract"
 use { Remedy, noticeWords } from "../chart/remedy.contract"
@@ -8,6 +8,7 @@ use { tintOf } from "./chart.contract"
 use { Glyph } from "./palette.contract"
 use { Key, MainKey, Stepper, Quiet, Problem, panelTall } from "./controls.contract"
 use { Edit, refusalOf, settle } from "../chart/edit.contract"
+use { waitingCells } from "../chart/placement.contract"
 
 // 画面の下の欄。選んだものと、それにできることを出す
 
@@ -64,7 +65,7 @@ component BlockPanel(fabric: Fabric, block: Block, go: action(Doing), apply: act
   derive tooMany = refusalOf(fabric, Edit.RepeatBlock(block, across, up))
   action flip:
     apply(Edit.FlipBlock(block), Doing.Enclosed(block))
-  derive hasWaiting = fabric.rows.slice(block.row - 1, block.row - 1 + block.rows).some(r => waiting(r) > 0)
+  derive hasWaiting = fabric.rows.slice(block.row - 1, block.row - 1 + block.rows).some(r => waitingCells(r).some(c => c >= block.column && c < block.column + block.columns))
   action rest:
     apply(Edit.Rest(block), Doing.Enclosing)
   action unrest:
@@ -80,10 +81,9 @@ component BlockPanel(fabric: Fabric, block: Block, go: action(Doing), apply: act
         Key(label="写す", on=go(Doing.Placing(block, true)), id="block-copy")
         Key(label="左右反転", on=flip, id="block-flip", off=(problem != ""))
         Key(label="表目に戻す", on=clear, id="block-clear")
+        Key(label="編まずに残す", on=rest, id="block-rest", off=(refusalOf(fabric, Edit.Rest(block)) != ""))
         if hasWaiting:
           Key(label="残した目も編む", on=unrest, id="block-unrest")
-        else:
-          Key(label="編まずに残す", on=rest, id="block-rest", off=(refusalOf(fabric, Edit.Rest(block)) != ""))
         box width=1 height=32 background-color="rule" margin="0 8px"
         Stepper(label="左へ", value=across, unit="回", least=1, most=40, on=setAcross, id="across")
         Stepper(label="上へ", value=up, unit="回", least=1, most=40, on=setUp, id="up")
