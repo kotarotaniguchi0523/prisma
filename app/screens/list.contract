@@ -1,4 +1,5 @@
-use { Picture, Work, Yarn, keptCharts, shownChart } from "../chart/work.contract"
+use { Picture } from "../chart/draw.contract"
+use { Work, Yarn, keptCharts, shownChart } from "../chart/work.contract"
 use { tintOf } from "../ui/chart.contract"
 use { Shelf, Troubles } from "../ui/shelf.contract"
 use { Key, MainKey, Quiet } from "../ui/controls.contract"
@@ -62,7 +63,7 @@ component ChartPicture(picture: Picture, yarns: Yarn[]):
         path d=picture.border fill="paper"
       for yarn in yarns.filter(y => picture.dyes.some(e => e.yarn == y.id)) key=yarn.id:
         svg position="absolute" left=0 top=0 width=picture.wide height=picture.tall:
-          path d=picture.dyes.filter(e => e.yarn == yarn.id).map(e => e.d).join("") fill=tintOf(yarn.tint)
+          path d=(picture.dyes.find(e => e.yarn == yarn.id)?.d ?? "") fill=tintOf(yarn.tint)
       svg position="absolute" left=0 top=0 width=picture.wide height=picture.tall:
         path d=picture.ink fill="none" stroke="ink" stroke-width=1 stroke-linecap="round" stroke-linejoin="round"
         path d=picture.dots fill="ink"

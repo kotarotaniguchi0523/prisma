@@ -2,7 +2,8 @@ use { Symbol, simpleSymbols } from "./symbol.contract"
 use Row, Spot, Stitch, plain, reconnected, rowOf, unique from "./fabric.contract"
 use { Drop, Edge, Repeat, fabricOf } from "./shape.contract"
 use { arranged } from "./placement.contract"
-use { Chart, Dye, Picture, Version, Work, baseYarn, dyedYarns } from "./work.contract"
+use { Dye, Picture } from "./draw.contract"
+use { Chart, Version, Work, baseYarn, dyedYarns } from "./work.contract"
 
 // 作品をファイルに残す時の書き方。1つの作品が1つのファイルになる。
 // 取り消しの履歴は残さない（仮決め6）。目のつながりと、数えれば分かる数も残さず、図を開く時に作り直す。
@@ -126,7 +127,7 @@ fn titledChart(parts: string[], text: string) -> Chart = Chart(id=numberIn(parts
 fn dateText(erasedAt: number?) -> string = match erasedAt { case some(ms) => `${ms}`, case none => "" }
 
 fn pictureText(picture: Picture?) -> string = match picture {
-  case some(p) => [`${p.wide}`, `${p.tall}`, p.border, p.ink, p.dots, p.dyes.map(e => `${e.yarn}:${e.d}`).join("|")].join("\t"),
+  case some(p) => [`${p.ratio}`, `${p.wide}`, `${p.tall}`, p.border, p.ink, p.dots, p.dyes.map(e => `${e.yarn}:${e.d}`).join("|")].join("\t"),
   case none => "",
 }
-fn pictureIn(parts: string[]) -> Picture? = parts.length < 6 ? none : some(Picture(wide=numberIn(parts, 0), tall=numberIn(parts, 1), border=parts.at(2) ?? "", ink=parts.at(3) ?? "", dots=parts.at(4) ?? "", dyes=listIn(parts.at(5) ?? "", "|").map(e => e.split(":")).map(e => Dye(yarn=numberIn(e, 0), d=e.at(1) ?? ""))))
+fn pictureIn(parts: string[]) -> Picture? = parts.length < 7 ? none : some(Picture(ratio=numberIn(parts, 0), wide=numberIn(parts, 1), tall=numberIn(parts, 2), border=parts.at(3) ?? "", ink=parts.at(4) ?? "", dots=parts.at(5) ?? "", dyes=listIn(parts.at(6) ?? "", "|").map(e => e.split(":")).map(e => Dye(yarn=numberIn(e, 0), d=e.at(1) ?? ""))))

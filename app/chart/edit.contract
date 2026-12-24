@@ -1,5 +1,5 @@
 use { Symbol, cellsWide } from "./symbol.contract"
-use { Stitch, Row, Spot, distinct, plain, rowsPerFrame, settledTries, reversed, rowAt, stitchesAt, knitOver, loopsOf, reconnected, turned, filled, castOn, many, markOf, repeatIn } from "./fabric.contract"
+use { Stitch, Row, Spot, distinct, largest, plain, rowsPerFrame, reversed, rowAt, stitchesAt, knitOver, loopsOf, reconnected, turned, filled, castOn, many, markOf, repeatIn } from "./fabric.contract"
 use { Edge, Step, edgeOf, At, Block, Repeat, Fabric, cutRow, cutCells, aligned, topDrop, unevenRows, unfit, rowsOf, spotWithin } from "./shape.contract"
 use { Cell, cellsOf, startOf, arranged } from "./placement.contract"
 use { mirroredPart, mirroredStitch, mirroredLeft, mirroredRight } from "./mirror.contract"
@@ -191,7 +191,7 @@ fn tiledBy(edit: Edit, fabric: Fabric, row: Row, number: number) -> Row = match 
   case _ => row,
 }
 fn spotted(stitch: Stitch, offset: number, columns: number, across: number, mark: number) -> Stitch = offset < 0 || offset >= columns * across ? stitch : stitch with { spot: Spot(mark=mark, column=offset % columns + 1) }
-fn nextRepeat(fabric: Fabric) -> number = (sortBy(fabric.repeats.map(r => r.id), n => n).at(-1) ?? 0) + 1
+fn nextRepeat(fabric: Fabric) -> number = largest(fabric.repeats.map(r => r.id)) + 1
 
 // できない直しなら、その理由。できるなら空の文字
 fn refusalOf(fabric: Fabric, edit: Edit) -> string = match edit {
@@ -254,15 +254,16 @@ fn shapeRefusal(square: Fabric, cut: Shaping) -> string:
 
 // === 何段かずつ進める ===
 
-// 1こまめで、どの段をどう直すかを決め、次のこまから直していく。done は、first から next の手前までの答え
-type Job = { edit: Edit, source: Fabric, done: Row[], next: number, last: number, first: number, isPlanned: bool, tries: number }
+// first から last 段までを直す。1こまめで、どの段をどう直すかを決め、次のこまから直していく。done は、first から next の手前までの答え。
+// below は、その中のいちばん上の段。次の段のつながりを作るのに使う
+type Job = { edit: Edit, source: Fabric, done: Row[], next: number, last: number, first: number, isPlanned: bool, below: Turnout[] }
 
-fn started(edit: Edit, fabric: Fabric) -> Job = Job(edit=edit, source=fabric, done=[], first=1, next=1, last=0, isPlanned=false, tries=0)
+fn started(edit: Edit, fabric: Fabric) -> Job = Job(edit=edit, source=fabric, done=[], first=1, next=1, last=0, isPlanned=false, below=[])
 fn planned(job: Job) -> Job:
   let edit = located(job.edit, job.source)
   let rows = rowsTouched(edit, job.source)
   let first = max(1, rows.at(0) ?? 1)
-  job with { edit: edit, first: first, next: first, last: min(heightOf(edit, job.source.rows.length), (rows.at(-1) ?? 0) + 1), isPlanned: true, tries: settledTries(job.tries) }
+  job with { edit: edit, first: first, next: first, last: min(heightOf(edit, job.source.rows.length), (rows.at(-1) ?? 0) + 1), isPlanned: true, below: rowAt(job.source.rows, first - 2).map(row => Turnout(row=row, changed=false)) }
 
 // 直した後の段数。段を足すのは、数字が今の段数より高い所まである時と、段数を決めて編み地を作る時だけ
 fn heightOf(edit: Edit, count: number) -> number = match edit {
@@ -297,21 +298,23 @@ fn rowsWith(fabric: Fabric, first: number, count: number, marks: number[]) -> nu
 fn rowsOver(fabric: Fabric, first: number, count: number) -> number[] = rowsWith(fabric, first, count, fabric.rows.slice(first - 1, first - 1 + count).map(r => r.marks).flat())
 
 fn finished(job: Job) -> bool = job.isPlanned && job.next > job.last
-fn advanced(job: Job) -> Job = job.isPlanned ? worked(job) : planned(job)
+fn advanced(job: Job, tries: number) -> Job = job.isPlanned ? worked(job, tries) : planned(job)
 
-// いちばん重い直しは1目に60回ほど要素をたどるので、900目ぶんずつ進める。つながりを見るために、下の2段も一緒に作る
-fn worked(job: Job) -> Job:
+// いちばん重い直しは1目に60回ほど要素をたどるので、900目ぶんずつ進める
+fn worked(job: Job, tries: number) -> Job:
   let widest = max(20, (job.source.rows.at(0)?.stitches ?? []).length)
-  let count = min(max(1, rowsPerFrame(900, widest, job.tries) - 2), job.last - job.next + 1)
-  job with { done: job.done.concat(workedRows(job.edit, job.source, job.next, count)), next: job.next + max(1, count), tries: settledTries(job.tries) }
-
-fn workedRows(edit: Edit, fabric: Fabric, first: number, count: number) -> Row[] = edit == Edit.FlipAll ? mirroredPart(fabric.rows, first, count, fabric.repeats, fabric.nextId) : linkedRows(edit, fabric, first, count)
-// すぐ下の段も一緒に作り、つながりを合わせてから捨てる
-fn linkedRows(edit: Edit, fabric: Fabric, first: number, count: number) -> Row[]:
-  let lead = range(min(2, first - 1)).map(i => turnoutsAt(edit, fabric, max(1, first - 2) + i)).flat()
-  let all = lead.concat(range(count).map(i => turnoutsAt(edit, fabric, first + i)).flat())
+  let most = rowsPerFrame(900, widest, tries)
+  let left = job.last - job.next + 1
+  job.edit == Edit.FlipAll ? flippedOn(job, min(max(1, most - 2), left)) : linkedOn(job, min(most, left))
+// 反転は、上下の段も一緒に映す。その分だけ、少なく進める
+fn flippedOn(job: Job, count: number) -> Job = job with { done: job.done.concat(mirroredPart(job.source.rows, job.next, count, job.source.repeats, job.source.nextId)), next: job.next + count }
+fn linkedOn(job: Job, count: number) -> Job:
+  let all = job.below.concat(range(count).map(i => turnoutsAt(job.edit, job.source, job.next + i)).flat())
+  job with { done: job.done.concat(linked(all, job.below.length)), next: job.next + count, below: all.slice(-1) }
+// 下の段とのつながりを合わせる。初めの lead 段は、もう済んでいる
+fn linked(all: Turnout[], lead: number) -> Row[]:
   let rows = all.map(t => t.row)
-  range(all.length - lead.length).map(k => linkedAt(all, rows, lead.length + k)).flat()
+  range(all.length - lead).map(k => linkedAt(all, rows, lead + k)).flat()
 fn linkedAt(all: Turnout[], rows: Row[], i: number) -> Row[] = all.slice(max(0, i - 1), i + 1).some(t => t.changed) ? reconnected(rows, i) : rowAt(rows, i)
 
 // 段が増減したり、端の形が変わったりした分を、段の外の持ち物にも合わせる
@@ -343,7 +346,8 @@ fn shifted(edge: Edge, rows: number[], delta: number) -> Edge:
 // 小さい編み地を、1回で直す。見本とテストで使う
 fn applied(edit: Edit, fabric: Fabric) -> Fabric:
   let height = heightOf(edit, fabric.rows.length)
-  result(started(edit, fabric) with { done: workedRows(located(edit, fabric), fabric, 1, height), last: height })
+  let done = edit == Edit.FlipAll ? mirroredPart(fabric.rows, 1, height, fabric.repeats, fabric.nextId) : linked(range(height).map(i => turnoutsAt(located(edit, fabric), fabric, i + 1)).flat(), 0)
+  result(started(edit, fabric) with { done: done, last: height })
 
 fn hasTorn(fabric: Fabric, block: Block) -> bool = fabric.rows.slice(block.row - 1, block.row - 1 + block.rows).some(r => r.torn.some(p => r.start + p >= block.column && r.start + p < block.column + block.columns))
 

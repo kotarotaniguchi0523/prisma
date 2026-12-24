@@ -65,7 +65,7 @@ fn lace22() -> Fabric = tiled(leafLace(), 2, 2, 1, 1)
 fn cables22() -> Fabric = tiled(rope(), 2, 2, 1, 1)
 // 18目9段は、決めるのに1回、直すのに1回で終わる
 fn refusedShape(square: Fabric, right: Step[]) -> string = shapeRefusal(square, shapeTo(square, right, [], 1))
-fn finishedBy(job: Job) -> Fabric = result(worked(planned(job)))
+fn finishedBy(job: Job) -> Fabric = result(worked(planned(job), 1))
 
 assert notices(applied(insertAbove(lace22(), 3), lace22()).rows) == []
 assert applied(insertAbove(lace22(), 3), lace22()).rows.length == 11

@@ -8,12 +8,12 @@ use { At, Block, Drop, Edge, Fabric, Repeat, straightEdge } from "./shape.contra
 
 // 減らし目と減らし目の間の段は、始まりが同じ
 fn startsOf(edge: Edge, rows: number) -> number[]:
-  let before = totalsBefore(edge.drops.map(d => d.count))
-  let totals = edge.drops.map((d, i) => d.count + (before.at(i) ?? 0))
-  range(edge.drops.length + 1).map(done => rowsBetween(done == 0 ? 0 : edge.drops.at(done - 1)?.row ?? 0, min(rows, edge.drops.at(done)?.row ?? rows)).map(row => startAfter(edge.drops, totals, row, done))).flat()
+  // done は、その段より下で済んだ減らし目の数
+  let dropped = totalsBefore(edge.drops.map(d => d.count).concat([0]))
+  range(edge.drops.length + 1).map(done => rowsBetween(done == 0 ? 0 : edge.drops.at(done - 1)?.row ?? 0, min(rows, edge.drops.at(done)?.row ?? rows)).map(row => 1 + (dropped.at(done) ?? 0) + (isNarrowed(edge.drops.slice(done, done + 2), row) ? 1 : 0))).flat()
 fn rowsBetween(below: number, last: number) -> number[] = range(max(0, last - below)).map(i => below + i + 1)
 // 1目だけ減らす段は、減らした目のぶん、その段から1マス寄る。2目以上を伏せる段は、伏せ目のマスが残る
-fn startAfter(drops: Drop[], totals: number[], row: number, done: number) -> number = 1 + (done == 0 ? 0 : totals.at(done - 1) ?? 0) + (drops.slice(done, done + 2).filter(d => d.row == row) == [Drop(row=row, count=1)] ? 1 : 0)
+fn isNarrowed(near: Drop[], row: number) -> bool = near.filter(d => d.row == row) == [Drop(row=row, count=1)]
 
 fn startOf(fabric: Fabric, number: number) -> number = fabric.rows.at(number - 1)?.start ?? 1
 

@@ -1,5 +1,6 @@
-use { Row, castOn, unique } from "./fabric.contract"
+use { Row, castOn, largest, totalsBefore, unique } from "./fabric.contract"
 use { Fabric, fabricOf } from "./shape.contract"
+use { Picture } from "./draw.contract"
 
 // 作品と図。app-state/screens.sou と foundation.sou にあたる。
 
@@ -14,10 +15,6 @@ fn nextYarn(yarns: Yarn[]) -> Yarn[]:
   dyedYarns().filter(y => !yarns.some(u => u.id == y.id)).slice(0, 1)
 
 // === 作品 ===
-
-// 一覧で見せる、図の小さな絵。border はまわりの線、ink は記号の線、dots は塗りつぶす記号
-type Dye = { yarn: number, d: string }
-type Picture = { wide: number, tall: number, border: string, ink: string, dots: string, dyes: Dye[] }
 
 // 図の題名と、ファイルに書いた形のままの中身。開いて直す間は、Canvas が中身を持つ。
 // 目を1つずつ持ったままにすると、作品が増えた時に、Exact の1つの値の上限を超える。
@@ -36,7 +33,9 @@ fn withChart(work: Work, changed: Chart) -> Work = work with { shown: changed.id
 fn withNewChart(work: Work, added: Chart) -> Work = work.charts.some(c => c.id == added.id) ? work with { shown: added.id } : withChart(work, added)
 fn nextChartId(work: Work) -> number = largest(work.charts.map(c => c.id)) + 1
 fn nextWorkId(works: Work[]) -> number = largest(works.map(w => w.id)) + 1
-fn largest(ids: number[]) -> number = max(0, sortBy(ids, n => n).at(-1) ?? 0)
+// 図 canvas のある作品
+fn ownerOf(works: Work[], canvas: Canvas) -> Work = works.find(w => w.id == canvas.work) ?? newWork(0, "")
+fn withWork(works: Work[], changed: Work) -> Work[] = works.map(w => w.id == changed.id ? changed : w)
 
 // === 開いている図 ===
 
@@ -50,11 +49,15 @@ type Change = { at: number, count: number, rows: Row[], size: number, rest: Fabr
 type Canvas = { work: number, chart: number, now: Version, past: Change[], future: Change[], isSaved: bool }
 fn canvasOf(work: number, chart: number, fabric: Fabric) -> Canvas = Canvas(work=work, chart=chart, now=Version(fabric=fabric, sketch=""), past=[], future=[], isSaved=true)
 fn isSame(a: Canvas, b: Canvas) -> bool = a.work == b.work && a.chart == b.chart
+fn withCanvas(canvases: Canvas[], changed: Canvas) -> Canvas[] = canvases.map(c => isSame(c, changed) ? changed : c)
 // まだ読み終わっていない図の代わり
 fn emptyCanvas(work: number, chart: number) -> Canvas = canvasOf(work, chart, fabricOf([], 1))
 
 // 何も変わらない直しは、履歴に残さない。名札の続き番号だけは、直すたびに進む
-fn edited(canvas: Canvas, version: Version) -> Canvas = version with { fabric: version.fabric with { nextId: canvas.now.fabric.nextId } } == canvas.now ? canvas : canvas with { now: version, past: recent([changeTo(canvas.now, version)].concat(canvas.past)), future: [], isSaved: false }
+fn edited(canvas: Canvas, version: Version) -> Canvas:
+  let change = changeTo(canvas.now, version)
+  let isIdle = change.count == 0 && change.rows.isEmpty() && change.sketch == version.sketch && change.rest == version.fabric with { rows: [], nextId: change.rest.nextId }
+  isIdle ? canvas : canvas with { now: version, past: recent([change].concat(canvas.past)), future: [], isSaved: false }
 fn undone(canvas: Canvas) -> Canvas = match canvas.past.at(0) {
   case some(change) => canvas with { now: changedBy(canvas.now, change), past: canvas.past.slice(1), future: [changeTo(canvas.now, changedBy(canvas.now, change))].concat(canvas.future), isSaved: false },
   case none => canvas,
@@ -69,16 +72,18 @@ fn changeTo(from: Version, now: Version) -> Change:
   let old = from.fabric.rows
   let new = now.fabric.rows
   let shorter = min(old.length, new.length)
-  let below = sameUpTo(range(shorter).map(i => old.at(i) == new.at(i)), shorter)
-  let above = sameUpTo(range(shorter - below).map(i => old.at(-1 - i) == new.at(-1 - i)), shorter - below)
+  let below = range(shorter).find(i => old.at(i) != new.at(i)) ?? shorter
+  let above = range(shorter - below).find(i => old.at(-1 - i) != new.at(-1 - i)) ?? shorter - below
   let rows = old.slice(below, old.length - above)
   Change(at=below, count=new.length - above - below, rows=rows, size=sum(rows.map(r => r.width)), rest=from.fabric with { rows: [] }, sketch=from.sketch)
-fn sameUpTo(same: bool[], most: number) -> number = same.indexOf(false) < 0 ? most : same.indexOf(false)
 fn changedBy(now: Version, change: Change) -> Version:
   let rows = now.fabric.rows
   Version(fabric=change.rest with { rows: rows.slice(0, change.at).concat(change.rows).concat(rows.slice(change.at + change.count)) }, sketch=change.sketch)
 // 大きい直しをくり返しても、覚える目の数が増えすぎないようにする。すぐ前の直しだけは、必ず戻せる
-fn recent(changes: Change[]) -> Change[] = changes.slice(0, 100).filter((c, i) => i == 0 || sum(changes.slice(0, i + 1).map(e => e.size)) <= 60000)
+fn recent(changes: Change[]) -> Change[]:
+  let latest = changes.slice(0, 100)
+  let before = totalsBefore(latest.map(c => c.size))
+  latest.filter((c, i) => i == 0 || (before.at(i) ?? 0) + c.size <= 60000)
 
 // 図に出てくる記号の名前を、1つずつ。凡例に使う
 fn usedNames(fabric: Fabric) -> string[] = unique(fabric.rows.map(r => r.names).flat())

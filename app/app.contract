@@ -1,10 +1,10 @@
 use { Edit, Job, started, advanced, finished, result } from "./chart/edit.contract"
-use { Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCanvas, isSame, newWork, nextChartId, nextWorkId, shownChart, withChart, withNewChart } from "./chart/work.contract"
+use { Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCanvas, isSame, newWork, nextChartId, nextWorkId, ownerOf, shownChart, withCanvas, withChart, withNewChart, withWork } from "./chart/work.contract"
 use { samples } from "./chart/samples.contract"
-use { isStuck } from "./chart/fabric.contract"
+use { isStuck, settledTries } from "./chart/fabric.contract"
 use { At, Fabric } from "./chart/shape.contract"
 use { workText } from "./chart/saved.contract"
-use { Reading, Writing, allSaved, asked, canvasRead, filesIn, hasRead, hasPicture, hasWritten, isBroken, isWritable, isReadable, notSent, readOn, readingOf, sending, sent, unread, withWritten, withoutPictures, withoutExpired, withoutRemovals, workFile, worksIn, writingOf, wroteOn } from "./chart/library.contract"
+use { Reading, Writing, allSaved, asked, canvasRead, filesIn, hasRead, hasWritten, isBroken, isWritable, isWritten, isReadable, notSent, readOn, readingOf, sending, sent, unread, unwritten, withWritten, withoutExpired, withoutRemovals, workFile, worksIn, writingOf, wroteOn } from "./chart/library.contract"
 use { Shelf } from "./ui/shelf.contract"
 use { loadFiles, saveFile, removeFile } from "local/store"
 use { WorkList } from "./screens/list.contract"
@@ -22,9 +22,12 @@ routes nav:
       export "/work/:id/export" Export
   notfound
 
-// 大きい編み地は、画面の1こまごとに何段かずつ直す。直し終わったら、図 canvas に入れる。
-// title は、まだ作品にない新しい図の題名。途中の姿は、取り消しの履歴に残さない
-type Working = { job: Job, canvas: Canvas, title: Chart? }
+// 大きい編み地は、画面の1こまごとに何段かずつ直す。直し終わったら、作品 work の図 chart に入れる。
+// chart は、まだ作品にない新しい図のこともある。途中の姿は、取り消しの履歴に残さない
+type Working = { job: Job, work: number, chart: Chart }
+// いまの所を、続けて何回やってみたか。大きい値の中に入れると、数えるだけで重くなるので、分けて持つ
+type Tries = { working: number, reading: number, writing: number }
+fn untried() -> Tries = Tries(working=0, reading=0, writing=0)
 type Clock = { epochAtZero: number }
 
 component App:
@@ -42,6 +45,7 @@ component App:
   // 直しを途中でやめたか
   state gaveUp = false
   state saving = allSaved()
+  state tries = untried()
   // ペンの線が、いま通っているマス。編集画面に置くと、ペンが動くたびに画面を全部描き直すので、ここに置く
   state trail: At[] = []
   // 編み始めの右下から見せ終わった画面
@@ -62,23 +66,19 @@ component App:
   derive canvas = canvases.find(c => isSame(c, emptyCanvas(openId, chart.id))) ?? emptyCanvas(openId, chart.id)
   derive isLoaded = canvases.some(c => isSame(c, canvas))
   derive isBrokenChart = broken.some(c => isSame(c, canvas))
-  derive isMaking = working != none || library != "open"
-  derive busy = isMaking || !isLoaded
+  derive isOccupied = working != none || library != "open"
+  derive busy = isOccupied || !isLoaded
   derive viewed = `${top(nav).id} ${chart.id}`
 
   // 題名、色、消した印など、編み地と下書きのほかを変える
   action putWork(changed: Work):
     keep(changed.id)
-    works = works.map(w => w.id == changed.id ? changed : w)
+    works = withWork(works, changed)
   // 編み地と下書きを変える。読み終わっていない図は、変えない
   action putCanvas(changed: Canvas):
     if isLoaded:
       keep(changed.work)
-      canvases = canvases.map(c => isSame(c, changed) ? changed : c)
-  // マスの縦横の比が変わると、一覧の絵も変わる
-  action setRatio(ratio: number):
-    canvases = canvases.map(c => c.work == openId ? c with { isSaved: false } : c)
-    putWork(withoutPictures(work with { ratio: ratio }))
+      canvases = withCanvas(canvases, changed)
   action eraseWork:
     putWork(work with { erasedAt: some(clock.epochAtZero + performanceNow()) })
   action eraseChart:
@@ -93,39 +93,40 @@ component App:
     hasBegun = hasBegun || saving.queue.isEmpty()
     saving = sent(saving)
   action sendWork(changed: Work):
-    saving = sending(saving, changed.id, canvases)
+    saving = sending(saving, changed.id, !unwritten(changed, canvases).isEmpty())
     send saved = saveFile(name=workFile(changed.id), text=workText(changed))
   // 直した図があれば文字に写してから、なければすぐに送る
   action saveNext:
     let id = saving.queue.at(0) ?? 0
     match works.find(w => w.id == id):
       case some(owner)
-        match canvases.find(c => c.work == id && !c.isSaved):
+        match unwritten(owner, canvases).at(0):
           case some(unsaved)
             saving = saving with { writing: some(writingOf(unsaved, owner.ratio)) }
-            canvases = canvases.map(c => isSame(c, unsaved) ? c with { isSaved: true } : c)
+            canvases = withCanvas(canvases, unsaved with { isSaved: true })
           case none
             if isWritable(owner):
               sendWork(owner)
             else:
-              saving = sent(sending(saving, id, []))
+              saving = sent(sending(saving, id, false))
       case none
-        saving = sending(saving, id, [])
+        saving = sending(saving, id, false)
         send removed = removeFile(name=workFile(id))
   // 計算の上限を超えると、その計算は無かったことになる。先に数えておけば、次のこまで気づける
   action countTries:
-    working = match working { case some(w) => some(w with { job: w.job with { tries: w.job.tries + 1 } }), case none => none }
-    reading = match reading { case some(r) => some(r with { tries: r.tries + 1 }), case none => none }
-    saving = saving with { writing: match saving.writing { case some(w) => some(w with { tries: w.tries + 1 }), case none => none } }
+    tries = Tries(working=working == none ? 0 : tries.working + 1, reading=reading == none ? 0 : tries.reading + 1, writing=saving.writing == none ? 0 : tries.writing + 1)
   // どうしても上限を超える所は、止まったままにせず、あきらめて知らせる
   action giveUpWorking:
+    tries = untried()
     working = none
     trail = []
     gaveUp = true
   action giveUpReading(canvas: Canvas):
+    tries = untried()
     reading = none
     broken = broken.concat([canvas])
   action giveUpWriting(canvas: Canvas):
+    tries = untried()
     canvases = canvases.map(c => isSame(c, canvas) ? c with { isSaved: false } : c)
     saving = notSent(saving, canvas.work)
   action closeGaveUp:
@@ -133,16 +134,17 @@ component App:
   action writeOn:
     match saving.writing:
       case some(writing)
-        if isStuck(writing.tries):
+        if isStuck(tries.writing):
           giveUpWriting(writing.canvas)
         else:
-          passWriting(wroteOn(writing))
+          passWriting(wroteOn(writing, tries.writing))
       case none
-        saving = sent(saving)
+        saving = saving
   action passWriting(next: Writing):
+    tries = tries with { writing: settledTries(tries.writing) }
     if hasWritten(next):
-      let changed = withWritten(works.find(w => w.id == next.canvas.work) ?? newWork(0, ""), next)
-      works = works.map(w => w.id == changed.id ? changed : w)
+      let changed = withWritten(ownerOf(works, next.canvas), next)
+      works = withWork(works, changed)
       sendWork(changed)
     else:
       saving = saving with { writing: some(next) }
@@ -176,27 +178,29 @@ component App:
   action readNext:
     match reading:
       case some(current)
-        if isStuck(current.tries):
+        if isStuck(tries.reading):
           giveUpReading(current.canvas)
         else:
-          passReading(current, readOn(current))
+          passReading(current, readOn(current, tries.reading))
       case none
-        reading = unread(work, canvases, broken).map(c => readingOf(work, c)).at(0)
+        reading = unread(work, canvases, broken).slice(0, 1).map(c => readingOf(work, c)).at(0)
   action passReading(current: Reading, next: Reading):
-    if isBroken(current, next):
+    if isBroken(current, next, tries.reading):
       giveUpReading(current.canvas)
     else:
+      tries = tries with { reading: settledTries(tries.reading) }
       if hasRead(next):
+        let read = canvasRead(next)
         reading = none
-        let hasPictures = hasPicture(works.find(w => w.id == current.canvas.work) ?? work, current.canvas.chart)
-        canvases = canvases.concat([canvasRead(next) with { isSaved: hasPictures }])
-        if !hasPictures:
-          keep(current.canvas.work)
+        canvases = canvases.concat([read])
+        // 読まないうちにマスの比が変わっていたら、一覧の絵を描き直す
+        if !isWritten(ownerOf(works, read), read):
+          keep(read.work)
       else:
         reading = some(next)
   // ほかの作品の図は、写し終えたら手放す。次に開く時に、文字から読む
   action releaseCanvases:
-    canvases = canvases.filter(c => c.work == openId || !c.isSaved)
+    canvases = canvases.filter(c => c.work == openId || !isWritten(ownerOf(works, c), c))
 
   // 図が画面より大きい時は、編み始めの右下から見せる。設定などから戻った時は、見ていた所のままにする
   action showStart:
@@ -205,40 +209,41 @@ component App:
   action follow(cells: At[]):
     trail = cells
 
-  action proceed(next: Working):
-    if finished(next.job):
-      let current = canvases.find(c => isSame(c, next.canvas)) ?? next.canvas
-      let version = current.now with { fabric: result(next.job) }
-      working = none
-      trail = []
-      keep(current.work)
-      match next.title:
-        case some(title)
-          works = works.map(w => w.id == current.work ? withNewChart(w, title) : w)
-          canvases = canvases.concat([current with { now: version, isSaved: false }])
-        case none
-          canvases = canvases.map(c => isSame(c, current) ? edited(current, version) : c)
-    else:
-      working = some(next)
+  action start(next: Working):
+    gaveUp = false
+    working = some(next)
   action keepWorking:
     match working:
       case some(current)
-        if isStuck(current.job.tries):
+        if isStuck(tries.working):
           giveUpWorking()
         else:
-          proceed(current with { job: advanced(current.job) })
+          passWorking(current with { job: advanced(current.job, tries.working) })
       case none
         working = none
+  action passWorking(next: Working):
+    tries = tries with { working: settledTries(tries.working) }
+    if finished(next.job):
+      let fabric = result(next.job)
+      working = none
+      trail = []
+      keep(next.work)
+      match canvases.find(c => c.work == next.work && c.chart == next.chart.id):
+        case some(current)
+          canvases = withCanvas(canvases, edited(current, current.now with { fabric: fabric }))
+        case none
+          works = works.map(w => w.id == next.work ? withNewChart(w, next.chart) : w)
+          canvases = canvases.concat([canvasOf(next.work, next.chart.id, fabric) with { isSaved: false }])
+    else:
+      working = some(next)
   // 前の直しが終わるまでは、次の直しを始めない
   action editFabric(edit: Edit):
     if !busy:
-      gaveUp = false
-      working = some(Working(job=started(edit, canvas.now.fabric), canvas=canvas, title=none))
-  // 新しい図 title を、編み地 fabric を edit で直した形で足す
-  action make(title: Chart, fabric: Fabric, edit: Edit):
-    if !isMaking:
-      gaveUp = false
-      working = some(Working(job=started(edit, fabric), canvas=canvasOf(openId, title.id, fabric), title=some(title)))
+      start(Working(job=started(edit, canvas.now.fabric), work=openId, chart=chart))
+  // 新しい図 added を、編み地 fabric を edit で直した形で足す
+  action make(added: Chart, fabric: Fabric, edit: Edit):
+    if !isOccupied:
+      start(Working(job=started(edit, fabric), work=openId, chart=added))
   // 反転した図は、同じ作品に新しい図として足す（仮決め60）。下書きは、向きが合わなくなるので写さない
   action flipChart:
     if isLoaded:
@@ -247,11 +252,10 @@ component App:
   action addChart(name: string, stitches: number, rows: number):
     make(chartOf(nextChartId(work), name), castOnly(stitches), Edit.Grow(rows))
   action addWork(name: string, stitches: number, rows: number):
-    if !isMaking:
-      gaveUp = false
+    if !isOccupied:
       let added = newWork(nextWorkId(works), name)
       works = [added].concat(works)
-      working = some(Working(job=started(Edit.Grow(rows), castOnly(stitches)), canvas=canvasOf(added.id, 1, castOnly(stitches)), title=some(shownChart(added))))
+      start(Working(job=started(Edit.Grow(rows), castOnly(stitches)), work=added.id, chart=shownChart(added)))
       nav = replace(nav, path("work", `${added.id}`))
 
   task beginReading mount:
@@ -267,7 +271,7 @@ component App:
     every(frame, countTries)
   task writeSteps when saving.writing != none:
     every(frame, writeOn)
-  task releaseSoon when saving.writing == none && working == none && canvases.some(c => c.work != openId && c.isSaved):
+  task releaseSoon when saving.writing == none && working == none && canvases.some(c => c.work != openId && isWritten(ownerOf(works, c), c)):
     after(1, releaseCanvases)
   // 新しい図は、段がそろってから見せる
   task placeAtStart when !busy && top(nav).name == "work" && shownFromStart != viewed:
@@ -280,7 +284,7 @@ component App:
     canvas
     canvases
     isBrokenChart
-    isMaking
+    isOccupied
     busy
     shelf
     gaveUp
@@ -290,7 +294,6 @@ component App:
     trail
     follow
     putWork
-    setRatio
     putCanvas
     eraseWork
     eraseChart

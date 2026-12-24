@@ -1,6 +1,6 @@
-use { Row, rowsPerFrame, settledTries } from "./fabric.contract"
-use { Canvas, Chart, Dye, Picture, Version, Work, canvasOf, emptyCanvas, isSame, keptCharts, shownChart } from "./work.contract"
-use { Sheet, dyesIn, hasInk, joinedDyes, outline, pictureSheet, rowDots, rowLines, sheetTall, sheetWide, topOf } from "./draw.contract"
+use { Row, rowsPerFrame } from "./fabric.contract"
+use { Canvas, Chart, Work, emptyCanvas, keptCharts, shownChart } from "./work.contract"
+use { Dye, Picture, Sheet, dyesIn, hasInk, joinedDyes, outline, pictureSheet, rowDots, rowLines, sheetTall, sheetWide, topOf } from "./draw.contract"
 use { hasEdition, headOf, headLines, rowText, rowsIn, versionIn, workIn } from "./saved.contract"
 
 // 作品の棚。残した作品を並べ、開いた作品の図を読み、直した図を文字に写す手順。
@@ -25,36 +25,37 @@ fn withoutExpired(works: Work[], now: number) -> Work[] = works.filter(w => !isE
 // === 図を読む ===
 
 // rows は、もう読んだ段
-type Reading = { canvas: Canvas, lines: string[], rows: Row[], tries: number }
+type Reading = { canvas: Canvas, lines: string[], rows: Row[] }
 
 // 開いた作品の図のうち、まだ読んでいないもの。見ている図が先
 fn unread(work: Work, canvases: Canvas[], broken: Canvas[]) -> Chart[] = [shownChart(work)].concat(keptCharts(work)).filter(c => c.text != "" && !canvases.concat(broken).some(o => o.work == work.id && o.chart == c.id))
-fn readingOf(work: Work, chart: Chart) -> Reading = Reading(canvas=emptyCanvas(work.id, chart.id), lines=chart.text.split("\n"), rows=[], tries=0)
-fn readOn(reading: Reading) -> Reading = reading with { rows: reading.rows.concat(rowsIn(reading.lines, reading.rows, rowsAtOnce(reading))), tries: settledTries(reading.tries) }
-fn rowsAtOnce(reading: Reading) -> number = min(rowsPerFrame(700, (reading.lines.at(headLines()) ?? "").split(" ").length, reading.tries), reading.lines.length - headLines() - reading.rows.length)
+fn readingOf(work: Work, chart: Chart) -> Reading = Reading(canvas=emptyCanvas(work.id, chart.id), lines=chart.text.split("\n"), rows=[])
+fn readOn(reading: Reading, tries: number) -> Reading = reading with { rows: reading.rows.concat(rowsIn(reading.lines, reading.rows, rowsAtOnce(reading, tries))) }
+fn rowsAtOnce(reading: Reading, tries: number) -> number = min(rowsPerFrame(700, (reading.lines.at(headLines()) ?? "").split(" ").length, tries), reading.lines.length - headLines() - reading.rows.length)
 fn hasRead(reading: Reading) -> bool = reading.rows.length + headLines() >= reading.lines.length
 // 知らない記号のある段は抜けるので、進んだ段の数が足りなくなる
-fn isBroken(reading: Reading, next: Reading) -> bool = next.rows.length < reading.rows.length + rowsAtOnce(reading)
+fn isBroken(reading: Reading, next: Reading, tries: number) -> bool = next.rows.length < reading.rows.length + rowsAtOnce(reading, tries)
 fn canvasRead(reading: Reading) -> Canvas = reading.canvas with { now: versionIn(reading.lines, reading.rows) }
-// 一覧の絵を描き直すように、印を付ける。絵は、図を写す時に一緒に描く
-fn withoutPictures(work: Work) -> Work = work with { charts: work.charts.map(c => c with { picture: none }) }
-fn hasPicture(work: Work, chart: number) -> bool = work.charts.some(c => c.id == chart && c.picture != none)
 
 // === 直した図を写す ===
 
+// 中身を写し終えていて、一覧の絵も、いまのマスの比で描いてあるか
+fn isWritten(work: Work, canvas: Canvas) -> bool = canvas.isSaved && work.charts.some(c => c.id == canvas.chart && c.picture?.ratio == some(work.ratio))
+fn unwritten(work: Work, canvases: Canvas[]) -> Canvas[] = canvases.filter(c => c.work == work.id && !isWritten(work, c))
+
 // lines は、もう写した行。ink と dots と dyes は、一覧の絵の、もう描いた段
-type Writing = { canvas: Canvas, sheet: Sheet, lines: string[], ink: string[], dots: string[], dyes: Dye[], tries: number }
-fn writingOf(canvas: Canvas, ratio: number) -> Writing = Writing(canvas=canvas, sheet=pictureSheet(canvas.now.fabric, ratio), lines=headOf(canvas.now), ink=[], dots=[], dyes=[], tries=0)
+type Writing = { canvas: Canvas, ratio: number, sheet: Sheet, lines: string[], ink: string[], dots: string[], dyes: Dye[] }
+fn writingOf(canvas: Canvas, ratio: number) -> Writing = Writing(canvas=canvas with { past: [], future: [] }, ratio=ratio, sheet=pictureSheet(canvas.now.fabric, ratio), lines=headOf(canvas.now), ink=[], dots=[], dyes=[])
 fn hasWritten(writing: Writing) -> bool = writing.lines.length >= headLines() + writing.canvas.now.fabric.rows.length
-fn wroteOn(writing: Writing) -> Writing:
+fn wroteOn(writing: Writing, tries: number) -> Writing:
   let done = writing.lines.length - headLines()
-  let rows = writing.canvas.now.fabric.rows.slice(done, done + rowsPerFrame(1200, writing.sheet.columns, writing.tries))
+  let rows = writing.canvas.now.fabric.rows.slice(done, done + rowsPerFrame(1200, writing.sheet.columns, tries))
   let sheet = writing.sheet
   let inked = hasInk(sheet) ? rows : []
-  writing with { lines: writing.lines.concat(rows.map(r => rowText(r))), ink: writing.ink.concat(inked.map((r, i) => rowLines(sheet, r, topOf(sheet, done + i + 1)))), dots: writing.dots.concat(inked.map((r, i) => rowDots(sheet, r, topOf(sheet, done + i + 1)))), dyes: writing.dyes.concat(rows.map((r, i) => dyesIn(sheet, r, done + i + 1)).flat()), tries: settledTries(writing.tries) }
+  writing with { lines: writing.lines.concat(rows.map(r => rowText(r))), ink: writing.ink.concat(inked.map((r, i) => rowLines(sheet, r, topOf(sheet, done + i + 1)))), dots: writing.dots.concat(inked.map((r, i) => rowDots(sheet, r, topOf(sheet, done + i + 1)))), dyes: writing.dyes.concat(rows.map((r, i) => dyesIn(sheet, r, done + i + 1)).flat()) }
 // 写し終えた図を、作品に入れる
 fn withWritten(work: Work, writing: Writing) -> Work = work with { charts: work.charts.map(c => c.id == writing.canvas.chart ? c with { text: writing.lines.join("\n"), picture: some(pictureOf(writing)) } : c) }
-fn pictureOf(writing: Writing) -> Picture = Picture(wide=sheetWide(writing.sheet), tall=sheetTall(writing.sheet), border=outline(writing.sheet, writing.canvas.now.fabric.rows), ink=writing.ink.join(""), dots=writing.dots.join(""), dyes=joinedDyes(writing.dyes))
+fn pictureOf(writing: Writing) -> Picture = Picture(ratio=writing.ratio, wide=sheetWide(writing.sheet), tall=sheetTall(writing.sheet), border=outline(writing.sheet, writing.canvas.now.fabric.rows), ink=writing.ink.join(""), dots=writing.dots.join(""), dyes=joinedDyes(writing.dyes))
 
 // 中身のある図が1つもない作品は、まだ書かない
 fn isWritable(work: Work) -> bool = work.charts.some(c => c.text != "")
@@ -69,8 +70,8 @@ fn allSaved() -> Saving = Saving(queue=[], writing=none, sending=0, pace="soon")
 // 直したら、止まっていた保存も、もう一度やってみる
 fn asked(saving: Saving, works: number[]) -> Saving = saving with { queue: queued(saving.queue, works), pace: saving.pace == "held" ? "soon" : saving.pace }
 fn queued(queue: number[], works: number[]) -> number[] = queue.concat(works.filter(w => !queue.includes(w)))
-// 作品 work を送り始める。canvases に、まだ写していない図が残っていれば、もう一度書く
-fn sending(saving: Saving, work: number, canvases: Canvas[]) -> Saving = saving with { queue: saving.queue.filter(w => w != work || canvases.some(c => c.work == work && !c.isSaved)), writing: none, sending: work }
+// 作品 work を送り始める。まだ写していない図が残っていれば、もう一度書く
+fn sending(saving: Saving, work: number, hasMore: bool) -> Saving = saving with { queue: saving.queue.filter(w => w != work || hasMore), writing: none, sending: work }
 fn sent(saving: Saving) -> Saving = saving with { sending: 0, pace: saving.queue.isEmpty() ? "soon" : "now" }
 // 書けなかった作品は、後ろに並べ直す。ほかの作品まで書けなくならないように
 fn notSent(saving: Saving, work: number) -> Saving = saving with { queue: queued(saving.queue.filter(w => w != work), [work]), writing: none, sending: 0, pace: "held" }

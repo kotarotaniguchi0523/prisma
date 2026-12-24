@@ -102,6 +102,7 @@ private final class PenSurface: UIView, PKCanvasViewDelegate {
   private let sketch = PKCanvasView()
   private let stroke = StrokeRecognizer()
   private var isShowing = false
+  private weak var outside: UIScrollView?
   private var scrolling: [NSKeyValueObservation] = []
   private var hoveredCell: Cell?
 
@@ -148,7 +149,7 @@ private final class PenSurface: UIView, PKCanvasViewDelegate {
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
-    let outside = enclosingScrollView(of: self)
+    outside = enclosingScrollView(of: self)
     // 外側の scroll がペンの線を取らないようにする
     outside?.panGestureRecognizer.allowedTouchTypes = fingerTouchTypes
     scrolling = outside.map { scroll in
@@ -156,8 +157,9 @@ private final class PenSurface: UIView, PKCanvasViewDelegate {
         scroll.observe(\.contentOffset) { [weak self] _, _ in
           MainActor.assumeIsolated { self?.placeSketch() }
         },
-        // 大きさが変わった時は、編み図の置き直しが済んでから合わせる
-        scroll.observe(\.bounds) { [weak self] _, _ in
+        // 画面の大きさが変わった時は、編み図の置き直しが済んでから合わせる
+        scroll.observe(\.bounds, options: [.old, .new]) { [weak self] _, change in
+          guard change.oldValue?.size != change.newValue?.size else { return }
           Task { @MainActor in self?.placeSketch() }
         },
       ]
@@ -167,7 +169,8 @@ private final class PenSurface: UIView, PKCanvasViewDelegate {
 
   // 広げた編み図は、画面の何倍もの大きさになる。下書きの紙は、見えている所にだけ置く
   private func placeSketch() {
-    let visible = visiblePart(of: self)
+    guard !sketch.isHidden else { return }
+    let visible = outside.map { visiblePart(of: self, in: $0) } ?? bounds
     guard sketch.frame != visible || sketch.contentSize != bounds.size else { return }
     sketch.contentSize = bounds.size
     sketch.frame = visible
@@ -198,6 +201,7 @@ private final class PenSurface: UIView, PKCanvasViewDelegate {
 
   private func hideBlankSketch() {
     sketch.isHidden = !isSketching && sketch.drawing.strokes.isEmpty
+    placeSketch()
   }
 
   private func fingerTap(count: Int, action: Selector) -> UITapGestureRecognizer {
@@ -329,8 +333,7 @@ private func sketchText(_ drawing: PKDrawing, corner: CGAffineTransform) -> Stri
   return drawing.transformed(using: corner.inverted()).dataRepresentation().base64EncodedString()
 }
 
-private func visiblePart(of view: UIView) -> CGRect {
-  guard let outside = enclosingScrollView(of: view) else { return view.bounds }
+private func visiblePart(of view: UIView, in outside: UIScrollView) -> CGRect {
   let visible = view.convert(outside.bounds, from: outside).intersection(view.bounds)
   return visible.isNull ? .zero : visible
 }

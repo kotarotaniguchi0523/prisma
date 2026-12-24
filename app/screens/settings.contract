@@ -9,7 +9,6 @@ component Settings:
     work: Work
     chart: Chart
     putWork: action(Work)
-    setRatio: action(number)
     eraseWork: action()
     eraseChart: action()
   action rename(typed: string):
@@ -17,8 +16,8 @@ component Settings:
   action renameChart(typed: string):
     putWork(withChart(work, chart with { name: typed }))
   // 0.05 刻み。小数の誤差がたまらないように、100倍した整数で受け取る
-  action setPercent(percent: number):
-    setRatio(percent / 100)
+  action setRatio(percent: number):
+    putWork(work with { ratio: percent / 100 })
   action setMarks(on: bool):
     putWork(work with { marks: on })
   action removeChart:
@@ -34,7 +33,7 @@ component Settings:
       NameField(label="作品の名前", name=work.name, on=rename)
       NameField(label="見ている図の名前", name=chart.name, on=renameChart, id="chart-name")
       column gap=8:
-        Stepper(label="マスの高さ（幅を100とした時）", value=round(work.ratio * 100), unit="", least=50, most=130, on=setPercent, id="ratio")
+        Stepper(label="マスの高さ（幅を100とした時）", value=round(work.ratio * 100), unit="", least=50, most=130, on=setRatio, id="ratio")
         Quiet(words="編んだゲージに近づけると、できあがりと同じ形に見えます。")
       column border-radius="radius.card" background-color="panel.raised" border-style="solid" border-width=1 border-color="rule":
         Switch(label="糸の色に印を重ねる", note="白黒で印刷しても、糸を見分けられます。", value=work.marks, on=setMarks, id="marks")

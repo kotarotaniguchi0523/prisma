@@ -115,8 +115,8 @@ fn mended(fromEdge: Stitch[], cut: number, side: Side, firstId: number) -> Stitc
   let starts = totalsBefore(widths)
   let ends = widths.slice(0, cut).map((w, i) => w + (starts.at(i) ?? 0))
   let gone = ends.filter(end => end <= cut).length
-  let torn = fromEdge.slice(gone, gone + 1).filter(s => (ends.at(gone) ?? cut) > cut && sum(widths.slice(0, gone)) < cut)
-  let left = sum(widths.slice(0, gone + 1)) - cut
+  let torn = fromEdge.slice(gone, gone + 1).filter(s => (ends.at(gone) ?? cut) > cut && (starts.at(gone) ?? 0) < cut)
+  let left = (ends.at(gone) ?? cut) - cut
   let remains = torn.map(s => range(left).map(n => plainLike(s, Symbol.Knit) with { id: firstId + n, torn: some(s.symbol), spot: spotWithin(s, side == Side.Right ? cellsWide(s.symbol) - left + n : left - 1 - n) })).flat()
   let kept = fromEdge.slice(gone + torn.length)
   remains.concat(rebalanced(kept, sum(fromEdge.slice(0, gone).map(s => balanceOf(s)))))

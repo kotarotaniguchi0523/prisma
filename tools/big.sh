@@ -20,6 +20,7 @@ repeat() {
     [ -n "$refused" ] && over=$((over + 1))
     [ $over -gt 6 ] && { echo "$refused"; break; }
     [ -n "$refused" ] && continue
+    press settle
     exact show --json 2>/dev/null | grep -q "→$1 done" && break
   done
   echo "  $1: $count 回（やり直し $over 回）、$((($(date +%s%N) - from) / 1000000)) ms"
@@ -29,7 +30,7 @@ for kind in ${KINDS:-plain mix lace cross}; do
   echo "$columns 目 $rows 段 $kind $edit"
   cat > app.contract <<P
 use { Symbol, simpleSymbols } from "./chart/symbol.contract"
-use { addRow, castOn, filled, many } from "./chart/fabric.contract"
+use { addRow, castOn, filled, many, settledTries } from "./chart/fabric.contract"
 use { At, Block, Drop, Edge, Fabric, Step, edgeOf, fabricOf } from "./chart/shape.contract"
 use { Edit, Job, advanced, finished, insertAbove, refusalOf, removeAt, result, shapeRefusal, shapeTo, started } from "./chart/edit.contract"
 use { remedies } from "./chart/remedy.contract"
@@ -47,10 +48,11 @@ component App:
   state reading = readingOf(newWork(1, ""), shownChart(newWork(1, "")))
   state canvas = canvasOf(1, 1, castOnly(1))
   state number = 2
+  state tries = 0
   state refusal = ""
   derive steep = [Step.Narrow(1, 1, min(f.rows.length, floor($columns / 2)) - 2)]
   action edit:
-    job = advanced(job)
+    job = advanced(job, tries)
   action take:
     f = result(job)
   action tile:
@@ -61,9 +63,9 @@ component App:
     let next = addRow(below, patternOf("$kind", f.rows.length + 1), f.rows.length * 1000)
     f = fabricOf(f.rows.concat(["$kind" == "mix" ? filled(next, next.stitches.map((s, i) => s with { yarn: 2 + i % 6 })) : next]), 1000000)
   action again:
-    job = job with { tries: job.tries + 1 }
-    writing = writing with { tries: writing.tries + 1 }
-    reading = reading with { tries: reading.tries + 1 }
+    tries = tries + 1
+  action settle:
+    tries = settledTries(tries)
   action check:
     refusal = \`\${refusalOf(f, $edit)} \${shapeRefusal(f, shapeTo(f, steep, steep, 1))} \${remedies(f, 3).length}\`
   action ask:
@@ -72,13 +74,13 @@ component App:
     writing = writingOf(canvasOf(1, 1, f), 0.75)
     canvas = canvasOf(1, 1, f)
   action write:
-    writing = wroteOn(writing)
+    writing = wroteOn(writing, tries)
   action put:
     work = withWritten(work, writing)
   action open:
     reading = readingOf(work, shownChart(work))
   action read:
-    reading = readOn(reading)
+    reading = readOn(reading, tries)
   // 1段ずつ染める直しをくり返して、取り消しの履歴をためる
   action edits:
     canvas = edited(canvas, Version(fabric=canvas.now.fabric with { rows: canvas.now.fabric.rows.map((r, i) => i == number - 1 ? r with { stitches: r.stitches.map(s => s with { yarn: s.yarn + 1 }) } : r) }, sketch=""))
@@ -96,6 +98,7 @@ component App:
       button "tile" press=tile testId="tile"
       button "weave" press=weave testId="weave"
       button "again" press=again testId="again"
+      button "settle" press=settle testId="settle"
       button "check" press=check testId="check"
       button "ask" press=ask testId="ask"
       button "hand" press=hand testId="hand"

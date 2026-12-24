@@ -12,13 +12,13 @@ component NameField(label: string, name: string, on: action(string), id: string 
 component NewWork:
   inject:
     addWork: action(string, number, number)
-    isMaking: bool
+    isOccupied: bool
   action close:
     nav = back(nav)
   action create(name: string, stitches: number, rows: number):
     addWork(name == "" ? "名前のない作品" : name, stitches, rows)
   view:
-    FabricForm(title="新しい作品", done="作り始める", label="作品の名前", off=isMaking, on=create, close=close):
+    FabricForm(title="新しい作品", done="作り始める", label="作品の名前", off=isOccupied, on=create, close=close):
       Quiet(words="袖や身頃の形は、次の画面で「2-1-4」のような端の数字から作れます。段数は、足した数字に合わせて自動で増えます。")
 
 component NewChart:
@@ -27,7 +27,7 @@ component NewChart:
     chart: Chart
     addChart: action(string, number, number)
     flipChart: action()
-    isMaking: bool
+    isOccupied: bool
     busy: bool
   action close:
     nav = back(nav)
@@ -38,7 +38,7 @@ component NewChart:
     flipChart()
     nav = back(nav)
   view:
-    FabricForm(title="図を足す", done="足す", label="図の名前", off=isMaking, on=create, close=close):
+    FabricForm(title="図を足す", done="足す", label="図の名前", off=isOccupied, on=create, close=close):
       column gap=8 align-items="flex-start":
         Key(label=`「${chart.name}」を左右反転して足す`, on=flip, id="flip-chart", off=busy)
         Quiet(words="右前と左前、右袖と左袖のように、向きだけが違う図を作る時に使います。")

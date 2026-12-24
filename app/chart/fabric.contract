@@ -60,6 +60,7 @@ fn unique(texts: string[]) -> string[]:
 fn distinct(numbers: number[]) -> number[]:
   let sorted = sortBy(numbers.filter((n, i) => i == 0 || numbers.at(i - 1) != some(n)), n => n)
   sorted.filter((n, i) => i == 0 || sorted.at(i - 1) != some(n))
+fn largest(numbers: number[]) -> number = max(0, sortBy(numbers, n => n).at(-1) ?? 0)
 
 // それぞれの、手前までの合計。1つずつ足し直すと、長い段で上限を超えるので、8つごとの小計を先に作る
 fn totalsBefore(numbers: number[]) -> number[]:
