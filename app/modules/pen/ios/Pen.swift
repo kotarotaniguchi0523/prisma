@@ -333,11 +333,11 @@ private func sketchText(_ drawing: PKDrawing, corner: CGAffineTransform) -> Stri
   return drawing.transformed(using: corner.inverted()).dataRepresentation().base64EncodedString()
 }
 
-private func visiblePart(of view: UIView, in outside: UIScrollView) -> CGRect {
+@MainActor private func visiblePart(of view: UIView, in outside: UIScrollView) -> CGRect {
   let visible = view.convert(outside.bounds, from: outside).intersection(view.bounds)
   return visible.isNull ? .zero : visible
 }
 
-private func enclosingScrollView(of view: UIView) -> UIScrollView? {
+@MainActor private func enclosingScrollView(of view: UIView) -> UIScrollView? {
   sequence(first: view, next: \.superview).lazy.compactMap { $0 as? UIScrollView }.first
 }

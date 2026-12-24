@@ -15,6 +15,7 @@ component Export:
     work: Work
     chart: Chart
     canvases: Canvas[]
+    broken: Canvas[]
     startPrinting: action(Printed[], Included)
     printer: enum<"idle", "busy", "failed">
   state all = false
@@ -23,6 +24,7 @@ component Export:
   state words = true
   derive charts = all ? keptCharts(work) : [chart]
   derive ready = charts.map(c => canvases.filter(o => o.work == work.id && o.chart == c.id).map(o => Printed(name=c.name, fabric=o.now.fabric))).flat()
+  derive unreadable = charts.filter(c => broken.some(b => b.work == work.id && b.chart == c.id))
   // 目数の合わない段は、書き出す前に知らせる（仮決め40）
   derive wrong = ready.map(p => p.fabric.rows.filter((r, i) => !noticesAt(p.fabric.rows, i + 1).isEmpty()).length)
   action setAll(on: bool):
@@ -38,7 +40,7 @@ component Export:
   action close:
     nav = back(nav)
   view:
-    Dialog(title="書き出し", done=(printer == "busy" ? "作っています" : "PDF にする"), off=(printer == "busy" || ready.length < charts.length), on=print, close=close):
+    Dialog(title="書き出し", done=(printer == "busy" ? "作っています" : "PDF にする"), off=(printer == "busy" || ready.isEmpty() || ready.length + unreadable.length < charts.length), on=print, close=close):
       row gap=8:
         Key(label="見ている図だけ", on=setAll(false), id="this", chosen=!all)
         Key(label="全部の図", on=setAll(true), id="all", chosen=all)
@@ -48,6 +50,8 @@ component Export:
         Switch(label="編み方の文章", note="", value=words, on=setWords, id="words")
       if printer == "failed":
         Problem(words="PDF にできませんでした。もう一度やってみてください。")
+      if !unreadable.isEmpty():
+        Problem(words=`${unreadable.map(c => `「${c.name}」`).join("")}は読めなかったので、紙に入りません。`)
       if sum(wrong) > 0:
         Problem(words=`目数の合わない段が${sum(wrong)}段あります。このまま書き出すこともできます。`)
       Quiet(words="A4 の紙に合わせて、図を1枚に収めます。")

@@ -239,9 +239,11 @@ component App:
     tries = tries with { printing: settledTries(tries.printing) }
     if hasPrinted(next):
       printing = none
-      send shared = sharePdf(name=next.work.name, pages=next.paper.lines.join("\n"))
+      send shared = sharePdf(name=next.work.name, pages=next.paper.text)
     else:
       printing = some(next)
+  action forgetFailure:
+    printer = printer == "failed" ? "idle" : printer
   action finishPrinting:
     printer = "idle"
 
@@ -368,7 +370,9 @@ component App:
     editFabric
     stopStroke
     startPrinting
+    forgetFailure
     printer
+    broken
     addWork
     addChart
 

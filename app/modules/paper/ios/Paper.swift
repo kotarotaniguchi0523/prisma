@@ -15,6 +15,10 @@ final class PaperModule: ExactModule {
 // MARK: - 共有の画面
 
 @MainActor private func share(_ file: URL) async throws -> Bool {
+  // 前の画面が閉じている途中だと、出せずに終わる。動き終わるまで、長くても2秒だけ待つ
+  for _ in 0..<40 where topScreen()?.transitionCoordinator != nil {
+    try await Task.sleep(nanoseconds: 50_000_000)
+  }
   guard let screen = topScreen() else { throw CocoaError(.featureUnsupported) }
   let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
   // iPad では、どこから出すかを決めないと落ちる。画面の真ん中から、矢印なしで出す
@@ -23,10 +27,19 @@ final class PaperModule: ExactModule {
     x: screen.view.bounds.midX, y: screen.view.bounds.midY, width: 0, height: 0)
   sheet.popoverPresentationController?.permittedArrowDirections = []
   return try await withCheckedThrowingContinuation { finished in
-    sheet.completionWithItemsHandler = { _, isDone, _, error in
-      if let error { finished.resume(throwing: error) } else { finished.resume(returning: isDone) }
+    var isWaiting = true
+    let finish = { (result: Result<Bool, Error>) in
+      guard isWaiting else { return }
+      isWaiting = false
+      finished.resume(with: result)
+    }
+    sheet.completionWithItemsHandler = { activity, isDone, _, error in
+      // 送り先を1つやめただけなら、共有の画面はまだ開いている。閉じた時に、もう一度呼ばれる
+      if activity != nil, !isDone, error == nil { return }
+      finish(error.map { .failure($0) } ?? .success(isDone))
     }
     screen.present(sheet, animated: true)
+    if sheet.presentingViewController == nil { finish(.failure(CocoaError(.featureUnsupported))) }
   }
 }
 
@@ -36,7 +49,9 @@ final class PaperModule: ExactModule {
     .flatMap(\.windows)
     .first(where: \.isKeyWindow)
   guard let root = window?.rootViewController else { return nil }
-  return sequence(first: root, next: \.presentedViewController).reduce(root) { $1 }
+  // 閉じかけの画面の上には出せない
+  return sequence(first: root) { $0.presentedViewController.flatMap { $0.isBeingDismissed ? nil : $0 } }
+    .reduce(root) { $1 }
 }
 
 // MARK: - PDF

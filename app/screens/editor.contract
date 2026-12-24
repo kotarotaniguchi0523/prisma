@@ -29,6 +29,7 @@ fn wholeZoom(fabric: Fabric, ratio: number, screen: Screen) -> number = max(0.4,
 component Editor(id: string):
   inject:
     chart: Chart
+    forgetFailure: action()
   state symbol = Symbol.Knit
   state yarn = 1
   state erasing = false
@@ -45,6 +46,7 @@ component Editor(id: string):
   action openSettings:
     nav = push(nav, path("settings", id))
   action openExport:
+    forgetFailure()
     nav = push(nav, path("export", id))
   provide:
     symbol

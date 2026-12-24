@@ -1,5 +1,5 @@
 use { Symbol, codeOf, symbolsIn } from "./symbol.contract"
-use Row, Spot, Stitch, plain, reconnected, rowOf, unique from "./fabric.contract"
+use { Row, Spot, Stitch, plain, reconnected, rowOf, unique } from "./fabric.contract"
 use { Drop, Edge, Repeat, fabricOf } from "./shape.contract"
 use { arranged } from "./placement.contract"
 use { Dye, Picture } from "./draw.contract"
