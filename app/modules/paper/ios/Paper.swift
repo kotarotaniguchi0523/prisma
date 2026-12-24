@@ -5,22 +5,24 @@ import struct ExactModules.CallContext
 
 // Exact のモジュールは、決められたクラスを継ぐ形でしか書けない。描く計算は、下にある関数に分ける。
 final class PaperModule: ExactModule {
-  func sharePdf(context: CallContext, args: LocalPaper_SharePdfArgs) async throws -> Bool {
-    let (name, pages) = (args.name, args.pages)
-    let file = try await Task.detached { try savedPdf(pages, name: name) }.value
-    return try await share(file)
+  func sharePaper(context: CallContext, args: LocalPaper_SharePaperArgs) async throws -> Bool {
+    let (name, pages, isPicture) = (args.name, pagesIn(args.pages), args.isPicture)
+    let files = try await Task.detached {
+      isPicture ? try savedPictures(pages, name: name) : [try savedPdf(pages, name: name)]
+    }.value
+    return try await share(files)
   }
 }
 
 // MARK: - 共有の画面
 
-@MainActor private func share(_ file: URL) async throws -> Bool {
+@MainActor private func share(_ files: [URL]) async throws -> Bool {
   // 前の画面が閉じている途中だと、出せずに終わる。動き終わるまで、長くても2秒だけ待つ
   for _ in 0..<40 where topScreen()?.transitionCoordinator != nil {
     try await Task.sleep(nanoseconds: 50_000_000)
   }
   guard let screen = topScreen() else { throw CocoaError(.featureUnsupported) }
-  let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+  let sheet = UIActivityViewController(activityItems: files, applicationActivities: nil)
   // iPad では、どこから出すかを決めないと落ちる。画面の真ん中から、矢印なしで出す
   sheet.popoverPresentationController?.sourceView = screen.view
   sheet.popoverPresentationController?.sourceRect = CGRect(
@@ -55,17 +57,56 @@ final class PaperModule: ExactModule {
     .reduce(root) { $1 }
 }
 
-// MARK: - PDF
+// MARK: - ファイルにする
 
-private func savedPdf(_ pages: String, name: String) throws -> URL {
-  // 長すぎる名前では、ファイルを作れない
-  let safeName = String(name.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: " ").prefix(60))
-  let file = FileManager.default.temporaryDirectory
-    .appendingPathComponent(safeName.isEmpty ? "編み図" : safeName).appendingPathExtension("pdf")
-  try UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842))
-    .writePDF(to: file) { draw(pages, in: $0) }
+// 1枚の大きさと、そこに描く指図
+private struct Page: Sendable {
+  let size: CGSize
+  let lines: [String]
+}
+
+private func pagesIn(_ text: String) -> [Page] {
+  text.components(separatedBy: "page\t").dropFirst().map { page in
+    let lines = page.split(separator: "\n").map(String.init)
+    let size = (lines.first ?? "").split(separator: "\t").map(number)
+    return Page(size: CGSize(width: size.first ?? 595, height: size.last ?? 842), lines: Array(lines.dropFirst()))
+  }
+}
+
+private func savedPdf(_ pages: [Page], name: String) throws -> URL {
+  let file = fileNamed(name).appendingPathExtension("pdf")
+  try UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842)).writePDF(to: file) { pdf in
+    for page in pages {
+      pdf.beginPage(withBounds: CGRect(origin: .zero, size: page.size), pageInfo: [:])
+      draw(page, in: pdf.cgContext)
+    }
+  }
   return file
 }
+
+private func savedPictures(_ pages: [Page], name: String) throws -> [URL] {
+  // A4 を印刷しても粗く見えない、1インチ216点
+  let format = UIGraphicsImageRendererFormat()
+  (format.scale, format.opaque) = (3, true)
+  return try pages.enumerated().map { i, page in
+    let file = fileNamed(pages.count == 1 ? name : "\(name.prefix(50)) \(i + 1)").appendingPathExtension("png")
+    let picture = UIGraphicsImageRenderer(size: page.size, format: format).pngData { image in
+      UIColor.white.setFill()
+      image.fill(CGRect(origin: .zero, size: page.size))
+      draw(page, in: image.cgContext)
+    }
+    try picture.write(to: file, options: .atomic)
+    return file
+  }
+}
+
+private func fileNamed(_ name: String) -> URL {
+  // 長すぎる名前では、ファイルを作れない
+  let safeName = String(name.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: " ").prefix(60))
+  return FileManager.default.temporaryDirectory.appendingPathComponent(safeName.isEmpty ? "編み図" : safeName)
+}
+
+// MARK: - 描く
 
 // 次の線と文字の原点と、線を描いてよい範囲
 private struct Place {
@@ -74,28 +115,25 @@ private struct Place {
 }
 
 // 1行に1つの指図を、上から順に描く。書き方は chart/print.contract の初めにある
-private func draw(_ pages: String, in pdf: UIGraphicsPDFRendererContext) {
-  _ = pages.split(separator: "\n").reduce(into: Place()) { place, line in
+private func draw(_ page: Page, in context: CGContext) {
+  _ = page.lines.reduce(into: Place()) { place, line in
     let parts = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
     let numbers = parts.dropFirst().map(number)
     switch (parts.first, parts.count) {
-    case ("page", 3):
-      pdf.beginPage(withBounds: CGRect(x: 0, y: 0, width: numbers[0], height: numbers[1]), pageInfo: [:])
-      place = Place()
     case ("at", 3):
       place.origin = CGPoint(x: numbers[0], y: numbers[1])
     case ("clip", 5):
       place.clip = CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
     case ("fill", 3):
       let shape = path(parts[2], from: place.origin)
-      clipped(pdf.cgContext, to: place.clip) {
+      clipped(context, to: place.clip) {
         color(parts[1]).setFill()
         shape.fill()
       }
     case ("line", 4):
       let shape = path(parts[3], from: place.origin)
       (shape.lineWidth, shape.lineCapStyle, shape.lineJoinStyle) = (numbers[1], .round, .round)
-      clipped(pdf.cgContext, to: place.clip) {
+      clipped(context, to: place.clip) {
         color(parts[1]).setStroke()
         shape.stroke()
       }
@@ -109,7 +147,7 @@ private func draw(_ pages: String, in pdf: UIGraphicsPDFRendererContext) {
   }
 }
 
-// PDF では、いちど切り抜いた範囲を広げられない。描くたびに切り抜いて、すぐ元に戻す
+// いちど切り抜いた範囲は、広げられない。描くたびに切り抜いて、すぐ元に戻す
 private func clipped(_ context: CGContext, to clip: CGRect?, _ body: () -> Void) {
   context.saveGState()
   if let clip { context.clip(to: clip) }

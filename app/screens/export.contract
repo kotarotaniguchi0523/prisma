@@ -8,7 +8,7 @@ use { ChartSheet, PrintedRowNumbers, StitchNumbers } from "../ui/chart.contract"
 use { Glyph } from "../ui/palette.contract"
 use { Dialog, Key, Problem, Quiet, Switch } from "../ui/controls.contract"
 
-// 書き出し。紙に入れるものを選び、PDF にして、iPad の共有の画面に渡す
+// 書き出し。紙に入れるものを選び、PDF か画像にして、iPad の共有の画面に渡す
 
 component Export:
   inject:
@@ -16,9 +16,10 @@ component Export:
     chart: Chart
     canvases: Canvas[]
     broken: Canvas[]
-    startPrinting: action(Printed[], Included)
+    startPrinting: action(Printed[], Included, bool)
     printer: enum<"idle", "busy", "failed">
   state all = false
+  state picture = false
   state numbers = true
   state legend = true
   state words = true
@@ -29,6 +30,8 @@ component Export:
   derive wrong = ready.map(p => p.fabric.rows.filter((r, i) => !noticesAt(p.fabric.rows, i + 1).isEmpty()).length)
   action setAll(on: bool):
     all = on
+  action setPicture(on: bool):
+    picture = on
   action setNumbers(on: bool):
     numbers = on
   action setLegend(on: bool):
@@ -36,20 +39,23 @@ component Export:
   action setWords(on: bool):
     words = on
   action print:
-    startPrinting(ready, Included(numbers=numbers, legend=legend, words=words))
+    startPrinting(ready, Included(numbers=numbers, legend=legend, words=words), picture)
   action close:
     nav = back(nav)
   view:
-    Dialog(title="書き出し", done=(printer == "busy" ? "作っています" : "PDF にする"), off=(printer == "busy" || ready.isEmpty() || ready.length + unreadable.length < charts.length), on=print, close=close):
+    Dialog(title="書き出し", done=(printer == "busy" ? "作っています" : picture ? "画像にする" : "PDF にする"), off=(printer == "busy" || ready.isEmpty() || ready.length + unreadable.length < charts.length), on=print, close=close):
       row gap=8:
         Key(label="見ている図だけ", on=setAll(false), id="this", chosen=!all)
         Key(label="全部の図", on=setAll(true), id="all", chosen=all)
+        box width=1 height=32 background-color="rule" margin="6px 8px"
+        Key(label="PDF", on=setPicture(false), id="pdf", chosen=!picture)
+        Key(label="画像", on=setPicture(true), id="picture", chosen=picture)
       column border-radius="radius.card" background-color="panel.raised" border-style="solid" border-width=1 border-color="rule":
         Switch(label="段と目の数字", note="", value=numbers, on=setNumbers, id="numbers")
         Switch(label="記号の説明", note="", value=legend, on=setLegend, id="legend")
         Switch(label="編み方の文章", note="", value=words, on=setWords, id="words")
       if printer == "failed":
-        Problem(words="PDF にできませんでした。もう一度やってみてください。")
+        Problem(words="ファイルにできませんでした。もう一度やってみてください。")
       if !unreadable.isEmpty():
         Problem(words=`${unreadable.map(c => `「${c.name}」`).join("")}は読めなかったので、紙に入りません。`)
       if sum(wrong) > 0:

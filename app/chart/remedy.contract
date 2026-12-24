@@ -29,9 +29,9 @@ fn remediesFor(fabric: Fabric, number: number, missing: number) -> Remedy[]:
   // 3目一度には、両どなりに1つずつ
   let partners = [1, -1].map(side => chosen.map(p => balanceOf(p.stitch) == 2 ? [p.column + side, p.column - side] : [p.column + side]).flat()).filter(columns => columns.length == count && columns.every(c => plains.includes(c)) && distinct(columns).length == count).slice(0, 1)
   let undone = !chosen.isEmpty() && sum(chosen.map(p => balanceOf(p.stitch))) == missing
-  let kept = partners.map(columns => missing > 0 ? Remedy(name="掛け目を足す", note="減らした目のとなりで増やし、目数を保ちます", symbol=Symbol.YarnOver, edit=drawn(number, columns, Symbol.YarnOver)) : Remedy(name="2目一度を足す", note="増やした目のとなりで減らし、目数を保ちます", symbol=Symbol.K2tog, edit=drawn(number, columns, Symbol.K2tog)))
+  let kept = partners.map(columns => missing > 0 ? Remedy(name="掛け目を足す", note="となりで増やし、目数を保ちます", symbol=Symbol.YarnOver, edit=drawn(number, columns, Symbol.YarnOver)) : Remedy(name="2目一度を足す", note="となりで減らし、目数を保ちます", symbol=Symbol.K2tog, edit=drawn(number, columns, Symbol.K2tog)))
   let changed = chosen.slice(0, 1).map(p => widthEdits(fabric, number, p.column, plains, missing)).flat().filter(e => refusalOf(fabric, e) == "").slice(0, 1)
-  let resized = changed.map(e => missing > 0 ? Remedy(name="ここから1目減らす", note="上の段のとなりの目をなくし、空けておきます", symbol=Symbol.K2tog, edit=e) : Remedy(name="ここから1目増やす", note="上の段にも1目足し、下の段はその列を空けます", symbol=Symbol.YarnOver, edit=e))
+  let resized = changed.map(e => missing > 0 ? Remedy(name="ここから1目減らす", note="上の段は、その列を空けます", symbol=Symbol.K2tog, edit=e) : Remedy(name="ここから1目増やす", note="下の段は、その列を空けます", symbol=Symbol.YarnOver, edit=e))
   kept.concat(resized).concat(undone ? [Remedy(name="表目に戻す", note=missing > 0 ? "減らし目をやめます" : "増し目をやめます", symbol=Symbol.Knit, edit=drawn(number, chosen.map(p => p.column), Symbol.Knit))] : [])
 fn drawn(number: number, columns: number[], symbol: Symbol) -> Edit = Edit.Draw(columns.map(c => At(row=number, column=c)), symbol)
 // 減らすなら、となりの何もない目をなくす。増やすなら、となりの空いたマスを埋め、なければ左に足す

@@ -8,7 +8,7 @@ use { workText } from "./chart/saved.contract"
 use { Reading, Writing, allSaved, asked, canvasRead, filesIn, hasRead, hasWritten, isBroken, isWritable, isWritten, isReadable, notSent, readOn, readingOf, sending, sent, unread, unwritten, withWritten, withoutExpired, withoutRemovals, workFile, worksIn, writingOf, wroteOn } from "./chart/library.contract"
 use { Shelf } from "./ui/shelf.contract"
 use { loadFiles, saveFile, removeFile } from "local/store"
-use { sharePdf } from "local/paper"
+use { sharePaper } from "local/paper"
 use { WorkList } from "./screens/list.contract"
 use { Editor } from "./screens/editor.contract"
 use { NewWork, NewChart } from "./screens/new.contract"
@@ -56,7 +56,8 @@ component App:
   state beat = 0
   state waiting: Waiting[] = []
   state printing: Printing? = none
-  // PDF を渡している間は、もう1つ作らない
+  state isPicture = false
+  // ファイルを渡している間は、もう1つ作らない
   state printer: enum<"idle", "busy", "failed"> = "idle"
   // ペンの線が、いま通っているマス。編集画面に置くと、ペンが動くたびに画面を全部描き直すので、ここに置く
   state trail: At[] = []
@@ -221,7 +222,8 @@ component App:
         reading = some(next)
   // === 紙に書き出す ===
 
-  action startPrinting(charts: Printed[], included: Included):
+  action startPrinting(charts: Printed[], included: Included, picture: bool):
+    isPicture = picture
     printer = "busy"
     printing = some(printingOf(work, included, charts))
   action printOn:
@@ -239,7 +241,7 @@ component App:
     tries = tries with { printing: settledTries(tries.printing) }
     if hasPrinted(next):
       printing = none
-      send shared = sharePdf(name=next.work.name, pages=next.paper.text)
+      send shared = sharePaper(name=next.work.name, pages=next.paper.text, isPicture=isPicture)
     else:
       printing = some(next)
   action forgetFailure:

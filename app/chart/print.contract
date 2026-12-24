@@ -5,7 +5,7 @@ use { frameOf, placed } from "./placement.contract"
 use { Work, Yarn, usedSymbols } from "./work.contract"
 use { Sheet, blockBox, glyphOf, leftOf, outline, rowDots, rowDye, rowGrid, rowLines, rowMarks, rowTens, rowTorn, sheetOf, topOf, zoomToFit, rowRest } from "./draw.contract"
 
-// 紙の割り付け。A4 の紙に何をどこへ描くかを、1行に1つずつの文字にする。PDF にするのは modules/paper。
+// 紙の割り付け。A4 の紙に何をどこへ描くかを、1行に1つずつの文字にする。PDF や画像にするのは modules/paper。
 //
 //   page 幅 高さ                     新しい紙。ここから先の at は、紙の左上から
 //   at 横 縦                        次の線と文字の原点

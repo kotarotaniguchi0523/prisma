@@ -62,8 +62,6 @@ component BlockPanel(fabric: Fabric, block: Block, go: action(Doing), apply: act
     up = n
   derive problem = refusalOf(fabric, Edit.FlipBlock(block))
   derive tooMany = refusalOf(fabric, Edit.RepeatBlock(block, across, up))
-  // 反転できない理由と、くり返せない理由。両方あれば、両方出す
-  derive note = [problem, across * up > 1 ? tooMany : ""].filter(words => words != "").join("")
   action flip:
     apply(Edit.FlipBlock(block), Doing.Enclosed(block))
   derive hasWaiting = fabric.rows.slice(block.row - 1, block.row - 1 + block.rows).some(r => waiting(r) > 0)
@@ -90,8 +88,10 @@ component BlockPanel(fabric: Fabric, block: Block, go: action(Doing), apply: act
         Stepper(label="左へ", value=across, unit="回", least=1, most=40, on=setAcross, id="across")
         Stepper(label="上へ", value=up, unit="回", least=1, most=40, on=setUp, id="up")
         MainKey(label="くり返す", on=repeat, id="block-repeat", off=(across * up < 2 || tooMany != ""))
-      if note != "":
-        Problem(words=note)
+      if problem != "":
+        Problem(words=problem)
+      if problem == "" && across * up > 1 && tooMany != "":
+        Quiet(words=tooMany)
 
 component PlacePanel(copying: bool, cancel: action(), problem: string):
   view:

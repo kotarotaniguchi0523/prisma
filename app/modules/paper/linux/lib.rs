@@ -1,12 +1,12 @@
-// 開発用。クラウドの Linux で、紙の割り付けを目で確かめる。1枚を1つの SVG にして残す。iPad では ios/Paper.swift が PDF にする。
-use super::api::{Context, Operations, SharePdfArgs};
+// 開発用。クラウドの Linux で、紙の割り付けを目で確かめる。1枚を1つの SVG にして残す。iPad では ios/Paper.swift が PDF か PNG にする。
+use super::api::{Context, Operations, SharePaperArgs};
 use std::{env, fs, io, path::PathBuf};
 
 #[derive(Default)]
 pub struct Provider;
 
 impl Operations for Provider {
-    fn share_pdf(&mut self, _: &Context, args: SharePdfArgs) -> Result<bool, String> {
+    fn share_paper(&mut self, _: &Context, args: SharePaperArgs) -> Result<bool, String> {
         save(&args.pages).map(|()| true).map_err(|e| e.to_string())
     }
 }
