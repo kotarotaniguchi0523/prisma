@@ -3,7 +3,7 @@ use { Row, filled, rowsPerFrame, sentenceOf, waiting } from "./fabric.contract"
 use { Fabric } from "./shape.contract"
 use { frameOf, placed } from "./placement.contract"
 use { Work, Yarn, usedSymbols } from "./work.contract"
-use { Sheet, blockBox, glyphOf, leftOf, outline, rowDots, rowDye, rowGrid, rowLines, rowMarks, rowTens, rowTorn, sheetOf, topOf, zoomToFit, rowRest } from "./draw.contract"
+use { Sheet, blockBox, glyphOf, leftOf, outline, rowDots, rowDye, rowGrid, rowLines, rowMarks, rowTens, rowTorn, sheetOf, topOf, zoomToFit, rowRest, rowLedges } from "./draw.contract"
 
 // 紙の割り付け。A4 の紙に何をどこへ描くかを、1行に1つずつの文字にする。PDF や画像にするのは modules/paper。
 //
@@ -106,7 +106,7 @@ fn rowPrinted(printing: Printing, row: Row, tile: Tile, number: number) -> strin
   let grid = [`line\t#c6ccd1\t0.4\t${rowGrid(sheet, row)}`, `line\t#8b959d\t0.6\t${rowTens(sheet, row, number)}`, `fill\t#a93f1b\t${rowTorn(sheet, row)}`]
   let rest = [`line\t#8b959d\t0.4\t${rowRest(sheet, row)}`]
   let ink = [`line\t#1b2024\t${max(0.4, sheet.wide / 22)}\t${rowLines(sheet, row, 0)}`, `fill\t#1b2024\t${rowDots(sheet, row, 0)}`]
-  [atRow(printing, tile, number)].concat(dyed).concat(grid.concat(rest).concat(ink).filter(l => !l.endsWith("\t")))
+  [atRow(printing, tile, number)].concat(dyed).concat(grid.concat(rest).concat(ink).concat([`line\t#1b2024\t1\t${rowLedges(sheet, row, 0, 0)}`]).filter(l => !l.endsWith("\t")))
 // 数字がとなりと重なるなら、5つごとに出す
 fn isNumbered(hasRoom: bool, number: number) -> bool = hasRoom || number % 5 == 0 || number == 1
 fn numberSize(size: number) -> number = max(5, min(8, size))

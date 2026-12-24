@@ -11,7 +11,7 @@ fn mirrored(rows: Row[], columns: number, repeats: Repeat[], fresh: number) -> R
   range(flipped.length).map(i => increasesMoved(flipped, i, fresh * 2)).flat()
 
 // i 段めの答えは、もとの図の i 段めと、その上下の段だけから決まる
-fn mirrorAt(rows: Row[], i: number, columns: number, repeats: Repeat[], fresh: number) -> Row[] = rowAt(rows, i).map(row => filled(row with { waitsRight: flipLoops(row.waitsLeft), waitsLeft: flipLoops(row.waitsRight), gaps: row.gaps.map((g, n) => columns + 1 - (row.gaps.at(-1 - n) ?? g)) }, dropsMoved(rows, i, flip(row.stitches, repeats), fresh)))
+fn mirrorAt(rows: Row[], i: number, columns: number, repeats: Repeat[], fresh: number) -> Row[] = rowAt(rows, i).map(row => filled(row with { waitsRight: flipLoops(row.waitsLeft), waitsLeft: flipLoops(row.waitsRight), gaps: row.gaps.map((g, n) => columns + 1 - (row.gaps.at(-1 - n) ?? g)), ledges: row.ledges.map(c => columns + 1 - c) }, dropsMoved(rows, i, flip(row.stitches, repeats), fresh)))
 
 fn flip(stitches: Stitch[], repeats: Repeat[]) -> Stitch[] = reversed(stitches).map(s => mirroredStitch(s) with { spot: flipSpot(s, repeats), parents: flipLoops(s.parents) })
 fn flipLoops(loops: Loop[]) -> Loop[] = loops.map((l, n) => flipLoop(loops.at(-1 - n) ?? l))

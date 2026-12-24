@@ -1,6 +1,6 @@
 use { Row, rowsPerFrame } from "./fabric.contract"
 use { Canvas, Chart, Work, emptyCanvas, keptCharts, shownChart } from "./work.contract"
-use { Dye, Picture, Sheet, dyesIn, hasInk, joinedDyes, outline, pictureSheet, rowDots, rowLines, sheetTall, sheetWide, topOf } from "./draw.contract"
+use { Dye, Picture, Sheet, dyesIn, hasInk, joinedDyes, outline, pictureSheet, rowDots, rowLines, sheetTall, sheetWide, topOf, rowLedges } from "./draw.contract"
 use { hasEdition, headOf, headLines, rowText, rowsIn, versionIn, workIn } from "./saved.contract"
 
 // 作品の棚。残した作品を並べ、開いた作品の図を読み、直した図を文字に写す手順。
@@ -52,7 +52,7 @@ fn wroteOn(writing: Writing, tries: number) -> Writing:
   let rows = writing.canvas.now.fabric.rows.slice(done, done + rowsPerFrame(1200, writing.sheet.columns, tries))
   let sheet = writing.sheet
   let inked = hasInk(sheet) ? rows : []
-  writing with { lines: writing.lines.concat(rows.map(r => rowText(r))), ink: writing.ink.concat(inked.map((r, i) => rowLines(sheet, r, topOf(sheet, done + i + 1)))), dots: writing.dots.concat(inked.map((r, i) => rowDots(sheet, r, topOf(sheet, done + i + 1)))), dyes: writing.dyes.concat(rows.map((r, i) => dyesIn(sheet, r, done + i + 1)).flat()) }
+  writing with { lines: writing.lines.concat(rows.map(r => rowText(r))), ink: writing.ink.concat(inked.map((r, i) => `${rowLines(sheet, r, topOf(sheet, done + i + 1))}${rowLedges(sheet, r, topOf(sheet, done + i + 1), 0)}`)), dots: writing.dots.concat(inked.map((r, i) => rowDots(sheet, r, topOf(sheet, done + i + 1)))), dyes: writing.dyes.concat(rows.map((r, i) => dyesIn(sheet, r, done + i + 1)).flat()) }
 // 写し終えた図を、作品に入れる
 fn withWritten(work: Work, writing: Writing) -> Work = work with { charts: work.charts.map(c => c.id == writing.canvas.chart ? c with { text: writing.lines.join("\n"), picture: some(pictureOf(writing)) } : c) }
 fn pictureOf(writing: Writing) -> Picture = Picture(ratio=writing.ratio, wide=sheetWide(writing.sheet), tall=sheetTall(writing.sheet), border=outline(writing.sheet, writing.canvas.now.fabric.rows), ink=writing.ink.join(""), dots=writing.dots.join(""), dyes=joinedDyes(writing.dyes))

@@ -131,21 +131,15 @@ fn outline(sheet: Sheet, rows: Row[]) -> string:
   let spans = rows.map((r, i) => Span(row=i + 1, right=r.start, left=r.start + r.width - 1))
   let up = spans.map(e => `H${n2(leftOf(sheet, e.right, 0))}V${n2(topOf(sheet, e.row))}`).join("")
   let down = spans.map((e, i) => spans.at(-1 - i) ?? e).map(e => `H${n2(leftOf(sheet, e.left, 1))}V${n2(topOf(sheet, e.row) + sheet.tall)}`).join("")
-  spans.isEmpty() ? "" : `M${n2(leftOf(sheet, spans.at(0)?.left ?? 1, 1))} ${n2(topOf(sheet, 0))}${up}${down}z${rows.map((r, i) => waiting(r) + r.gaps.length == 0 ? "" : innerEdges(sheet, rows, r, i)).join("")}`
-// 編み地の内側の輪郭。引き返した所の階段と、目のないマスのまわり
-fn innerEdges(sheet: Sheet, rows: Row[], row: Row, i: number) -> string:
-  let top = topOf(sheet, i + 1)
-  let above = rows.at(i + 1)
-  let below = rows.slice(max(0, i - 1), i).at(0)
-  let idle = waitingCells(row).concat(row.gaps)
-  let turns = [workedFrom(row), workedTo(row) + 1].filter(c => c > row.start && c < row.start + row.width).concat(row.gaps.filter(g => !idle.includes(g - 1))).concat(row.gaps.map(g => g + 1).filter(c => !idle.includes(c)))
-  let over = above == none ? [] : idle.filter(c => !isIdle(above, c))
-  let under = below == none ? [] : idle.filter(c => !isIdle(below, c))
-  `${distinct(turns).map(c => `M${n2(leftOf(sheet, c, 0))} ${n2(top)}v${n2(sheet.tall)}`).join("")}${over.map(c => `M${n2(leftOf(sheet, c, 1))} ${n2(top)}h${n2(sheet.wide)}`).join("")}${under.map(c => `M${n2(leftOf(sheet, c, 1))} ${n2(top + sheet.tall)}h${n2(sheet.wide)}`).join("")}`
-fn isIdle(row: Row?, column: number) -> bool = match row {
-  case some(r) => column < workedFrom(r) || column > workedTo(r) || r.gaps.includes(column),
-  case none => true,
-}
+  spans.isEmpty() ? "" : `M${n2(leftOf(sheet, spans.at(0)?.left ?? 1, 1))} ${n2(topOf(sheet, 0))}${up}${down}z`
+// 編み地の内側の輪郭のうち、その段の分。引き返した所の階段と、目のないマスのまわり。thick は線の太さ
+fn rowLedges(sheet: Sheet, row: Row, top: number, thick: number) -> string:
+  let from = workedFrom(row)
+  let to = workedTo(row)
+  let inner = waiting(row) == 0 ? row.gaps : row.gaps.filter(g => g >= from && g <= to)
+  let turns = [from, to + 1].filter(c => c > row.start && c < row.start + row.width).concat(inner.filter((g, i) => i == 0 || inner.at(i - 1) != some(g - 1))).concat(inner.filter((g, i) => inner.at(i + 1) != some(g + 1)).map(g => g + 1))
+  let foot = top + sheet.tall - thick / 2
+  `${turns.map(c => `M${n2(leftOf(sheet, c, 0))} ${n2(top)}v${n2(sheet.tall)}`).join("")}${row.ledges.map(c => `M${n2(leftOf(sheet, c, 1))} ${n2(foot)}h${n2(sheet.wide)}`).join("")}`
 
 // なぞったマスと、選んだ段
 fn rowPart(sheet: Sheet, row: number, column: number, columns: number) -> string = blockBox(sheet, Block(row=row, column=column, rows=1, columns=columns))

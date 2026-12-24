@@ -30,6 +30,8 @@ type Row = {
   waitsLeft: Loop[],
   // 内側で目が増減してできた、目のないマス。編み地の右から数えて、右から順に並べる
   gaps: number[],
+  // 下の段との間に、内側の輪郭を引くマス。休む目か目のないマスが、上下の片方にだけある所
+  ledges: number[],
   // ここから下は、stitches から分かる数。毎回数え直すと、大きい編み地で上限を超える。filled だけが書く。
   // 休む目と目のないマスも入れたマスの数、中にある模様の段、休む目も入れて下の段の輪を使う数、上の段へ渡す数
   width: number,
@@ -86,7 +88,7 @@ fn isStuck(tries: number) -> bool = tries > 6
 
 // === 段を編み足す ===
 
-fn rowOf(id: number, side: enum<"表段", "裏段">, direction: enum<"右から左", "左から右">, stitches: Stitch[]) -> Row = filled(Row(id=id, side=side, direction=direction, stitches=[], waitsRight=[], waitsLeft=[], gaps=[], width=0, marks=[], used=0, made=0, kinds=[], torn=[], start=1), stitches)
+fn rowOf(id: number, side: enum<"表段", "裏段">, direction: enum<"右から左", "左から右">, stitches: Stitch[]) -> Row = filled(Row(id=id, side=side, direction=direction, stitches=[], waitsRight=[], waitsLeft=[], gaps=[], ledges=[], width=0, marks=[], used=0, made=0, kinds=[], torn=[], start=1), stitches)
 fn castOn(count: number, firstId: number) -> Row = rowOf(firstId, "表段", "右から左", range(count).map(i => plain(firstId + i, Symbol.CastOn)))
 
 // すぐ下の段の輪を1本ずつ拾う、表目だけの段。模様の上なら、同じ模様の1つ上の段の目になる

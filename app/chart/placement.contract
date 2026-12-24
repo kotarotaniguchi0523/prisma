@@ -44,6 +44,15 @@ fn workedTo(row: Row) -> number:
 fn columnOf(row: Row, nth: number) -> number = row.start + nth + row.gaps.filter((g, i) => g - row.start - i <= nth).length
 // 休む目のあるマス
 fn waitingCells(row: Row) -> number[] = waiting(row) == 0 ? [] : range(workedFrom(row) - row.start).map(i => row.start + i).concat(range(row.start + row.width - 1 - workedTo(row)).map(i => workedTo(row) + 1 + i)).filter(c => !row.gaps.includes(c))
+fn isIdle(row: Row, from: number, to: number, column: number) -> bool = column < from || column > to || row.gaps.includes(column)
+// 下の段とつながりを合わせた段に、内側の輪郭を付ける
+fn ledged(row: Row, below: Row) -> Row = waiting(row) + waiting(below) + row.gaps.length + below.gaps.length + row.ledges.length == 0 ? row : row with { ledges: ledgesOf(row, below) }
+fn ledgesOf(row: Row, below: Row) -> number[]:
+  let from = workedFrom(row)
+  let to = workedTo(row)
+  let fromBelow = workedFrom(below)
+  let toBelow = workedTo(below)
+  waitingCells(row).concat(row.gaps).filter(c => !isIdle(below, fromBelow, toBelow, c)).concat(waitingCells(below).concat(below.gaps).filter(c => !isIdle(row, from, to, c)))
 // 切れた記号のあるマス
 fn tornColumns(row: Row) -> number[] = row.torn.map(p => columnOf(row, row.waitsRight.length + p))
 

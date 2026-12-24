@@ -80,6 +80,11 @@ component Paper(work: Work, name: string, fabric: Fabric, numbers: bool, legend:
             row gap=8 align-items="center":
               Glyph(symbol=symbol, size=22)
               text nameOf(symbol) font-size=12 color="ink"
+          if fabric.rows.some(r => !r.torn.isEmpty()):
+            row gap=8 align-items="center":
+              svg width=22 height=16:
+                path d="M6 3h8l-8 8z" fill="alert"
+              text "端で記号が切れた目" font-size=12 color="ink"
           if fabric.rows.some(r => waiting(r) > 0):
             row gap=8 align-items="center":
               svg width=22 height=16:

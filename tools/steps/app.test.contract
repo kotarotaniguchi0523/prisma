@@ -119,3 +119,65 @@ test "空いた列をはさんで休ませても、マスがずれない":
   expect text "rows" == "8 8 7.4 4<3.4 4<3.4 7.4"
   tap "空いた列から写す"
   expect text "refusal" == "囲みが、編み地からはみ出すか、休む目や目のないマスに掛かっています。"
+
+test "前に直した減らし目には触らず、新しい減らし目だけを直す":
+  tap "12目にする"
+  tap "3段3目を左上2目一度"
+  tap "ここから1目減らす"
+  tap "5段3目を左上2目一度"
+  tap "ここから1目減らす"
+  expect text "rows" == "12 12 11.4 11.4 10.4.5 10.4.5"
+  expect text "ledges" == "  4  5 "
+  tap "5段8目を左上2目一度"
+  tap "ここから1目減らす"
+  expect text "rows" == "12 12 11.4 11.4 9.4.5.9 9.4.5.9"
+  expect text "notices" == "0"
+
+test "空いた列の両側に減らし目があっても直せる":
+  tap "12目にする"
+  tap "3段3目を左上2目一度"
+  tap "ここから1目減らす"
+  tap "3段5目を左上2目一度"
+  tap "ここから1目減らす"
+  expect text "rows" == "12 12 10.4.6 10.4.6 10.4.6 10.4.6"
+  expect text "notices" == "0"
+
+test "減らし目をやめたら、釣り合った組ではなく、空いた列を直す":
+  tap "12目にする"
+  tap "3段2目を左上2目一度"
+  tap "3段3目を掛け目"
+  tap "3段8目を左上2目一度"
+  tap "ここから1目減らす"
+  expect text "rows" == "12 12 11.9 11.9 11.9 11.9"
+  tap "3段8目を表目"
+  tap "ここから1目増やす"
+  expect text "rows" == "12 12 12 12 12 12"
+  expect text "notices" == "0"
+
+test "上の段の交差は、減らしても増やしても割れない":
+  tap "12目にする"
+  tap "5段4目に2目の交差"
+  tap "3段3目を左上2目一度"
+  tap "ここから1目減らす"
+  expect text "rows" == "12 12 11.4 11.4 8.8 11.4"
+  expect text "kinds" == "co k k,k2tog k k,rc-2-2-false-false k"
+  expect text "notices" == "0"
+  tap "開き直す"
+  expect text "ledges" == "  4  8,4 4,8"
+
+test "左の端まで届く交差があっても、上の段が全部増える":
+  tap "5段7目に1目の交差"
+  tap "3段7目を掛け目"
+  tap "ここから1目増やす"
+  expect text "rows" == "8.8 8.8 9 9 8 9"
+  expect text "notices" == "0"
+
+test "休む目の下でも減らせる":
+  tap "12目にする"
+  // 編み始めの側だけを残したので、その注意が1つ残る
+  tap "5段の右4目を残す"
+  expect text "notices" == "1"
+  tap "3段3目を左上2目一度"
+  tap "ここから1目減らす"
+  expect text "rows" == "12 12 11.4 11.4 3<8.4 3<8.4"
+  expect text "notices" == "1"

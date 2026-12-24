@@ -1,8 +1,8 @@
-use { Symbol } from "./symbol.contract"
+use { Symbol, cellsWide, loopsUsed, loopsMade } from "./symbol.contract"
 use { Notice, Stitch, distinct, noticesAt, rowAt } from "./fabric.contract"
 use { Fabric, balanceOf, droppedAt, At } from "./shape.contract"
 use { Edit, refusalOf } from "./edit.contract"
-use { placedAt, workedFrom, workedTo, Placed } from "./placement.contract"
+use { placedAt, workedFrom, workedTo, Placed, laidOut, Cell } from "./placement.contract"
 
 // 目数が合わない段の、直し方の案。輪が足りなければ減らし目の相手に掛け目を、余れば掛け目の相手に2目一度を足す
 type Remedy = { name: string, note: string, symbol: Symbol, edit: Edit }
@@ -18,26 +18,45 @@ fn missingIn(notice: Notice) -> number = match notice {
 
 fn remediesFor(fabric: Fabric, number: number, missing: number) -> Remedy[]:
   let count = max(missing, -1 * missing)
+  let gaps = gapsAt(fabric, number)
   // 端の減らし目は、編み地の形なので直さない
   let inner = placedAt(fabric, number).filter(p => !atEdge(fabric, number, p.column))
-  let gaps = gapsAt(fabric, number)
-  let gapsBelow = gapsAt(fabric, number - 1)
-  // 列を空けたり埋めたりして済んだ目は、もう直さない
-  let settled = missing > 0 ? gaps.filter(g => !gapsBelow.includes(g)) : gapsBelow.filter(g => !gaps.includes(g))
-  // 相手のいる組は後回しにして、注意の数だけ右から直す
-  let isPaired = inner.map((p, i) => inner.slice(max(0, i - 1), i + 2).some(q => balanceOf(q.stitch) * balanceOf(p.stitch) < 0))
-  let uneven = inner.map((p, i) => Uneven(at=p, isPaired=isPaired.at(i) == some(true))).filter(u => isUneven(u.at.stitch, missing) && !settled.includes(u.at.column + 1) && !settled.includes(u.at.column - 1))
-  let chosen = uneven.filter(u => !u.isPaired).concat(uneven.filter(u => u.isPaired)).map(u => u.at).slice(0, count)
+  let faults = unsettled(changesAt(fabric, number), missing).filter(c => !atEdge(fabric, number, c.column)).slice(0, count)
+  let chosen = faults.map(f => inner.filter(p => p.column == f.column && isUneven(p.stitch, missing))).flat()
   let plains = inner.filter(p => p.stitch.symbol == Symbol.Knit || p.stitch.symbol == Symbol.Purl).map(p => p.column)
   // 3目一度には、両どなりに1つずつ
   let partners = [1, -1].map(side => chosen.map(p => balanceOf(p.stitch) == 2 ? [p.column + side, p.column - side] : [p.column + side]).flat()).filter(columns => columns.length == count && columns.every(c => plains.includes(c)) && distinct(columns).length == count).slice(0, 1)
   let undone = !chosen.isEmpty() && sum(chosen.map(p => balanceOf(p.stitch))) == missing
   let kept = partners.map(columns => missing > 0 ? Remedy(name="掛け目を足す", note="となりで増やし、目数を保ちます", symbol=Symbol.YarnOver, edit=drawn(number, columns, Symbol.YarnOver)) : Remedy(name="2目一度を足す", note="となりで減らし、目数を保ちます", symbol=Symbol.K2tog, edit=drawn(number, columns, Symbol.K2tog)))
-  // 減らし目や増し目が見つからなければ、下の段と空き方が違う列を直す
-  let columns = distinct(chosen.isEmpty() ? (missing > 0 ? gapsBelow.filter(g => !gaps.includes(g)) : gaps.filter(g => !gapsBelow.includes(g))) : missing > 0 ? chosen.map(p => lostBeside(p, gaps, plains)).flat() : chosen.map(p => gainedBeside(p, gaps, sum(rowAt(fabric.rows, number - 1).map(r => workedTo(r)))))).slice(0, count)
+  let last = sum(rowAt(fabric.rows, number - 1).map(r => workedTo(r)))
+  // 減らし目や増し目でない所は、下の段と空き方が違うだけなので、その列を直す
+  let columns = distinct(faults.map(f => chosen.filter(p => p.column == f.column).map(p => missing > 0 ? lostBeside(p, gaps, plains) : [gainedBeside(p, gaps, last)]).at(0) ?? [f.column]).flat()).slice(0, count)
   let resized = [missing > 0 ? Remedy(name=`ここから${columns.length}目減らす`, note="上の段は、その列を空けます", symbol=Symbol.K2tog, edit=Edit.Lose(number, columns)) : Remedy(name=`ここから${columns.length}目増やす`, note="下の段は、その列を空けます", symbol=Symbol.YarnOver, edit=Edit.Gain(number, columns))].filter(r => !columns.isEmpty() && refusalOf(fabric, r.edit) == "")
   kept.concat(resized).concat(undone ? [Remedy(name="表目に戻す", note=missing > 0 ? "減らし目をやめます" : "増し目をやめます", symbol=Symbol.Knit, edit=drawn(number, chosen.map(p => p.column), Symbol.Knit))] : [])
-type Uneven = { at: Placed, isPaired: bool }
+
+// 1つの列で、この段が使う輪と、下の段が渡す輪の差。差のない列は入れない。isBeside は、右どなりの差から、空いた列だけをはさんで続いているか
+type Change = { column: number, amount: number, isBeside: bool }
+fn changesAt(fabric: Fabric, number: number) -> Change[]:
+  let here = rowAt(fabric.rows, number - 1)
+  let below = rowAt(fabric.rows, number - 2)
+  let first = min(sum(here.map(r => r.start)), sum(below.map(r => r.start)))
+  let last = max(sum(here.map(r => r.start + r.width)), sum(below.map(r => r.start + r.width)))
+  let used = here.map(r => range(r.start - first).map(i => 0).concat(laidOut(r).map(c => usedIn(c)))).flat()
+  let made = below.map(r => range(r.start - first).map(i => 0).concat(laidOut(r).map(c => madeIn(c)))).flat()
+  // 空いた列は 9 にして、差のない列の 0 と分ける
+  let amounts = range(last - first).map(i => (used.at(i) ?? 0) + (made.at(i) ?? 0) == 0 ? 9 : (used.at(i) ?? 0) - (made.at(i) ?? 0)).map((n, i) => n == 9 ? [] : [Change(column=first + i, amount=n, isBeside=true)]).flat()
+  amounts.map((c, i) => c with { isBeside: i > 0 && amounts.at(i - 1)?.amount != some(0) }).filter(c => c.amount != 0)
+fn usedIn(cell: Cell) -> number = cell.kind == "目なし" ? 0 : cellsWide(cell.stitch.symbol) == 1 ? loopsUsed(cell.stitch.symbol) : 1
+fn madeIn(cell: Cell) -> number = cell.kind == "目なし" ? 0 : cellsWide(cell.stitch.symbol) == 1 ? loopsMade(cell.stitch.symbol) : 1
+
+// 続いた差をまとめて数え、釣り合わない所だけを残す。反対の差から遠いものほど、相手のいない目とみなして先に直す
+fn unsettled(changes: Change[], missing: number) -> Change[]:
+  let heads = range(changes.length).filter(i => changes.at(i)?.isBeside != some(true))
+  let runs = heads.map((head, k) => changes.slice(head, heads.at(k + 1) ?? changes.length))
+  let nets = runs.map(run => sum(run.map(c => c.amount)))
+  let others = runs.map((run, k) => (nets.at(k) ?? 0) * missing < 0 ? run.map(c => c.column) : []).flat()
+  let left = runs.map((run, k) => (nets.at(k) ?? 0) * missing > 0 ? run.filter(c => c.amount * missing > 0).slice(-1 * max(nets.at(k) ?? 0, -1 * (nets.at(k) ?? 0))) : []).flat()
+  sortBy(left, c => -1 * min(1000, sortBy(others.map(o => max(o - c.column, c.column - o)), n => n).at(0) ?? 1000))
 fn gapsAt(fabric: Fabric, number: number) -> number[] = rowAt(fabric.rows, number - 1).map(r => r.gaps).flat()
 fn drawn(number: number, columns: number[], symbol: Symbol) -> Edit = Edit.Draw(columns.map(c => At(row=number, column=c)), symbol)
 // なくす目。空いたマスは飛ばして、左どなりの何もない目を選ぶ。なければ右どなり。3目一度なら両どなり

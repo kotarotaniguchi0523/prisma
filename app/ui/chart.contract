@@ -2,7 +2,7 @@ use { Row } from "../chart/fabric.contract"
 use { Fabric } from "../chart/shape.contract"
 use { frameOf } from "../chart/placement.contract"
 use { Yarn, Tint } from "../chart/work.contract"
-use { Sheet, rowGrid, rowTens, rowTorn, rowLines, rowDots, rowDye, rowMarks, outline, blockBox, sheetWide, sheetTall, topOf, leftOf, rowRest } from "../chart/draw.contract"
+use { Sheet, rowGrid, rowTens, rowTorn, rowLines, rowDots, rowDye, rowMarks, outline, blockBox, sheetWide, sheetTall, topOf, leftOf, rowRest, rowLedges } from "../chart/draw.contract"
 
 // 編み図の紙。iPad の SVG の中では for と if が使えないので、段ごとに1枚の SVG を重ねる。
 
@@ -21,6 +21,9 @@ style Over(sheet: Sheet):
   position="absolute"  left=0  top=0
   width=sheetWide(sheet)  height=sheetTall(sheet)
 
+// 編み地の輪郭の太さ
+fn edgeWidth(sheet: Sheet) -> number = max(1, sheet.wide / 20)
+
 component ChartSheet(fabric: Fabric, sheet: Sheet, yarns: Yarn[], marks: bool = false):
   derive border = outline(sheet, fabric.rows)
   view:
@@ -33,7 +36,7 @@ component ChartSheet(fabric: Fabric, sheet: Sheet, yarns: Yarn[], marks: bool = 
         svg style=Over(sheet):
           path d=frameOf(fabric, repeat).map(b => blockBox(sheet, b)).join("") fill="none" stroke="chosen" stroke-width=2
       svg style=Over(sheet):
-        path d=border fill="none" stroke="ink" stroke-width=max(1, sheet.wide / 20) stroke-linejoin="round"
+        path d=border fill="none" stroke="ink" stroke-width=edgeWidth(sheet) stroke-linejoin="round"
 
 component ChartRow(sheet: Sheet, row: Row, number: number, yarns: Yarn[], marks: bool):
   view:
@@ -49,6 +52,7 @@ component ChartRow(sheet: Sheet, row: Row, number: number, yarns: Yarn[], marks:
         path d=rowTorn(sheet, row) fill="alert"
         path d=rowLines(sheet, row, 0) fill="none" stroke="ink" stroke-width=max(1, sheet.wide / 22) stroke-linecap="round" stroke-linejoin="round"
         path d=rowDots(sheet, row, 0) fill="ink"
+        path d=rowLedges(sheet, row, 0, edgeWidth(sheet)) fill="none" stroke="ink" stroke-width=edgeWidth(sheet) stroke-linecap="round"
 
 component StitchNumbers(sheet: Sheet):
   view:
