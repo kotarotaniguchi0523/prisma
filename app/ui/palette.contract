@@ -2,7 +2,7 @@ use { Symbol, nameOf, cellsWide } from "../chart/symbol.contract"
 use { glyphOf } from "../chart/draw.contract"
 use { Yarn, nextYarn } from "../chart/work.contract"
 use { tintOf } from "./chart.contract"
-use Key, Middle, Choice, paletteWide from "./controls.contract"
+use { Key, Middle, Choice, paletteWide } from "./controls.contract"
 
 // 選んだ道具の中身。記号は、編む人が考える「何をするか」の順に並べる
 

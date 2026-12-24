@@ -3,6 +3,9 @@
 
 enum Symbol = CastOn | Knit | Purl | TwistedKnit | TwistedPurl | Slip | Float | YarnOver | BackwardLoop | RightIncrease | LeftIncrease | PurlRightIncrease | PurlLeftIncrease | Ssk | K2tog | Ssp | P2tog | Sk2p | Cdd | K3tog | PurlSk2p | PurlCdd | PurlK3tog | BindOff | PurlBindOff | RightCross(right: number, left: number, rightPurl: bool, leftPurl: bool) | LeftCross(right: number, left: number, rightPurl: bool, leftPurl: bool)
 
+// 交差のほかの、全部の記号。記号を足したら、ここにも足す
+fn simpleSymbols() -> Symbol[] = [Symbol.CastOn, Symbol.Knit, Symbol.Purl, Symbol.TwistedKnit, Symbol.TwistedPurl, Symbol.Slip, Symbol.Float, Symbol.YarnOver, Symbol.BackwardLoop, Symbol.RightIncrease, Symbol.LeftIncrease, Symbol.PurlRightIncrease, Symbol.PurlLeftIncrease, Symbol.Ssk, Symbol.K2tog, Symbol.Ssp, Symbol.P2tog, Symbol.Sk2p, Symbol.Cdd, Symbol.K3tog, Symbol.PurlSk2p, Symbol.PurlCdd, Symbol.PurlK3tog, Symbol.BindOff, Symbol.PurlBindOff]
+
 // 1つの大きな表にすると、使う所ごとに表の全部が組み込まれて、Exact の1つの式の上限を超える。
 // よく使う数（幅、使う輪、渡す輪）を軽く引けるように、聞くことごとに分けて書く。「_」は、ほかの全部の記号。
 

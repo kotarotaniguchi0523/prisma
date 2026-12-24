@@ -1,11 +1,11 @@
 use { Symbol, cellsWide } from "./symbol.contract"
 use { Notice, Spot, Stitch, castOn, turned, plain, reconnected, notices, many, sentences, filled, markOf } from "./fabric.contract"
 use { At, Step, Fabric, Repeat, Block, fabricOf } from "./shape.contract"
-use { Edit, Job, applied, started, advanced, finished, result, insertAbove, removeAt, drawOn, shapeTo, refusalOf } from "./edit.contract"
-use { SavedFile, openedOn, openingOf, wroteOn, writingOf, rowIn, rowText } from "./saved.contract"
+use { Edit, Job, applied, started, advanced, finished, result, insertAbove, removeAt, drawOn, shapeTo, shapeRefusal, refusalOf } from "./edit.contract"
+use { chartText, chartIn, rowIn, rowText } from "./saved.contract"
 use { Chart, Version, Work, baseYarn, castOnly, chartOf, dyedYarns, edited, newWork } from "./work.contract"
 
-// 見本の作品と、見本を使った確かめ。編集画面は、ここの作品から始まる
+// 見本の作品と、見本を使った確かめ。見本の作品は、初めて開いた時だけ一覧に置く
 
 // 表目だけの、往復編みの編み地
 fn plainFabric(stitches: number, rows: number) -> Fabric = applied(Edit.Grow(rows), castOnly(stitches))
@@ -63,6 +63,7 @@ assert notices(plainFabric(3, 4).rows) == []
 fn lace22() -> Fabric = tiled(leafLace(), 2, 2, 1, 1)
 fn cables22() -> Fabric = tiled(rope(), 2, 2, 1, 1)
 // 18目9段は、2回で終わる
+fn refusedShape(square: Fabric, right: Step[]) -> string = shapeRefusal(square, shapeTo(square, right, [], 1))
 fn finishedBy(job: Job) -> Fabric = result(finished(job) ? job : advanced(job))
 
 assert notices(applied(insertAbove(lace22(), 3), lace22()).rows) == []
@@ -102,7 +103,7 @@ assert notices(stepped().rows) == []
 // 段を差し込んで向きが変わると、伏せ目が編み終わりに来る
 assert notices(applied(insertAbove(stepped(), 2), stepped()).rows) == [Notice.BoundAtEnd(3), Notice.BoundAtEnd(3)]
 // 目数の違う段があると、形に切れない
-assert shapeTo(tiled([many(Symbol.Knit, 6), [Symbol.K2tog].concat(many(Symbol.Knit, 5))], 1, 1, 0, 0), [], [], 1).uneven == [3]
+assert refusedShape(tiled([many(Symbol.Knit, 6), [Symbol.K2tog].concat(many(Symbol.Knit, 5))], 1, 1, 0, 0), []) != ""
 // 収まらない所と、同じ模様を2回含む所には置けない
 assert refusalOf(plainFabric(6, 4), Edit.Move(Block(row=2, column=1, rows=2, columns=3), At(row=2, column=5))) != ""
 assert refusalOf(lace22(), Edit.Copy(Block(row=2, column=2, rows=8, columns=8), At(row=2, column=2))) != ""
@@ -119,9 +120,10 @@ assert edited(chartOf(1, "", lace22()), Version(fabric=applied(drawOn(lace22(), 
 
 // === 保存の確かめ ===
 
-fn reopened(fabric: Fabric) -> Fabric:
-  let text = wroteOn(writingOf("chart-1-1", Version(fabric=fabric, sketch=""))).lines.join("\n")
-  openedOn(openingOf([SavedFile(name="chart-1-1", text=text)])).charts.map(c => c.version.fabric).at(0) ?? castOnly(1)
+fn reopened(fabric: Fabric) -> Fabric = match chartIn(chartText(Version(fabric=fabric, sketch=""))) {
+  case some(version) => version.fabric,
+  case none => castOnly(1),
+}
 // 書いて開き直しても、記号、糸、切れた印、くり返し、端の形が変わらない
 fn mixed() -> Fabric = cutTo(tiled([[Symbol.Purl, cross(2)], [Symbol.Purl, Symbol.K2tog, Symbol.YarnOver, Symbol.Knit, Symbol.Knit]], 3, 2, 1, 1), [Step.Narrow(2, 1, 1)], [Step.Narrow(2, 3, 1)], 1)
 assert sentences(reopened(mixed()).rows) == sentences(mixed().rows)
@@ -131,10 +133,12 @@ assert reopened(mixed()).rows.map(r => r.start) == mixed().rows.map(r => r.start
 // 目のない段も、同じ記号が長く続く段も、そのまま開ける
 fn closed() -> Fabric = fabricOf([castOn(4, 1), filled(castOn(1, 1), many(Symbol.BindOff, 4).map(s => plain(0, s))), filled(castOn(1, 1), [])], 4000)
 assert sentences(reopened(closed()).rows) == sentences(closed().rows)
-assert rowIn(rowText(filled(castOn(1, 1), many(Symbol.Purl, 70).concat(many(Symbol.Knit, 70)).concat(many(Symbol.Slip, 60)).map(s => plain(0, s)))), 2).names == ["裏目", "表目", "すべり目"]
+assert rowIn(rowText(filled(castOn(1, 1), many(Symbol.Purl, 70).concat(many(Symbol.Knit, 70)).concat(many(Symbol.Slip, 60)).map(s => plain(0, s)))), 2).map(r => r.names) == [["裏目", "表目", "すべり目"]]
 // 伏せ止めで終わる編み地も、上に段を足さなければ形に切れる
-assert shapeTo(tiled([many(Symbol.Knit, 6), many(Symbol.Knit, 6), many(Symbol.BindOff, 6)], 1, 1, 0, 0), [Step.Narrow(2, 1, 1)], [], 1).uneven == []
-assert shapeTo(tiled([many(Symbol.Knit, 6), many(Symbol.Knit, 6), many(Symbol.BindOff, 6)], 1, 1, 0, 0), [Step.Narrow(2, 1, 2)], [], 1).uneven == [4]
+assert refusedShape(tiled([many(Symbol.Knit, 6), many(Symbol.Knit, 6), many(Symbol.BindOff, 6)], 1, 1, 0, 0), [Step.Narrow(2, 1, 1)]) == ""
+assert refusedShape(tiled([many(Symbol.Knit, 6), many(Symbol.Knit, 6), many(Symbol.BindOff, 6)], 1, 1, 0, 0), [Step.Narrow(2, 1, 2)]) != ""
 assert reopened(mixed()).repeats == mixed().repeats
 assert reopened(mixed()).left == mixed().left
 assert notices(reopened(mixed()).rows) == notices(mixed().rows)
+// 知らない記号があれば、読まない
+assert rowIn("fl k zz", 2) == []

@@ -1,7 +1,7 @@
 use { Symbol, nameOf } from "../chart/symbol.contract"
 use { Row, noticesAt, noticesOf, rowAt } from "../chart/fabric.contract"
 use { At, Edge, Fabric, Side, Step } from "../chart/shape.contract"
-use { Edit, Shaping, blockOf, drawOn, dyeOn, insertAbove, removeAt, refusalOf, shapeTo } from "../chart/edit.contract"
+use { Edit, blockOf, drawOn, dyeOn, insertAbove, removeAt, refusalOf, shapeRefusal, shapeTo } from "../chart/edit.contract"
 use { Chart, Work, nextYarn, edited, keptCharts, redone, undone, baseYarn } from "../chart/work.contract"
 use { Sheet, blockBox, cellsAlong, cellsBox, rowBox, sheetOf, sheetTall, sheetWide, topOf, leftOf, cutRight, cutLeft, zoomToFit } from "../chart/draw.contract"
 use { Doing, Tool, afterUndo, isTorn, draftSteps, emptyDraft, toolOf, withSteps } from "../ui/doing.contract"
@@ -40,19 +40,37 @@ component Editor(id: string):
     erasing = on
   action close:
     nav = back(nav)
-  action addChart:
+  action openNewChart:
     nav = push(nav, path("chart", id))
   action openSettings:
     nav = push(nav, path("settings", id))
   action openExport:
     nav = push(nav, path("export", id))
+  provide:
+    symbol
+    yarn
+    erasing
+    setSymbol
+    setYarn
+    setErasing
+    close
+    openNewChart
+    openSettings
+    openExport
   view:
     box navigationBar="none" position="absolute" inset=0 background-color="desk":
+      // 図が変わったら、部品ごと作り直す
       for shown in [chart.id] key=shown:
-        ChartEditor(symbol=symbol, yarn=yarn, erasing=erasing, setSymbol=setSymbol, setYarn=setYarn, setErasing=setErasing, close=close, addChart=addChart, openSettings=openSettings, openExport=openExport)
+        ChartEditor()
 
-component ChartEditor(symbol: Symbol, yarn: number, erasing: bool, setSymbol: action(Symbol), setYarn: action(number), setErasing: action(bool), close: action(), addChart: action(), openSettings: action(), openExport: action()):
+component ChartEditor:
   inject:
+    symbol: Symbol
+    yarn: number
+    erasing: bool
+    setSymbol: action(Symbol)
+    setYarn: action(number)
+    setErasing: action(bool)
     work: Work
     chart: Chart
     busy: bool
@@ -179,7 +197,7 @@ component ChartEditor(symbol: Symbol, yarn: number, erasing: bool, setSymbol: ac
   view:
     column width="100%" height="100%":
       ShelfNotice()
-      TopBar(work=work, chart=chart, busy=busy, close=close, show=show, add=addChart, undo=undo, redo=redo, settings=openSettings, share=openExport)
+      TopBar(show=show, undo=undo, redo=redo)
       row flex=1 min-height=0:
         column width=toolsWide() flex-shrink=0 box-sizing="border-box" padding="12px 8px" gap=8 background-color="panel" border-right-style="solid" border-right-width=1 border-right-color="rule":
           ToolKey(label="記号", chosen=tool == Tool.Symbols, on=start(Doing.Drawing), id="tool-symbols", d="M6 6L18 18M18 6L12 12L6 18")
@@ -230,7 +248,7 @@ component ChartEditor(symbol: Symbol, yarn: number, erasing: bool, setSymbol: ac
               for row in rowAt(fabric.rows, number - 1) key=row.id:
                 RowPanel(row=row, number=number, insert=insertAbove(fabric, number), remove=removeAt(fabric, number), go=start, apply=editThen)
             case Shaping(side)
-              ShapePanel(blank=(draft.right.isEmpty() && draft.left.isEmpty()), side=side, steps=draftSteps(draft, side), keep=draft.keep, locked=locked, pick=pickSide, setKeep=setKeep, on=setSteps(side), decide=decideShape, skip=start(Doing.Drawing), problem=problemOf(cut))
+              ShapePanel(blank=(draft.right.isEmpty() && draft.left.isEmpty()), side=side, steps=draftSteps(draft, side), keep=draft.keep, locked=locked, pick=pickSide, setKeep=setKeep, on=setSteps(side), decide=decideShape, skip=start(Doing.Drawing), problem=shapeRefusal(fabric, cut))
             case TornPicked(at)
               TornPanel(name=nameOf(stitchAt(fabric, at)?.torn ?? Symbol.Knit), at=at, go=start, apply=editThen)
             case Noticed(id)
@@ -238,11 +256,6 @@ component ChartEditor(symbol: Symbol, yarn: number, erasing: bool, setSymbol: ac
               NoticePanel(number=number, notices=noticesAt(fabric.rows, number), remedies=remedies(fabric, number), apply=applyRemedy, close=start(Doing.RowPicked(id)))
 
 fn numbersIn(points: string) -> number[] = points.split(" ").map(p => p.split(",").map(n => parseNumber(n) ?? 0)).flat()
-
-fn problemOf(cut: Shaping) -> string = match cut.uneven.at(0) {
-  case some(row) => `${row}段めの目数が、作り目と違います。目数をそろえると、形に切れます。`,
-  case none => match cut.unfit.at(0) { case some(row) => `${row}段めで、減らす目が残っていません。`, case none => "" },
-}
 
 // 切ると無くなる所を、紙のまわりの色で覆う
 component CutCover(sheet: Sheet, right: Edge, left: Edge):
@@ -275,7 +288,15 @@ component ToolKey(label: string, chosen: bool, on: action(), id: string, d: stri
         path d=d fill="none" stroke=(chosen ? "chosen" : "ink") stroke-width=1.8 stroke-linecap="round" stroke-linejoin="round"
       text label font-size=12 font-weight=(chosen ? 600 : 400) color=(chosen ? "chosen" : "ink")
 
-component TopBar(work: Work, chart: Chart, busy: bool, close: action(), show: action(number), add: action(), undo: action(), redo: action(), settings: action(), share: action()):
+component TopBar(show: action(number), undo: action(), redo: action()):
+  inject:
+    work: Work
+    chart: Chart
+    busy: bool
+    close: action()
+    openNewChart: action()
+    openSettings: action()
+    openExport: action()
   view:
     row height=barTall() flex-shrink=0 box-sizing="border-box" padding="0 16px" gap=8 align-items="center" background-color="panel" border-bottom-style="solid" border-bottom-width=1 border-bottom-color="rule":
       Key(label="一覧", on=close, id="back")
@@ -284,11 +305,11 @@ component TopBar(work: Work, chart: Chart, busy: bool, close: action(), show: ac
         row gap=6 align-items="center" height=barTall():
           for one in keptCharts(work) key=one.id:
             Key(label=one.name, on=show(one.id), id=`chart-${one.id}`, chosen=(one.id == chart.id))
-          Key(label="図を足す", on=add, id="add-chart")
+          Key(label="図を足す", on=openNewChart, id="add-chart")
       Key(label="取り消し", on=undo, id="undo", off=(busy || chart.past.isEmpty()))
       Key(label="やり直し", on=redo, id="redo", off=(busy || chart.future.isEmpty()))
-      Key(label="設定", on=settings, id="settings")
-      Key(label="書き出し", on=share, id="export")
+      Key(label="設定", on=openSettings, id="settings")
+      Key(label="書き出し", on=openExport, id="export")
 
 // 図のまわりの余白に収まる、縦に細い形。図に重ならないようにする
 component ZoomKeys(zoom: number, on: action(number), whole: action()):

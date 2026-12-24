@@ -105,13 +105,12 @@ fn rowTens(sheet: Sheet, row: Row, number: number) -> string:
 fn rowDye(sheet: Sheet, row: Row, yarn: number) -> string = placed(row).filter(p => p.stitch.yarn == yarn).map(p => box(leftOf(sheet, p.column, p.width), 0, p.width * sheet.wide, sheet.tall)).join("")
 // 糸の印。白黒で印刷しても見分けられるように、糸ごとに形の違う小さな印を、マスの右下に置く
 fn rowMarks(sheet: Sheet, row: Row, yarn: number) -> string = placed(row).filter(p => p.stitch.yarn == yarn).map(p => yarnMark(yarn, leftOf(sheet, p.column, 0) - sheet.wide * 0.2, sheet.tall * 0.8, sheet.wide / 44)).join("")
-fn yarnMark(yarn: number, x: number, y: number, u: number) -> string:
-  let across = `${from(x, y, -3, 0, u)}${by("h", 6, u)}`
-  let down = `${from(x, y, 0, -3, u)}${by("v", 6, u)}`
-  let rising = `${from(x, y, -3, 3, u)}${to(6, -6, u)}`
-  let falling = `${from(x, y, -3, -3, u)}${to(6, 6, u)}`
-  // 地糸の1に印はない。足せる糸は、2から7まで
-  [rising, across, down, falling, `${across}${down}`, `${rising}${falling}`].at(yarn - 2) ?? ""
+// 地糸の1に印はない。足せる糸は、2から7まで
+fn yarnMark(yarn: number, x: number, y: number, u: number) -> string = yarn == 2 ? rising(x, y, u) : yarn == 3 ? across(x, y, u) : yarn == 4 ? down(x, y, u) : yarn == 5 ? falling(x, y, u) : yarn == 6 ? `${across(x, y, u)}${down(x, y, u)}` : `${rising(x, y, u)}${falling(x, y, u)}`
+fn across(x: number, y: number, u: number) -> string = `${from(x, y, -3, 0, u)}${by("h", 6, u)}`
+fn down(x: number, y: number, u: number) -> string = `${from(x, y, 0, -3, u)}${by("v", 6, u)}`
+fn rising(x: number, y: number, u: number) -> string = `${from(x, y, -3, 3, u)}${to(6, -6, u)}`
+fn falling(x: number, y: number, u: number) -> string = `${from(x, y, -3, -3, u)}${to(6, 6, u)}`
 fn box(x: number, y: number, width: number, height: number) -> string = `M${n2(x)} ${n2(y)}h${n2(width)}v${n2(height)}h${n2(-1 * width)}z`
 
 // === 編み地のまわりと、囲み ===

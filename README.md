@@ -11,7 +11,7 @@ iPad の中だけで使う、棒針の編み図を描くアプリです。画面
 | `app/chart/` | 編み地。目のつながり、形、直し、反転、線の計算。画面を知らない |
 | `app/ui/` | 部品。編み図の紙、記号の一覧、下の欄 |
 | `app/screens/` | 一覧、編集、新しい作品と図、設定、書き出し |
-| `app/modules/store/` | 作品をファイルに残す所。中身の書き方は `app/chart/saved.contract` |
+| `app/modules/store/` | 作品をファイルに残す所。中身の書き方は `app/chart/saved.contract`、読み書きの手順は `app/chart/library.contract` |
 | `app/modules/pen/` | 編み図に重ねるペンの面。`ios` が本物、`linux` は画面を確かめるための代わり |
 | `tools/` | ここ（Linux）で確かめるための道具。アプリには入らない |
 
@@ -30,6 +30,7 @@ exact verify      # 行き止まりの画面がないか
 ```sh
 python3 tools/unused-uses.py                          # 使っていない名前
 node tools/swift-syntax.mjs app/modules/*/ios/*.swift   # Swift の構文だけ
+tools/big.sh 200 201 "Edit.FlipAll"                    # 大きい編み地で、Exact の上限と時間を見る
 tools/preview.sh build                                # Linux の窓に映す準備
 tools/preview.sh shot /work/1 out.png                 # 画面を撮る
 ```

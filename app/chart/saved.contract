@@ -1,8 +1,8 @@
-use { Symbol } from "./symbol.contract"
-use { Row, Spot, Stitch, filled, nowhere, reconnected, rowAt, unique } from "./fabric.contract"
-use { Drop, Edge, Fabric, Repeat } from "./shape.contract"
+use { Symbol, simpleSymbols } from "./symbol.contract"
+use Row, Spot, Stitch, plain, reconnected, rowOf, unique from "./fabric.contract"
+use { Drop, Edge, Repeat, fabricOf } from "./shape.contract"
 use { arranged } from "./placement.contract"
-use { Chart, Version, Work, baseYarn, castOnly, chartOf, dyedYarns } from "./work.contract"
+use { Version, Work, baseYarn, castOnly, chartOf, dyedYarns } from "./work.contract"
 
 // 作品をファイルに残す時の書き方。作品ごとに1つ、図ごとに1つのファイルにして、直した図だけを書き直せるようにする。
 // 取り消しの履歴は残さない（仮決め6）。目のつながりと、数えれば分かる数も残さず、開く時に作り直す。
@@ -12,12 +12,10 @@ use { Chart, Version, Work, baseYarn, castOnly, chartOf, dyedYarns } from "./wor
 
 // 書き方を変えたら、数を増やす。知らない版のファイルは読まない
 fn edition() -> string = "amizu 1"
-fn workFile(work: number) -> string = `work-${work}`
-fn chartFile(work: number, chart: number) -> string = `chart-${work}-${chart}`
+fn hasEdition(text: string) -> bool = text.startsWith(`${edition()}\n`)
 
 // === 記号 ===
 
-fn simpleSymbols() -> Symbol[] = [Symbol.CastOn, Symbol.Knit, Symbol.Purl, Symbol.TwistedKnit, Symbol.TwistedPurl, Symbol.Slip, Symbol.Float, Symbol.YarnOver, Symbol.BackwardLoop, Symbol.RightIncrease, Symbol.LeftIncrease, Symbol.PurlRightIncrease, Symbol.PurlLeftIncrease, Symbol.Ssk, Symbol.K2tog, Symbol.Ssp, Symbol.P2tog, Symbol.Sk2p, Symbol.Cdd, Symbol.K3tog, Symbol.PurlSk2p, Symbol.PurlCdd, Symbol.PurlK3tog, Symbol.BindOff, Symbol.PurlBindOff]
 fn codeOf(symbol: Symbol) -> string = match symbol {
   case CastOn => "co",
   case Knit => "k",
@@ -47,13 +45,14 @@ fn codeOf(symbol: Symbol) -> string = match symbol {
   case RightCross(right, left, rightPurl, leftPurl) => `rc-${right}-${left}-${rightPurl}-${leftPurl}`,
   case LeftCross(right, left, rightPurl, leftPurl) => `lc-${right}-${left}-${rightPurl}-${leftPurl}`,
 }
-fn symbolIn(code: string) -> Symbol:
+// 知らない書き方なら空
+fn symbolsIn(code: string) -> Symbol[]:
   let parts = code.split("-")
   let right = numberIn(parts, 1)
   let left = numberIn(parts, 2)
   let rightPurl = parts.at(3) == some("true")
   let leftPurl = parts.at(4) == some("true")
-  parts.at(0) == some("rc") ? Symbol.RightCross(right, left, rightPurl, leftPurl) : parts.at(0) == some("lc") ? Symbol.LeftCross(right, left, rightPurl, leftPurl) : simpleSymbols().find(s => codeOf(s) == code) ?? Symbol.Knit
+  parts.at(0) == some("rc") ? [Symbol.RightCross(right, left, rightPurl, leftPurl)] : parts.at(0) == some("lc") ? [Symbol.LeftCross(right, left, rightPurl, leftPurl)] : simpleSymbols().filter(s => codeOf(s) == code)
 
 fn numberIn(parts: string[], i: number) -> number = parseNumber(parts.at(i) ?? "") ?? 0
 // 空の文字を split すると、空の文字が1つ入った並びになる
@@ -68,31 +67,43 @@ fn edgeIn(text: string) -> Edge:
 fn repeatsText(repeats: Repeat[]) -> string = repeats.map(r => `${r.id}x${r.rows}x${r.columns}`).join(" ")
 fn repeatsIn(text: string) -> Repeat[] = listIn(text, " ").map(r => r.split("x")).map(r => Repeat(id=numberIn(r, 0), rows=numberIn(r, 1), columns=numberIn(r, 2)))
 
+// もう読んだ段 below の上に、count 段を読んでつなぐ。知らない記号があれば、その段は抜ける
+fn rowsIn(lines: string[], below: Row[], count: number) -> Row[]:
+  let done = below.length
+  let read = below.slice(-1).concat(lines.slice(headLines() + done, headLines() + done + count).map((l, i) => rowIn(l, done + i + 1)).flat())
+  range(read.length).slice(min(1, done)).map(i => reconnected(read, i)).flat()
+fn versionIn(lines: string[], rows: Row[]) -> Version = Version(fabric=arranged(fabricOf(rows, (rows.length + 1) * 1000) with { right: edgeIn(lines.at(1) ?? ""), left: edgeIn(lines.at(2) ?? ""), repeats: repeatsIn(lines.at(3) ?? "") }), sketch=lines.at(4) ?? "")
+
+// 小さい図の全部を1回で書いて読む。確かめに使う
+fn chartText(version: Version) -> string = headOf(version).concat(version.fabric.rows.map(r => rowText(r))).join("\n")
+fn chartIn(text: string) -> Version?:
+  let lines = text.split("\n")
+  let rows = rowsIn(lines, [], lines.length)
+  rows.length + headLines() == lines.length ? some(versionIn(lines, rows)) : none
+
 // 段より上に書く行の数
 fn headLines() -> number = 5
 fn headOf(version: Version) -> string[] = [edition(), edgeText(version.fabric.right), edgeText(version.fabric.left), repeatsText(version.fabric.repeats), version.sketch]
 
 // f は表段、b は裏段。l は右から左へ、r は左から右へ編む
 fn rowText(row: Row) -> string = `${row.side == "表段" ? "f" : "b"}${row.direction == "右から左" ? "l" : "r"} ${row.stitches.map(s => stitchText(s)).join(" ")}`
-fn rowIn(line: string, number: number) -> Row:
-  let words = line.split(" ")
-  let turns = words.at(0) ?? "fl"
-  let cells = words.slice(1).filter(w => w != "").map(w => w.split("/"))
+// 知らない記号があれば空。目のつながりは、下の段が分かってから作る
+fn rowIn(line: string, number: number) -> Row[]:
+  let turns = line.slice(0, 2)
+  let cells = listIn(line.slice(3), " ").map(w => w.split("/"))
   // 記号の名前を読むのは、出てくる種類ごとに1回だけ
-  let codes = unique(changesIn(cells.map(c => c.at(0) ?? "")).concat(cells.map(c => c.at(2) ?? "").filter(c => c != "")))
-  let symbols = codes.map(c => symbolIn(c))
-  filled(Row(id=number * 1000, side=turns.startsWith("f") ? "表段" : "裏段", direction=turns.endsWith("l") ? "右から左" : "左から右", stitches=[], width=0, marks=[], used=0, made=0, names=[], start=1), cells.map((c, i) => stitchIn(c, number * 1000 + i, codes, symbols)))
-
-// 同じ文字が続く所を1つにする。長い段でも、種類を数える手間が増えないようにするため
-fn changesIn(texts: string[]) -> string[] = texts.filter((t, i) => i == 0 || texts.at(i - 1) != some(t))
+  let codes = unique(cells.map(c => c.at(0) ?? "").concat(cells.map(c => c.at(2) ?? "").filter(c => c != "")))
+  let symbols = codes.map(c => symbolsIn(c)).flat()
+  let id = number * 1000
+  symbols.length < codes.length ? [] : [rowOf(id, turns.startsWith("f") ? "表段" : "裏段", turns.endsWith("l") ? "右から左" : "左から右", cells.map((c, i) => stitchIn(c, id + i, codes, symbols)))]
 
 // 地糸で、切れてもいず、模様の中でもない目は、記号だけを書く
 fn stitchText(s: Stitch) -> string = s.yarn == 1 && s.torn == none && s.spot.mark == 0 ? codeOf(s.symbol) : `${codeOf(s.symbol)}/${s.yarn}/${tornText(s.torn)}/${s.spot.mark}/${s.spot.column}`
-fn tornText(torn: Symbol?) -> string = match torn { case some(symbol) => codeOf(symbol), case none => "" }
 fn stitchIn(parts: string[], id: number, codes: string[], symbols: Symbol[]) -> Stitch:
-  let symbol = symbols.at(codes.indexOf(parts.at(0) ?? "")) ?? Symbol.Knit
+  let stitch = plain(id, symbols.at(codes.indexOf(parts.at(0) ?? "")) ?? Symbol.Knit)
   let torn = codes.indexOf(parts.at(2) ?? "")
-  parts.length == 1 ? Stitch(id=id, symbol=symbol, yarn=1, torn=none, spot=nowhere(), parents=[]) : Stitch(id=id, symbol=symbol, yarn=numberIn(parts, 1), torn=torn < 0 ? none : symbols.at(torn), spot=Spot(mark=numberIn(parts, 3), column=numberIn(parts, 4)), parents=[])
+  parts.length == 1 ? stitch : stitch with { yarn: numberIn(parts, 1), torn: torn < 0 ? none : symbols.at(torn), spot: Spot(mark=numberIn(parts, 3), column=numberIn(parts, 4)) }
+fn tornText(torn: Symbol?) -> string = match torn { case some(symbol) => codeOf(symbol), case none => "" }
 
 // === 作品 ===
 
@@ -104,59 +115,6 @@ fn workText(work: Work) -> string = [
 ].concat(work.charts.map(c => ["chart", `${c.id}`, nameText(c.name), dateText(c.erasedAt)].join("\t"))).join("\n")
 fn workIn(lines: string[]) -> Work:
   let parts = (lines.at(1) ?? "").split("\t")
-  let yarns = (parts.at(8) ?? "").split(" ").map(y => parseNumber(y) ?? 0)
+  let yarns = listIn(parts.at(8) ?? "", " ").map(y => parseNumber(y) ?? 0)
   Work(id=numberIn(parts, 1), name=parts.at(2) ?? "", ratio=numberIn(parts, 3), marks=parts.at(4) == some("true"), shown=numberIn(parts, 5), sample=parts.at(6) == some("true"), erasedAt=parseNumber(parts.at(7) ?? ""), yarns=[baseYarn()].concat(dyedYarns()).filter(y => yarns.includes(y.id)), charts=lines.slice(2).map(l => l.split("\t")).map(c => chartOf(numberIn(c, 1), c.at(2) ?? "", castOnly(1)) with { erasedAt: parseNumber(c.at(3) ?? "") }))
 fn dateText(erasedAt: number?) -> string = match erasedAt { case some(ms) => `${ms}`, case none => "" }
-
-// === 何段かずつ読み書きする ===
-
-// 1回の計算でたどれる数に上限があるので、読むのも書くのも、画面の1こまごとに何段かずつ進める
-// 読む時は、目のつながりと数も作り直すので、書く時より少しずつ
-fn rowsToWrite(width: number) -> number = max(1, floor(2500 / max(1, width)))
-fn rowsToRead(width: number) -> number = max(1, floor(1000 / max(1, width)))
-
-type Writing = { name: string, version: Version, lines: string[] }
-fn writingOf(name: string, version: Version) -> Writing = Writing(name=name, version=version, lines=headOf(version))
-fn written(writing: Writing) -> bool = writing.lines.length >= headLines() + writing.version.fabric.rows.length
-fn wroteOn(writing: Writing) -> Writing:
-  let next = writing.lines.length - headLines()
-  writing with { lines: writing.lines.concat(writing.version.fabric.rows.slice(next, next + rowsToWrite(writing.version.fabric.columns)).map(r => rowText(r))) }
-
-type SavedFile = { name: string, text: string }
-type SavedChart = { name: string, version: Version }
-// left は、まだ開いていない図のファイル。rows は、いちばん前の図の、もう読んだ段
-type Opening = { works: Work[], left: SavedFile[], rows: Row[], charts: SavedChart[] }
-
-fn filesIn(text: string) -> SavedFile[] = (text.startsWith("=== ") ? text.slice(4) : text).split("\n=== ").filter(f => f != "").map(f => SavedFile(name=f.slice(0, f.indexOf("\n")), text=f.slice(f.indexOf("\n") + 1)))
-// 見本を1度置いた印。作品を全部消した後に、見本が戻らないようにする
-fn begunFile() -> string = "begun"
-fn begunText() -> string = `${edition()}\n`
-// 知らない書き方のファイルが1つでもあれば、どれも開かない。読み違えたまま上書きしないため
-fn isReadable(files: SavedFile[]) -> bool = files.every(f => f.text.startsWith(`${edition()}\n`))
-fn openingOf(files: SavedFile[]) -> Opening = Opening(works=files.filter(f => f.name.startsWith("work-")).map(f => workIn(f.text.split("\n"))), left=files.filter(f => f.name.startsWith("chart-")), rows=[], charts=[])
-
-fn openedOn(opening: Opening) -> Opening = match opening.left.at(0) {
-  case some(file) => openedChart(opening, file.name, file.text.split("\n")),
-  case none => opening,
-}
-fn openedChart(opening: Opening, name: string, lines: string[]) -> Opening:
-  let done = opening.rows.length
-  let width = (lines.at(headLines()) ?? "").split(" ").length
-  let read = lines.slice(headLines() + done, headLines() + done + rowsToRead(width)).map((l, i) => rowIn(l, done + i + 1))
-  // つながりは、すぐ下の段が分かれば作れる
-  let below = opening.rows.slice(-1)
-  let joined = range(read.length).map(i => reconnected(below.concat(read), i + below.length)).flat()
-  let rows = opening.rows.concat(joined)
-  let fabric = Fabric(rows=rows, columns=1, right=edgeIn(lines.at(1) ?? ""), left=edgeIn(lines.at(2) ?? ""), repeats=repeatsIn(lines.at(3) ?? ""), nextId=(rows.length + 1) * 1000)
-  rows.length < lines.length - headLines() ? opening with { rows: rows } : opening with { rows: [], left: opening.left.slice(1), charts: opening.charts.concat([SavedChart(name=name, version=Version(fabric=arranged(fabric), sketch=lines.at(4) ?? ""))]) }
-
-// 新しい作品を先に、見本は後ろに並べる
-fn worksIn(opening: Opening) -> Work[] = sortBy(opening.works.map(w => w with { charts: w.charts.map(c => opening.charts.filter(s => s.name == chartFile(w.id, c.id)).map(s => c with { now: s.version })).flat() }), w => w.sample ? w.id : -1 * w.id)
-
-// === 消してから30日 ===
-
-fn keptFor() -> number = 30 * 24 * 60 * 60 * 1000
-fn isExpired(erasedAt: number?, now: number) -> bool = erasedAt != none && now - (erasedAt ?? now) > keptFor()
-fn withoutExpired(works: Work[], now: number) -> Work[] = works.filter(w => !isExpired(w.erasedAt, now)).map(w => w with { charts: w.charts.filter(c => !isExpired(c.erasedAt, now)) })
-// 書く時も消す時も、この順に進める。途中で止まっても、作品のファイルが、ない図を指さない。消し残しも、次に開いた時に見つかる
-fn filesOf(work: Work) -> string[] = work.charts.map(c => chartFile(work.id, c.id)).concat([workFile(work.id)])

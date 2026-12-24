@@ -45,17 +45,23 @@ fn stitchesAt(rows: Row[], i: number) -> Stitch[] = rowAt(rows, i).map(r => r.st
 fn widthOf(stitches: Stitch[]) -> number = sum(stitches.map(s => cellsWide(s.symbol)))
 // 段の目を入れ替える
 fn filled(row: Row, stitches: Stitch[]) -> Row = row with { stitches: stitches, width: widthOf(stitches), marks: marksIn(stitches), used: sum(stitches.map(s => loopsUsed(s.symbol))), made: sum(stitches.map(s => loopsMade(s.symbol))), names: namesIn(stitches) }
-// 同じ記号が続く所は、1つにまとめてから数える
-fn namesIn(stitches: Stitch[]) -> string[] = unique(stitches.filter((s, i) => i == 0 || stitches.at(i - 1)?.symbol != some(s.symbol)).map(s => nameOf(s.symbol)))
-fn unique(names: string[]) -> string[] = names.filter((name, i) => names.indexOf(name) == i)
+fn namesIn(stitches: Stitch[]) -> string[] = unique(stitches.map(s => nameOf(s.symbol)))
+// 同じ文字が続く所を1つにまとめてから探す。まとめないと、長い段では1文字ごとに段の頭から探し直すことになる
+fn unique(texts: string[]) -> string[]:
+  let changes = texts.filter((t, i) => i == 0 || texts.at(i - 1) != some(t))
+  changes.filter((t, i) => changes.indexOf(t) == i)
 fn marksIn(stitches: Stitch[]) -> number[]:
   let marks = stitches.map(s => s.spot.mark)
   let changes = marks.filter((m, i) => m > 0 && (i == 0 || marks.at(i - 1) != some(m)))
   changes.filter((m, i) => changes.indexOf(m) == i)
 
+// 1回の計算でたどれる数に上限があるので、画面の1こまごとに、stitches 目ぶんずつ進める
+fn rowsPerFrame(stitches: number, width: number) -> number = max(1, floor(stitches / max(1, width)))
+
 // === 段を編み足す ===
 
-fn castOn(count: number, firstId: number) -> Row = Row(id=firstId, side="表段", direction="右から左", width=count, marks=[], used=0, made=count, names=[nameOf(Symbol.CastOn)], start=1, stitches=range(count).map(i => plain(firstId + i, Symbol.CastOn)))
+fn rowOf(id: number, side: enum<"表段", "裏段">, direction: enum<"右から左", "左から右">, stitches: Stitch[]) -> Row = filled(Row(id=id, side=side, direction=direction, stitches=[], width=0, marks=[], used=0, made=0, names=[], start=1), stitches)
+fn castOn(count: number, firstId: number) -> Row = rowOf(firstId, "表段", "右から左", range(count).map(i => plain(firstId + i, Symbol.CastOn)))
 
 // すぐ下の段の輪を1本ずつ拾う、表目だけの段。模様の上なら、同じ模様の1つ上の段の目になる
 fn knitOver(below: Row, firstId: number) -> Row = filled(above(below, firstId), below.stitches.map(s => loopsFrom(s.id, loopsMade(s.symbol)).map(l => plain(0, Symbol.Knit) with { parents: [l], spot: s.spot.mark == 0 ? s.spot : Spot(mark=s.spot.mark + 1, column=s.spot.column + l.nth - 1) })).flat().map((s, i) => s with { id: firstId + i }))
@@ -97,8 +103,11 @@ fn noticesOf(below: Row[], row: Row) -> Notice[]:
 fn noticesAt(rows: Row[], number: number) -> Notice[] = rowAt(rows, number - 1).map(row => noticesOf(rowAt(rows, number - 2), row)).flat()
 fn notices(rows: Row[]) -> Notice[] = range(rows.length).map(i => noticesAt(rows, i + 1)).flat()
 
-// 端で一度に増減するのは20目までなので、端の近くだけを見る
-fn endEdge(row: Row) -> Stitch[] = row.direction == "右から左" ? reversed(row.stitches.slice(-60)) : row.stitches.slice(0, 60)
+// 端で一度に増減するのは20目までなので、端の近くだけを見る。どちらも、端から順に並べる
+fn rightEnd(stitches: Stitch[]) -> Stitch[] = stitches.slice(0, 60)
+fn leftEnd(stitches: Stitch[]) -> Stitch[] = reversed(stitches.slice(-60))
+fn endEdge(row: Row) -> Stitch[] = row.direction == "右から左" ? leftEnd(row.stitches) : rightEnd(row.stitches)
+// ほとんどの段は伏せ目で終わらない。端の1目だけを見て、先に済ませる
 fn isBoundAtEnd(row: Row) -> bool = (row.direction == "右から左" ? row.stitches.slice(-1) : row.stitches.slice(0, 1)).some(s => isBindOff(s.symbol))
 fn isBindOff(symbol: Symbol) -> bool = loopsMade(symbol) == 0
 // 端に続く伏せ目の数。1目だけの伏せ目と、段を全部伏せる伏せ止めは、端の減らし目に数えない

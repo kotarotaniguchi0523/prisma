@@ -6,8 +6,8 @@ use { Remedy, noticeWords } from "../chart/remedy.contract"
 use { Doing } from "./doing.contract"
 use { tintOf } from "./chart.contract"
 use { Glyph } from "./palette.contract"
-use Key, MainKey, Stepper, Quiet, Problem, panelTall from "./controls.contract"
-use { Edit, refusalOf, tornIn, settle } from "../chart/edit.contract"
+use { Key, MainKey, Stepper, Quiet, Problem, panelTall } from "./controls.contract"
+use { Edit, refusalOf, settle } from "../chart/edit.contract"
 
 // 画面の下の欄。選んだものと、それにできることを出す
 
@@ -60,11 +60,10 @@ component BlockPanel(fabric: Fabric, block: Block, go: action(Doing), apply: act
     across = n
   action setUp(n: number):
     up = n
-  derive torn = tornIn(fabric, block)
   derive problem = refusalOf(fabric, Edit.FlipBlock(block))
   derive tooMany = refusalOf(fabric, Edit.RepeatBlock(block, across, up))
   // 囲みそのものに問題がなければ、くり返す回数を見る
-  derive note = torn ? "切れた記号が入っています。反転する前に、その目をどうするか決めてください。" : problem != "" ? problem : across * up > 1 ? tooMany : ""
+  derive note = problem != "" ? problem : across * up > 1 ? tooMany : ""
   action flip:
     apply(Edit.FlipBlock(block), Doing.Enclosed(block))
   action clear:
@@ -76,7 +75,7 @@ component BlockPanel(fabric: Fabric, block: Block, go: action(Doing), apply: act
       row gap=8 align-items="center" flex-wrap="wrap":
         Key(label="移す", on=go(Doing.Placing(block, false)), id="block-move")
         Key(label="写す", on=go(Doing.Placing(block, true)), id="block-copy")
-        Key(label="左右反転", on=flip, id="block-flip", off=(torn || problem != ""))
+        Key(label="左右反転", on=flip, id="block-flip", off=(problem != ""))
         Key(label="表目に戻す", on=clear, id="block-clear")
         box width=1 height=32 background-color="rule" margin="0 8px"
         Stepper(label="左へ", value=across, unit="回", least=1, most=40, on=setAcross, id="across")

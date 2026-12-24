@@ -1,7 +1,7 @@
 use { Symbol, cellsWide } from "./symbol.contract"
-use { Stitch, Row, Spot, plain, reversed, rowAt, stitchesAt, knitOver, loopsOf, reconnected, turned, filled, castOn, many, markOf, repeatIn } from "./fabric.contract"
+use { Stitch, Row, Spot, plain, rowsPerFrame, reversed, rowAt, stitchesAt, knitOver, loopsOf, reconnected, turned, filled, castOn, many, markOf, repeatIn } from "./fabric.contract"
 use { Edge, Step, edgeOf, At, Block, Repeat, Fabric, cutRow, cutCells, aligned, topDrop, unevenRows, unfit, rowsOf, spotWithin } from "./shape.contract"
-use Cell, cellsOf, startOf, arranged, placed from "./placement.contract"
+use { Cell, cellsOf, startOf, arranged, placed } from "./placement.contract"
 use { mirroredPart, mirroredStitch, mirroredLeft, mirroredRight } from "./mirror.contract"
 
 // 編み地の直し。domain の ranges.sou、rows.sou、repeat.sou、mirror.sou、edges.sou にあたる。
@@ -96,7 +96,6 @@ fn touched(row: Row, targets: Target[], number: number) -> bool[]:
 fn dyedRow(row: Row, targets: Target[], number: number, yarn: number) -> Row:
   let hits = touched(row, targets, number)
   row with { stitches: row.stitches.map((s, i) => hits.at(i) == some(true) ? s with { yarn: yarn } : s) }
-// 切れた記号の印を外して、今の記号に決める
 
 // === なぞった所 ===
 
@@ -197,7 +196,7 @@ fn nextRepeat(fabric: Fabric) -> number = (sortBy(fabric.repeats.map(r => r.id),
 fn refusalOf(fabric: Fabric, edit: Edit) -> string = match edit {
   case Move(block, to) => stampRefusal(fabric, block, to),
   case Copy(block, to) => stampRefusal(fabric, block, to),
-  case FlipBlock(block) => stampRefusal(fabric, block, cornerOf(block)),
+  case FlipBlock(block) => tornIn(fabric, block) ? "切れた記号が入っています。反転する前に、その目をどうするか決めてください。" : stampRefusal(fabric, block, cornerOf(block)),
   case RepeatBlock(block, across, up) => fits(fabric, block, cornerOf(block), across, up) ? "" : "この回数では、編み地からはみ出します。",
   case _ => "",
 }
@@ -235,14 +234,18 @@ fn insertAbove(fabric: Fabric, number: number) -> Edit = Edit.InsertRow(rowsOver
 // 1段だけの模様なら、選んだ段だけを消す（仮決め63）
 fn removeAt(fabric: Fabric, number: number) -> Edit = marksAt(fabric, number).some(m => fabric.repeats.some(r => r.id == repeatIn(m) && r.rows == 1)) ? Edit.RemoveOnlyRow(number) : Edit.RemoveRow(rowsOver(fabric, number, 1), marksAt(fabric, number))
 
-// 端の数字から、形を切る直しを作る。uneven は作り目と目数の違う段、unfit は減らす目が残っていない段。1つでもあれば切れない
-type Shaping = { right: Edge, left: Edge, height: number, uneven: number[], unfit: number[] }
+type Shaping = { right: Edge, left: Edge, height: number }
 fn shapeTo(square: Fabric, right: Step[], left: Step[], keep: number) -> Shaping:
   let onRight = aligned(edgeOf(right, keep), Side.Right, square.rows)
   let onLeft = aligned(edgeOf(left, keep), Side.Left, square.rows)
   // いちばん上の減らし目を1段ずらした時は、その段も要る
   let height = max(max(square.rows.length, 1 + max(rowsOf(right), rowsOf(left))), max(topDrop(onRight), topDrop(onLeft)))
-  Shaping(right=onRight, left=onLeft, height=height, uneven=unevenRows(square.rows, onRight, onLeft, height), unfit=unfit(square.rows.at(0)?.width ?? 0, height, onRight, onLeft))
+  Shaping(right=onRight, left=onLeft, height=height)
+// その形に切れない理由。切れるなら空の文字
+fn shapeRefusal(square: Fabric, cut: Shaping) -> string:
+  let uneven = unevenRows(square.rows, cut.right, cut.left, cut.height).map(row => `${row}段めの目数が、作り目と違います。目数をそろえると、形に切れます。`)
+  let unfitting = unfit(square.rows.at(0)?.width ?? 0, cut.height, cut.right, cut.left).map(row => `${row}段めで、減らす目が残っていません。`)
+  uneven.concat(unfitting).at(0) ?? ""
 
 // === 何段かずつ進める ===
 
@@ -290,7 +293,7 @@ fn finished(job: Job) -> bool = job.next > job.last
 // いちばん重い直しは1目に60回ほど要素をたどるので、700目ぶんずつ進める
 fn advanced(job: Job) -> Job:
   let widest = max(20, (job.source.rows.at(0)?.stitches ?? []).length)
-  let count = min(max(1, floor(700 / widest)), job.last - job.next + 1)
+  let count = min(rowsPerFrame(700, widest), job.last - job.next + 1)
   job with { done: job.done.concat(workedRows(job.edit, job.source, job.next, count)), next: job.next + max(1, count) }
 
 fn workedRows(edit: Edit, fabric: Fabric, first: number, count: number) -> Row[] = edit == Edit.FlipAll ? mirroredPart(fabric.rows, first, count, fabric.repeats, fabric.nextId) : linkedRows(edit, fabric, first, count)

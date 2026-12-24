@@ -1,5 +1,5 @@
 use { Symbol, cellsWide, loopsUsed, loopsMade, mirrorOf } from "./symbol.contract"
-use { Loop, Stitch, Spot, Row, castOn, addRow, many, reversed, rowAt, stitchesAt, notices, sentences, filled, nowhere, repeatIn, edgeBindOffs } from "./fabric.contract"
+use { Loop, Stitch, Spot, Row, castOn, addRow, many, reversed, rowAt, stitchesAt, notices, sentences, filled, nowhere, repeatIn, edgeBindOffs, rightEnd, leftEnd } from "./fabric.contract"
 use { Drop, Edge, Repeat } from "./shape.contract"
 
 // 編み地全体の左右反転。domain/mirror.sou を写したもの。
@@ -24,17 +24,13 @@ fn flipLoop(loop: Loop, crosses: Stitch[]) -> Loop = loop with { nth: sum(crosse
 
 fn isPlain(stitch: Stitch) -> bool = loopsUsed(stitch.symbol) == 1 && loopsMade(stitch.symbol) == 1
 
-// 端で一度に増減するのは20目までなので、端の近くだけを見る
-fn rightEnd(rows: Row[], i: number) -> Stitch[] = stitchesAt(rows, i).slice(0, 60)
-fn leftEnd(rows: Row[], i: number) -> Stitch[] = reversed(stitchesAt(rows, i).slice(-60))
-
 fn turnsAt(rows: Row[], i: number) -> bool = i >= 0 && rows.slice(i, i + 2).map(r => r.direction).join(">") == "右から左>左から右"
 
 // 映した図の左端で上の段へ移す数と、右端で下の段へ移す数。反転する前の図では左右が逆
-fn upFrom(rows: Row[], i: number) -> number = turnsAt(rows, i) ? edgeBindOffs(rightEnd(rows, i)) : 0
+fn upFrom(rows: Row[], i: number) -> number = turnsAt(rows, i) ? edgeBindOffs(rightEnd(stitchesAt(rows, i))) : 0
 fn downFrom(rows: Row[], i: number) -> number:
-  let run = edgeBindOffs(leftEnd(rows, i))
-  turnsAt(rows, i - 1) && leftEnd(rows, i - 1).slice(0, run).every(s => isPlain(s)) ? run : 0
+  let run = edgeBindOffs(leftEnd(stitchesAt(rows, i)))
+  turnsAt(rows, i - 1) && leftEnd(stitchesAt(rows, i - 1)).slice(0, run).every(s => isPlain(s)) ? run : 0
 
 // 伏せる時も、伏せるのをやめる時も、裏目は裏目のままにする
 fn boundOff(symbol: Symbol) -> Symbol = symbol == Symbol.Purl ? Symbol.PurlBindOff : Symbol.BindOff
@@ -46,7 +42,7 @@ fn dropsMoved(rows: Row[], i: number, flipped: Stitch[], fresh: number) -> Stitc
   let downOut = downFrom(rows, i)
   let downIn = downFrom(rows, i + 1)
   let changed = flipped.map((s, n) => n < downIn ? s with { symbol: boundOff(s.symbol) } : n >= flipped.length - upOut ? s with { symbol: unbound(s.symbol) } : s)
-  let lifted = reversed(rightEnd(rows, i - 1).slice(0, upIn))
+  let lifted = reversed(rightEnd(stitchesAt(rows, i - 1)).slice(0, upIn))
   changed.slice(downOut).concat(upIn == 0 ? [] : lifted.map(s => s with { id: s.id + fresh, spot: nowhere(), parents: [Loop(stitch=s.id, nth=1)] }))
 
 // 端で2目以上を巻き目で増やす段も、組になる段へ移して元の側に戻す
@@ -54,7 +50,7 @@ fn increasesMoved(rows: Row[], i: number, fresh: number) -> Row[]:
   let lower = turnsAt(rows, i)
   let upper = turnsAt(rows, i - 1)
   let first = lower ? i : i - 1
-  let edges = [rightEnd(rows, first), leftEnd(rows, first), rightEnd(rows, first + 1), leftEnd(rows, first + 1)]
+  let edges = [rightEnd(stitchesAt(rows, first)), leftEnd(stitchesAt(rows, first)), rightEnd(stitchesAt(rows, first + 1)), leftEnd(stitchesAt(rows, first + 1))]
   let widened = (lower || upper) && edges.some(e => edgeIncreases(e) > 0)
   widened ? rowAt(rows, i).map(row => filled(row, widenedRow(rows, first, lower, fresh))) : rowAt(rows, i)
 fn widenedRow(rows: Row[], first: number, lower: bool, fresh: number) -> Stitch[]:

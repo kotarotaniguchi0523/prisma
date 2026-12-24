@@ -1,0 +1,77 @@
+use { Row, rowsPerFrame } from "./fabric.contract"
+use { Version, Work } from "./work.contract"
+use { edition, hasEdition, headOf, headLines, rowText, rowsIn, versionIn, workIn, workText } from "./saved.contract"
+
+// 作品の棚。開いた時にファイルを読む手順と、直した物をファイルに書く手順。
+// 保存の状態は app-state/foundation.sou の「保存」にあたる。ファイルの中身は saved.contract が決める。
+
+// === ファイルの名前 ===
+
+fn workFile(work: number) -> string = `work-${work}`
+fn chartFile(work: number, chart: number) -> string = `chart-${work}-${chart}`
+// 見本を1度置いた印。作品を全部消した後に、見本が戻らないようにする
+fn begunFile() -> string = "begun"
+// 図を先に、作品を後に書く。途中で止まっても、作品のファイルが、まだない図を指さない
+fn filesOf(work: Work) -> string[] = work.charts.map(c => chartFile(work.id, c.id)).concat([workFile(work.id)])
+
+// === 開く ===
+
+enum Library = Waiting | Reading(opening: Opening) | Unreadable | Open
+
+type SavedFile = { name: string, text: string }
+// left は、まだ開いていない図のファイル。lines と rows は、いちばん前の図の、全部の行と、もう読んだ段。
+// unwanted は、どの作品も使っていないファイル。消して30日たった物が入る
+type Opening = { works: Work[], left: SavedFile[], lines: string[], rows: Row[], unwanted: string[] }
+
+fn filesIn(text: string) -> SavedFile[] = (text.startsWith("=== ") ? text.slice(4) : text).split("\n=== ").filter(f => f != "").map(f => SavedFile(name=f.slice(0, f.indexOf("\n")), text=f.slice(f.indexOf("\n") + 1)))
+
+// 知らない書き方のファイルが1つでもあれば、どれも開かない。読み違えたまま上書きしないため
+fn opened(files: SavedFile[], now: number) -> Library:
+  let names = files.map(f => f.name)
+  let works = withoutExpired(files.filter(f => f.name.startsWith("work-")).map(f => workIn(f.text.split("\n"))), now).map(w => w with { charts: w.charts.filter(c => names.includes(chartFile(w.id, c.id))) })
+  let kept = works.map(w => filesOf(w)).flat().concat([begunFile()])
+  files.every(f => hasEdition(f.text)) ? Library.Reading(Opening(works=works, left=files.filter(f => f.name.startsWith("chart-") && kept.includes(f.name)), lines=[], rows=[], unwanted=names.filter(n => !kept.includes(n)))) : Library.Unreadable
+
+// 図を何段か読む
+fn readOn(opening: Opening) -> Library = match opening.left.at(0) {
+  case some(file) => readChart(opening, file.name, opening.lines.isEmpty() ? file.text.split("\n") : opening.lines),
+  case none => Library.Reading(opening),
+}
+fn readChart(opening: Opening, name: string, lines: string[]) -> Library:
+  let width = (lines.at(headLines()) ?? "").split(" ").length
+  let count = min(rowsPerFrame(1000, width), lines.length - headLines() - opening.rows.length)
+  let rows = opening.rows.concat(rowsIn(lines, opening.rows, count))
+  rows.length < opening.rows.length + count ? Library.Unreadable : Library.Reading(rows.length + headLines() < lines.length ? opening with { lines: lines, rows: rows } : opening with { lines: [], rows: [], left: opening.left.slice(1), works: opening.works.map(w => w with { charts: w.charts.map(c => chartFile(w.id, c.id) == name ? c with { now: versionIn(lines, rows) } : c) }) })
+
+// 新しい作品を先に、見本は後ろに並べる
+fn sorted(works: Work[]) -> Work[] = sortBy(works, w => w.sample ? w.id : -1 * w.id)
+
+// 消した作品と図は、30日残す（仮決め8）
+fn keptFor() -> number = 30 * 24 * 60 * 60 * 1000
+fn isExpired(erasedAt: number?, now: number) -> bool = now - (erasedAt ?? now) > keptFor()
+fn withoutExpired(works: Work[], now: number) -> Work[] = works.filter(w => !isExpired(w.erasedAt, now)).map(w => w with { charts: w.charts.filter(c => !isExpired(c.erasedAt, now)) })
+
+// === 保存する ===
+
+// left は、まだ文字にしていない段
+type Writing = { name: string, lines: string[], left: Row[], width: number }
+// queue は、手元の作品に合わせるファイルの名前。その名前の作品や図があれば書き、なければ消す。
+// pace は、次を始めるまでの間。続きは待たずに始め、書けなかった時は、頼まれるまで止まる
+type Saving = { queue: string[], writing: Writing?, pace: enum<"soon", "now", "held"> }
+
+fn allSaved() -> Saving = Saving(queue=[], writing=none, pace="soon")
+// 直したら、止まっていた保存も、もう一度やってみる
+fn asked(saving: Saving, names: string[]) -> Saving = saving with { queue: saving.queue.filter(n => !names.includes(n)).concat(names), pace: saving.pace == "held" ? "soon" : saving.pace }
+fn begun(saving: Saving, works: Work[]) -> Saving = saving with { queue: saving.queue.slice(1), writing: writingFor(works, saving.queue.at(0) ?? "") }
+fn finishedOne(saving: Saving) -> Saving = saving with { writing: none, pace: saving.queue.isEmpty() ? "soon" : "now" }
+fn failedOne(saving: Saving) -> Saving:
+  let name = saving.writing?.name ?? ""
+  Saving(queue=[name].concat(saving.queue.filter(n => n != name)), writing=none, pace="held")
+// 1つ消せなかったら、残りは次に開いた時に消す
+fn withoutRemovals(saving: Saving, works: Work[]) -> Saving = saving with { queue: saving.queue.filter(n => writingFor(works, n) != none) }
+
+fn writingFor(works: Work[], name: string) -> Writing? = works.map(w => name == workFile(w.id) ? [Writing(name=name, lines=[workText(w)], left=[], width=1)] : w.charts.filter(c => name == chartFile(w.id, c.id)).map(c => chartWriting(name, c.now))).flat().concat(name == begunFile() ? [Writing(name=name, lines=[edition(), ""], left=[], width=1)] : []).at(0)
+fn chartWriting(name: string, version: Version) -> Writing = Writing(name=name, lines=headOf(version), left=version.fabric.rows, width=version.fabric.columns)
+fn wroteOn(writing: Writing) -> Writing:
+  let count = rowsPerFrame(2500, writing.width)
+  writing with { lines: writing.lines.concat(writing.left.slice(0, count).map(r => rowText(r))), left: writing.left.slice(count) }
