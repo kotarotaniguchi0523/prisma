@@ -1,4 +1,4 @@
-use { Symbol, simpleSymbols } from "./symbol.contract"
+use { Symbol, codeOf, symbolsIn } from "./symbol.contract"
 use Row, Spot, Stitch, plain, reconnected, rowOf, unique from "./fabric.contract"
 use { Drop, Edge, Repeat, fabricOf } from "./shape.contract"
 use { arranged } from "./placement.contract"
@@ -17,46 +17,6 @@ use { Chart, Version, Work, baseYarn, dyedYarns } from "./work.contract"
 // 書き方を変えたら、数を増やす。知らない版のファイルは読まない
 fn edition() -> string = "amizu 1"
 fn hasEdition(text: string) -> bool = text.startsWith(`${edition()}\n`)
-
-// === 記号 ===
-
-fn codeOf(symbol: Symbol) -> string = match symbol {
-  case CastOn => "co",
-  case Knit => "k",
-  case Purl => "p",
-  case TwistedKnit => "ktbl",
-  case TwistedPurl => "ptbl",
-  case Slip => "sl",
-  case Float => "fl",
-  case YarnOver => "yo",
-  case BackwardLoop => "bl",
-  case RightIncrease => "m1r",
-  case LeftIncrease => "m1l",
-  case PurlRightIncrease => "m1rp",
-  case PurlLeftIncrease => "m1lp",
-  case Ssk => "ssk",
-  case K2tog => "k2tog",
-  case Ssp => "ssp",
-  case P2tog => "p2tog",
-  case Sk2p => "sk2p",
-  case Cdd => "cdd",
-  case K3tog => "k3tog",
-  case PurlSk2p => "psk2p",
-  case PurlCdd => "pcdd",
-  case PurlK3tog => "pk3tog",
-  case BindOff => "bo",
-  case PurlBindOff => "pbo",
-  case RightCross(right, left, rightPurl, leftPurl) => `rc-${right}-${left}-${rightPurl}-${leftPurl}`,
-  case LeftCross(right, left, rightPurl, leftPurl) => `lc-${right}-${left}-${rightPurl}-${leftPurl}`,
-}
-// 知らない書き方なら空
-fn symbolsIn(code: string) -> Symbol[]:
-  let parts = code.split("-")
-  let right = numberIn(parts, 1)
-  let left = numberIn(parts, 2)
-  let rightPurl = parts.at(3) == some("true")
-  let leftPurl = parts.at(4) == some("true")
-  parts.at(0) == some("rc") ? [Symbol.RightCross(right, left, rightPurl, leftPurl)] : parts.at(0) == some("lc") ? [Symbol.LeftCross(right, left, rightPurl, leftPurl)] : simpleSymbols().filter(s => codeOf(s) == code)
 
 fn numberIn(parts: string[], i: number) -> number = parseNumber(parts.at(i) ?? "") ?? 0
 // 空の文字を split すると、空の文字が1つ入った並びになる

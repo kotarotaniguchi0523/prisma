@@ -1,0 +1,4 @@
+// 紙の割り付けを PDF にして、iPad の共有の画面に渡す。何をどこへ描くかは chart/print.contract が決め、ここはそのとおりに描く。
+module:
+  // 共有の画面を閉じたら終わる。送ったり残したりしたら true、やめたら false
+  async sharePdf(name: string, pages: string) -> bool

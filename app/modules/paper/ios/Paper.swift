@@ -1,0 +1,131 @@
+import ExactAppModules
+import UIKit
+
+import struct ExactModules.CallContext
+
+// Exact のモジュールは、決められたクラスを継ぐ形でしか書けない。描く計算は、下にある関数に分ける。
+final class PaperModule: ExactModule {
+  func sharePdf(context: CallContext, args: LocalPaper_SharePdfArgs) async throws -> Bool {
+    let (name, pages) = (args.name, args.pages)
+    let file = try await Task.detached { try savedPdf(pages, name: name) }.value
+    return try await share(file)
+  }
+}
+
+// MARK: - 共有の画面
+
+@MainActor private func share(_ file: URL) async throws -> Bool {
+  guard let screen = topScreen() else { throw CocoaError(.featureUnsupported) }
+  let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+  // iPad では、どこから出すかを決めないと落ちる。画面の真ん中から、矢印なしで出す
+  sheet.popoverPresentationController?.sourceView = screen.view
+  sheet.popoverPresentationController?.sourceRect = CGRect(
+    x: screen.view.bounds.midX, y: screen.view.bounds.midY, width: 0, height: 0)
+  sheet.popoverPresentationController?.permittedArrowDirections = []
+  return try await withCheckedThrowingContinuation { finished in
+    sheet.completionWithItemsHandler = { _, isDone, _, error in
+      if let error { finished.resume(throwing: error) } else { finished.resume(returning: isDone) }
+    }
+    screen.present(sheet, animated: true)
+  }
+}
+
+@MainActor private func topScreen() -> UIViewController? {
+  let window = UIApplication.shared.connectedScenes
+    .compactMap { $0 as? UIWindowScene }
+    .flatMap(\.windows)
+    .first(where: \.isKeyWindow)
+  guard let root = window?.rootViewController else { return nil }
+  return sequence(first: root, next: \.presentedViewController).reduce(root) { $1 }
+}
+
+// MARK: - PDF
+
+private func savedPdf(_ pages: String, name: String) throws -> URL {
+  let safeName = name.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: " ")
+  let file = FileManager.default.temporaryDirectory
+    .appendingPathComponent(safeName.isEmpty ? "編み図" : safeName).appendingPathExtension("pdf")
+  try UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842))
+    .writePDF(to: file) { draw(pages, in: $0) }
+  return file
+}
+
+// 1行に1つの指図を、上から順に描く。書き方は chart/print.contract の初めにある
+private func draw(_ pages: String, in pdf: UIGraphicsPDFRendererContext) {
+  _ = pages.split(separator: "\n").reduce(CGPoint.zero) { origin, line in
+    let parts = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+    switch (parts.first, parts.count) {
+    case ("page", 3):
+      pdf.beginPage(
+        withBounds: CGRect(x: 0, y: 0, width: number(parts[1]), height: number(parts[2])), pageInfo: [:])
+      return .zero
+    case ("at", 3):
+      return CGPoint(x: number(parts[1]), y: number(parts[2]))
+    case ("fill", 3):
+      color(parts[1]).setFill()
+      path(parts[2], from: origin).fill()
+    case ("line", 4):
+      let line = path(parts[3], from: origin)
+      (line.lineWidth, line.lineCapStyle, line.lineJoinStyle) = (number(parts[2]), .round, .round)
+      color(parts[1]).setStroke()
+      line.stroke()
+    case ("text", 6):
+      write(
+        parts[5], anchor: parts[1], size: number(parts[2]),
+        at: CGPoint(x: origin.x + number(parts[3]), y: origin.y + number(parts[4])))
+    default:
+      break
+    }
+    return origin
+  }
+}
+
+private func write(_ text: String, anchor: String, size: CGFloat, at point: CGPoint) {
+  let font = UIFont.systemFont(ofSize: size)
+  let words = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color("#1b2024")])
+  let shift = anchor == "middle" ? words.size().width / 2 : anchor == "end" ? words.size().width : 0
+  words.draw(at: CGPoint(x: point.x - shift, y: point.y - font.ascender))
+}
+
+private func number(_ text: some StringProtocol) -> CGFloat { CGFloat(Double(text) ?? 0) }
+
+// 「#1b2024」の形
+private func color(_ hex: String) -> UIColor {
+  let value = Int(hex.dropFirst(), radix: 16) ?? 0
+  return UIColor(
+    red: CGFloat(value >> 16 & 255) / 255, green: CGFloat(value >> 8 & 255) / 255,
+    blue: CGFloat(value & 255) / 255, alpha: 1)
+}
+
+// chart/draw.contract が使う書き方だけを読む。大文字の M H V と、小文字の h v l c q a z
+private func path(_ d: String, from origin: CGPoint) -> UIBezierPath {
+  let path = UIBezierPath()
+  for step in d.matches(of: /([A-Za-z])([^A-Za-z]*)/) {
+    extend(path, command: String(step.output.1), numbers: step.output.2.split(separator: " ").map(number))
+  }
+  path.apply(CGAffineTransform(translationX: origin.x, y: origin.y))
+  return path
+}
+
+private func extend(_ path: UIBezierPath, command: String, numbers: [CGFloat]) {
+  let now = path.isEmpty ? .zero : path.currentPoint
+  func ahead(_ i: Int) -> CGPoint { CGPoint(x: now.x + numbers[i], y: now.y + numbers[i + 1]) }
+  switch (command, numbers.count) {
+  case ("M", 2): path.move(to: CGPoint(x: numbers[0], y: numbers[1]))
+  case ("H", 1): path.addLine(to: CGPoint(x: numbers[0], y: now.y))
+  case ("V", 1): path.addLine(to: CGPoint(x: now.x, y: numbers[0]))
+  case ("h", 1): path.addLine(to: CGPoint(x: now.x + numbers[0], y: now.y))
+  case ("v", 1): path.addLine(to: CGPoint(x: now.x, y: now.y + numbers[0]))
+  case ("l", 2): path.addLine(to: ahead(0))
+  case ("c", 6): path.addCurve(to: ahead(4), controlPoint1: ahead(0), controlPoint2: ahead(2))
+  case ("q", 4): path.addQuadCurve(to: ahead(2), controlPoint: ahead(0))
+  // 丸は、半円を2つつなげて描いてある
+  case ("a", 7):
+    let start: CGFloat = numbers[5] > 0 ? .pi : 0
+    path.addArc(
+      withCenter: CGPoint(x: now.x + numbers[5] / 2, y: now.y), radius: numbers[0],
+      startAngle: start, endAngle: start - .pi, clockwise: false)
+  case ("z", 0): path.close()
+  default: break
+  }
+}

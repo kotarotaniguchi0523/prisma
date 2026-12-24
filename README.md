@@ -12,6 +12,7 @@ iPad の中だけで使う、棒針の編み図を描くアプリです。画面
 | `app/ui/` | 部品。編み図の紙、記号の一覧、下の欄 |
 | `app/screens/` | 一覧、編集、新しい作品と図、設定、書き出し |
 | `app/modules/store/` | 作品をファイルに残す所。中身の書き方は `app/chart/saved.contract`、読み書きの手順は `app/chart/library.contract` |
+| `app/modules/paper/` | 紙の割り付け（`app/chart/print.contract`）を PDF にして、共有の画面に渡す。`linux` は、紙を SVG にして目で確かめるための代わり |
 | `app/modules/pen/` | 編み図に重ねるペンの面。`ios` が本物、`linux` は画面を確かめるための代わり |
 | `tools/` | ここ（Linux）で確かめるための道具。アプリには入らない |
 
@@ -33,6 +34,7 @@ node tools/swift-syntax.mjs app/modules/*/ios/*.swift   # Swift の構文だけ
 tools/big.sh 200 201 "Edit.FlipAll"                    # 大きい編み地で、Exact の上限と時間を見る
 tools/preview.sh build                                # Linux の窓に映す準備
 tools/preview.sh shot /work/1 out.png                 # 画面を撮る
+DATA=/tmp/a tools/preview.sh shot /work/1/export out.png "mousemove 1098 83 click 1"   # /tmp/a/amizu-paper に紙が残る
 ```
 
 `tools/linux-preview.patch` は、Linux 版の Exact に「状態で変わる線」を描かせるための手直しです。確認にだけ使います。
@@ -41,8 +43,9 @@ tools/preview.sh shot /work/1 out.png                 # 画面を撮る
 
 Exact の複製を隣に置いて、`app` で `exact dev ios` を実行します。Swift の部品が入るので、最初はコンパイルに時間がかかります。
 
-- ビルドが通るか。`Pen.swift` と `Store.swift` は、まだ一度もコンパイルしていません
+- ビルドが通るか。`Pen.swift`、`Store.swift`、`Paper.swift` は、まだ一度もコンパイルしていません
 - SwiftLint と swift-format
 - PencilKit の下書き、ペンと指の振り分け、2本指と3本指のタップ
+- 「PDF にする」で共有の画面が出て、紙の見え方が Linux の SVG と同じか
 - 直してすぐアプリを離れ、アプリスイッチャーで終わらせてから開き直しても、直した所が残っているか
 - 本物の iPad と Apple Pencil での書き味、遅れ、手のひらの誤動作

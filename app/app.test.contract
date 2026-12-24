@@ -278,3 +278,13 @@ test "読めない図だけの作品にも、図を足せる":
   clock +1000
   expect tree has "chart-2"
   expect tree has "row-30"
+
+test "図を PDF にすると、共有の画面に渡す":
+  answer call "sharePdf" with true
+  at "/work/1/export"
+  clock +500
+  tap "done"
+  expect name "done" == "作っています"
+  clock +3000
+  expect name "done" == "PDF にする"
+  expect sent sharePdf times == 1

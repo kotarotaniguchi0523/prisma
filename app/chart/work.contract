@@ -1,3 +1,4 @@
+use { Symbol, codeOf, simpleSymbols, symbolsIn } from "./symbol.contract"
 use { Row, castOn, largest, totalsBefore, unique } from "./fabric.contract"
 use { Fabric, fabricOf } from "./shape.contract"
 use { Picture } from "./draw.contract"
@@ -85,8 +86,10 @@ fn recent(changes: Change[]) -> Change[]:
   let before = totalsBefore(latest.map(c => c.size))
   latest.filter((c, i) => i == 0 || (before.at(i) ?? 0) + c.size <= 60000)
 
-// 図に出てくる記号の名前を、1つずつ。凡例に使う
-fn usedNames(fabric: Fabric) -> string[] = unique(fabric.rows.map(r => r.names).flat())
+// 図に出てくる記号を、1つずつ。凡例に使う。交差は、ほかの記号の後に並べる
+fn usedSymbols(fabric: Fabric) -> Symbol[]:
+  let kinds = unique(fabric.rows.map(r => r.kinds).flat())
+  simpleSymbols().filter(s => kinds.includes(codeOf(s))).concat(kinds.filter(k => k.includes("-")).map(k => symbolsIn(k)).flat())
 
 // 新しい編み地は、作り目の段だけから始める
 fn castOnly(stitches: number) -> Fabric = fabricOf([castOn(stitches, 1)], 1000)

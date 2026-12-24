@@ -3,10 +3,12 @@ use { Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCanvas, isS
 use { samples } from "./chart/samples.contract"
 use { isStuck, settledTries } from "./chart/fabric.contract"
 use { At, Fabric } from "./chart/shape.contract"
+use { Included, Printed, Printing, hasPrinted, printedOn, printingOf } from "./chart/print.contract"
 use { workText } from "./chart/saved.contract"
 use { Reading, Writing, allSaved, asked, canvasRead, filesIn, hasRead, hasWritten, isBroken, isWritable, isWritten, isReadable, notSent, readOn, readingOf, sending, sent, unread, unwritten, withWritten, withoutExpired, withoutRemovals, workFile, worksIn, writingOf, wroteOn } from "./chart/library.contract"
 use { Shelf } from "./ui/shelf.contract"
 use { loadFiles, saveFile, removeFile } from "local/store"
+use { sharePdf } from "local/paper"
 use { WorkList } from "./screens/list.contract"
 use { Editor } from "./screens/editor.contract"
 use { NewWork, NewChart } from "./screens/new.contract"
@@ -28,8 +30,8 @@ type Working = { job: Job, work: number, chart: Chart }
 // 前の線の直しが終わるのを待っている、ペンの線
 type Waiting = { edit: Edit, canvas: Canvas }
 // いまの所を、続けて何回やってみたか。大きい値の中に入れると、数えるだけで重くなるので、分けて持つ
-type Tries = { working: number, reading: number, writing: number }
-fn untried() -> Tries = Tries(working=0, reading=0, writing=0)
+type Tries = { working: number, reading: number, writing: number, printing: number }
+fn untried() -> Tries = Tries(working=0, reading=0, writing=0, printing=0)
 type Clock = { epochAtZero: number }
 
 fn isDrawing(working: Working?) -> bool = match working { case some(w) => isStroke(w.job.edit), case none => true }
@@ -53,6 +55,9 @@ component App:
   // 何拍めか。1拍ごとに、数えてから1回ずつ進める
   state beat = 0
   state waiting: Waiting[] = []
+  state printing: Printing? = none
+  // PDF を渡している間は、もう1つ作らない
+  state printer: enum<"idle", "busy", "failed"> = "idle"
   // ペンの線が、いま通っているマス。編集画面に置くと、ペンが動くたびに画面を全部描き直すので、ここに置く
   state trail: At[] = []
   // 編み始めの右下から見せ終わった画面
@@ -66,6 +71,9 @@ component App:
   mutation removed as shape bool then finishSending on failed(e):
     saving = withoutRemovals(saving, works)
 
+  mutation shared as shape bool then finishPrinting on failed(e):
+    printer = "failed"
+
   derive shelf = library == "unreadable" ? Shelf.Unreadable : library == "waiting" ? Shelf.Reading : saving.pace == "held" ? Shelf.NotSaved : Shelf.Saved
   derive openId = parseNumber(params(nav, "id").at(0) ?? "") ?? 0
   derive work = works.find(w => w.id == openId) ?? newWork(0, "")
@@ -76,7 +84,7 @@ component App:
   derive isOccupied = working != none || !waiting.isEmpty() || library != "open"
   derive busy = isOccupied || !isLoaded
   derive needsReading = reading != none || !unread(work, canvases, broken).isEmpty()
-  derive hasSteps = working != none || needsReading || saving.writing != none
+  derive hasSteps = working != none || needsReading || saving.writing != none || printing != none
   derive viewed = `${top(nav).id} ${chart.id}`
 
   // 題名、色、消した印など、編み地と下書きのほかを変える
@@ -124,7 +132,7 @@ component App:
   // 計算の上限を超えると、その計算は無かったことになる。先に数えておけば、次のこまで気づける
   action countTries:
     beat = beat + 1
-    tries = Tries(working=working == none ? 0 : tries.working + 1, reading=reading == none ? 0 : tries.reading + 1, writing=saving.writing == none ? 0 : tries.writing + 1)
+    tries = Tries(working=working == none ? 0 : tries.working + 1, reading=reading == none ? 0 : tries.reading + 1, writing=saving.writing == none ? 0 : tries.writing + 1, printing=printing == none ? 0 : tries.printing + 1)
   // どうしても上限を超える所は、止まったままにせず、あきらめて知らせる
   action giveUpWorking:
     tries = untried()
@@ -211,6 +219,32 @@ component App:
           keep(read.work)
       else:
         reading = some(next)
+  // === 紙に書き出す ===
+
+  action startPrinting(charts: Printed[], included: Included):
+    printer = "busy"
+    printing = some(printingOf(work, included, charts))
+  action printOn:
+    match printing:
+      case some(current)
+        if isStuck(tries.printing):
+          tries = untried()
+          printing = none
+          printer = "failed"
+        else:
+          passPrinting(printedOn(current, tries.printing))
+      case none
+        printing = none
+  action passPrinting(next: Printing):
+    tries = tries with { printing: settledTries(tries.printing) }
+    if hasPrinted(next):
+      printing = none
+      send shared = sharePdf(name=next.work.name, pages=next.paper.lines.join("\n"))
+    else:
+      printing = some(next)
+  action finishPrinting:
+    printer = "idle"
+
   // ほかの作品の図は、写し終えたら手放す。次に開く時に、文字から読む
   action releaseCanvases:
     canvases = canvases.filter(c => c.work == openId || !isWritten(ownerOf(works, c), c))
@@ -297,6 +331,8 @@ component App:
     after(1, keepWorking)
   task writeSteps when saving.writing != none key=beat:
     after(1, writeOn)
+  task printSteps when printing != none key=beat:
+    after(1, printOn)
   task waitingSteps when working == none && !waiting.isEmpty():
     after(1, startWaiting)
   // 直すたびに書かず、少しのあいだの直しをまとめて書く
@@ -331,6 +367,8 @@ component App:
     flipChart
     editFabric
     stopStroke
+    startPrinting
+    printer
     addWork
     addChart
 

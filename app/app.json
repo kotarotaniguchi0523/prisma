@@ -20,6 +20,7 @@
     }
   },
   "packages": [
+    "local/paper",
     "local/pen",
     "local/store"
   ]

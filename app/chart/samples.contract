@@ -134,7 +134,7 @@ assert reopened(mixed()).rows.map(r => r.start) == mixed().rows.map(r => r.start
 // 目のない段も、同じ記号が長く続く段も、そのまま開ける
 fn closed() -> Fabric = fabricOf([castOn(4, 1), filled(castOn(1, 1), many(Symbol.BindOff, 4).map(s => plain(0, s))), filled(castOn(1, 1), [])], 4000)
 assert sentences(reopened(closed()).rows) == sentences(closed().rows)
-assert rowIn(rowText(filled(castOn(1, 1), many(Symbol.Purl, 70).concat(many(Symbol.Knit, 70)).concat(many(Symbol.Slip, 60)).map(s => plain(0, s)))), 2).map(r => r.names) == [["すべり目", "表目", "裏目"]]
+assert rowIn(rowText(filled(castOn(1, 1), many(Symbol.Purl, 70).concat(many(Symbol.Knit, 70)).concat(many(Symbol.Slip, 60)).map(s => plain(0, s)))), 2).map(r => r.kinds) == [["k", "p", "sl"]]
 // 伏せ止めで終わる編み地も、上に段を足さなければ形に切れる
 assert refusedShape(tiled([many(Symbol.Knit, 6), many(Symbol.Knit, 6), many(Symbol.BindOff, 6)], 1, 1, 0, 0), [Step.Narrow(2, 1, 1)]) == ""
 assert refusedShape(tiled([many(Symbol.Knit, 6), many(Symbol.Knit, 6), many(Symbol.BindOff, 6)], 1, 1, 0, 0), [Step.Narrow(2, 1, 2)]) != ""

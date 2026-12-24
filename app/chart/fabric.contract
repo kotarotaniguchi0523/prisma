@@ -1,4 +1,4 @@
-use { Symbol, cellsWide, loopsUsed, loopsMade, backOf, nameOf } from "./symbol.contract"
+use { Symbol, cellsWide, loopsUsed, loopsMade, backOf, codeOf, nameOf } from "./symbol.contract"
 
 // 編み地。domain/fabric.sou を写したもの。
 // 目が下の段のどの輪につながるかを持ち、図の上の位置は持たない。位置は placement.contract が求める。
@@ -31,8 +31,8 @@ type Row = {
   marks: number[],
   used: number,
   made: number,
-  // 出てくる記号の名前を、1つずつ
-  names: string[],
+  // 出てくる記号の短い書き方を、1つずつ
+  kinds: string[],
   // 切れた記号のある所。段の右端のマスを0として数える
   torn: number[],
   // いちばん右の目のマス。端の形から分かる数で、placement.contract の arranged だけが書く
@@ -46,12 +46,12 @@ fn rowAt(rows: Row[], i: number) -> Row[] = i < 0 ? [] : rows.slice(i, i + 1)
 fn stitchesAt(rows: Row[], i: number) -> Stitch[] = rowAt(rows, i).map(r => r.stitches).flat()
 fn widthOf(stitches: Stitch[]) -> number = sum(stitches.map(s => cellsWide(s.symbol)))
 // 段の目を入れ替える
-fn filled(row: Row, stitches: Stitch[]) -> Row = row with { stitches: stitches, width: widthOf(stitches), marks: marksIn(stitches), used: sum(stitches.map(s => loopsUsed(s.symbol))), made: sum(stitches.map(s => loopsMade(s.symbol))), names: namesIn(stitches), torn: tornIn(stitches) }
+fn filled(row: Row, stitches: Stitch[]) -> Row = row with { stitches: stitches, width: widthOf(stitches), marks: marksIn(stitches), used: sum(stitches.map(s => loopsUsed(s.symbol))), made: sum(stitches.map(s => loopsMade(s.symbol))), kinds: kindsIn(stitches), torn: tornIn(stitches) }
 fn tornIn(stitches: Stitch[]) -> number[]:
   let torn = stitches.map((s, i) => s.torn == none ? -1 : i).filter(i => i >= 0)
   let starts = torn.isEmpty() ? [] : totalsBefore(stitches.map(s => cellsWide(s.symbol)))
   torn.map(i => starts.at(i) ?? 0)
-fn namesIn(stitches: Stitch[]) -> string[] = unique(stitches.map(s => nameOf(s.symbol)))
+fn kindsIn(stitches: Stitch[]) -> string[] = unique(stitches.map(s => codeOf(s.symbol)))
 fn marksIn(stitches: Stitch[]) -> number[] = distinct(stitches.map(s => s.spot.mark).filter(m => m > 0))
 // となりと同じ物を抜いてから並べ替えて、もう一度抜く。1つずつ探すと、長い段では段の頭から探し直すことになる
 fn unique(texts: string[]) -> string[]:
@@ -78,7 +78,7 @@ fn isStuck(tries: number) -> bool = tries > 6
 
 // === 段を編み足す ===
 
-fn rowOf(id: number, side: enum<"表段", "裏段">, direction: enum<"右から左", "左から右">, stitches: Stitch[]) -> Row = filled(Row(id=id, side=side, direction=direction, stitches=[], width=0, marks=[], used=0, made=0, names=[], torn=[], start=1), stitches)
+fn rowOf(id: number, side: enum<"表段", "裏段">, direction: enum<"右から左", "左から右">, stitches: Stitch[]) -> Row = filled(Row(id=id, side=side, direction=direction, stitches=[], width=0, marks=[], used=0, made=0, kinds=[], torn=[], start=1), stitches)
 fn castOn(count: number, firstId: number) -> Row = rowOf(firstId, "表段", "右から左", range(count).map(i => plain(firstId + i, Symbol.CastOn)))
 
 // すぐ下の段の輪を1本ずつ拾う、表目だけの段。模様の上なら、同じ模様の1つ上の段の目になる

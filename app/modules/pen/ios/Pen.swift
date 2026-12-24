@@ -339,5 +339,5 @@ private func visiblePart(of view: UIView, in outside: UIScrollView) -> CGRect {
 }
 
 private func enclosingScrollView(of view: UIView) -> UIScrollView? {
-  sequence(first: view.superview, next: { $0?.superview }).lazy.compactMap { $0 as? UIScrollView }.first
+  sequence(first: view, next: \.superview).lazy.compactMap { $0 as? UIScrollView }.first
 }

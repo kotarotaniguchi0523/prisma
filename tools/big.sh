@@ -35,7 +35,8 @@ use { At, Block, Drop, Edge, Fabric, Step, edgeOf, fabricOf } from "./chart/shap
 use { Edit, Job, advanced, finished, insertAbove, refusalOf, removeAt, result, shapeRefusal, shapeTo, started } from "./chart/edit.contract"
 use { remedies } from "./chart/remedy.contract"
 use { Reading, canvasRead, hasRead, hasWritten, readOn, readingOf, withWritten, writingOf, wroteOn } from "./chart/library.contract"
-use { Canvas, Version, canvasOf, castOnly, edited, newWork, shownChart } from "./chart/work.contract"
+use { Included, Printed, hasPrinted, printedOn, printingOf } from "./chart/print.contract"
+use { Canvas, Version, canvasOf, castOnly, dyedYarns, edited, newWork, shownChart } from "./chart/work.contract"
 fn patternOf(kind: string, number: number) -> Symbol[]:
   let half = range(floor($columns / 2))
   let isLace = kind == "lace" || number % 2 == 1
@@ -48,6 +49,7 @@ component App:
   state reading = readingOf(newWork(1, ""), shownChart(newWork(1, "")))
   state canvas = canvasOf(1, 1, castOnly(1))
   state number = 2
+  state printing = printingOf(newWork(1, ""), Included(numbers=true, legend=true, words=true), [])
   state tries = 0
   state refusal = ""
   derive steep = [Step.Narrow(1, 1, min(f.rows.length, floor($columns / 2)) - 2)]
@@ -77,6 +79,11 @@ component App:
     canvas = canvasOf(1, 1, f)
   action write:
     writing = wroteOn(writing, tries)
+  action paper:
+    tries = 0
+    printing = printingOf(newWork(1, "") with { yarns: dyedYarns() }, Included(numbers=true, legend=true, words=true), [Printed(name="", fabric=f)])
+  action print:
+    printing = printedOn(printing, tries)
   action put:
     work = withWritten(work, writing)
   action open:
@@ -95,7 +102,10 @@ component App:
       text (hasWritten(writing) ? "→write done" : "")
       text (hasRead(reading) ? "→read done" : "")
       text (canvas.past.length >= 30 ? "→edits done" : "")
+      text (hasPrinted(printing) ? "→print done" : "")
       text refusal
+      button "paper" press=paper testId="paper"
+      button "print" press=print testId="print"
       button "edit" press=edit testId="edit"
       button "take" press=take testId="take"
       button "tile" press=tile testId="tile"
@@ -113,7 +123,7 @@ component App:
 P
   exact open / 2>&1 | sed -n '/^error/,+2p'
   if [ $kind = plain ]; then { repeat edit; press take; press tile; repeat edit; press take; } > /dev/null; else repeat weave | grep refused || true; fi
-  press check; press ask; repeat edit; press take; press hand; repeat write; press put; press open; repeat read
+  press check; press ask; repeat edit; press take; press hand; repeat write; press put; press open; repeat read; press paper; repeat print
   [ $kind = plain ] && repeat edits
   exact close >/dev/null 2>&1 || true
 done
