@@ -21,7 +21,9 @@ fn remediesFor(fabric: Fabric, number: number, missing: number) -> Remedy[]:
   let gaps = gapsAt(fabric, number)
   // 端の減らし目は、編み地の形なので直さない
   let inner = placedAt(fabric, number).filter(p => !atEdge(fabric, number, p.column))
-  let faults = unsettled(changesAt(fabric, number), missing).filter(c => !atEdge(fabric, number, c.column)).slice(0, count)
+  let changes = changesAt(fabric, number)
+  let inside = changes.filter(c => !isEdgeCut(fabric, number, changes, c.column))
+  let faults = unsettled(inside, missing, inner.filter(p => isUneven(p.stitch, missing)).map(p => p.column)).slice(0, count)
   let chosen = faults.map(f => inner.filter(p => p.column == f.column && isUneven(p.stitch, missing))).flat()
   let plains = inner.filter(p => p.stitch.symbol == Symbol.Knit || p.stitch.symbol == Symbol.Purl).map(p => p.column)
   // 3目一度には、両どなりに1つずつ
@@ -49,14 +51,20 @@ fn changesAt(fabric: Fabric, number: number) -> Change[]:
 fn usedIn(cell: Cell) -> number = cell.kind == "目なし" ? 0 : cellsWide(cell.stitch.symbol) == 1 ? loopsUsed(cell.stitch.symbol) : 1
 fn madeIn(cell: Cell) -> number = cell.kind == "目なし" ? 0 : cellsWide(cell.stitch.symbol) == 1 ? loopsMade(cell.stitch.symbol) : 1
 
-// 続いた差をまとめて数え、釣り合わない所だけを残す。反対の差から遠いものほど、相手のいない目とみなして先に直す
-fn unsettled(changes: Change[], missing: number) -> Change[]:
-  let heads = range(changes.length).filter(i => changes.at(i)?.isBeside != some(true))
+// 形を切った時の、端の減らし目と、その外のなくなったマス。2つで釣り合っている
+fn isEdgeCut(fabric: Fabric, number: number, changes: Change[], column: number) -> bool = rowAt(fabric.rows, number - 1).some(row => isCutAt(changes, droppedAt(fabric.right, number), workedFrom(row) + fabric.right.keep) && (column < row.start || column == workedFrom(row) + fabric.right.keep) || isCutAt(changes, droppedAt(fabric.left, number), workedTo(row) - fabric.left.keep) && (column >= row.start + row.width || column == workedTo(row) - fabric.left.keep))
+fn isCutAt(changes: Change[], dropped: number, column: number) -> bool = dropped == 1 && changes.some(c => c.column == column && c.amount == 1)
+
+// 続いた差をまとめて数え、釣り合わない所だけを残す。減らし目や増し目そのもの（stitches の列）を先に、
+// その中では、反対の差から遠いものほど、相手のいない目とみなして先に直す
+fn unsettled(changes: Change[], missing: number, stitches: number[]) -> Change[]:
+  let heads = range(changes.length).filter(i => i == 0 || changes.at(i)?.isBeside != some(true))
   let runs = heads.map((head, k) => changes.slice(head, heads.at(k + 1) ?? changes.length))
   let nets = runs.map(run => sum(run.map(c => c.amount)))
-  let others = runs.map((run, k) => (nets.at(k) ?? 0) * missing < 0 ? run.map(c => c.column) : []).flat()
-  let left = runs.map((run, k) => (nets.at(k) ?? 0) * missing > 0 ? run.filter(c => c.amount * missing > 0).slice(-1 * max(nets.at(k) ?? 0, -1 * (nets.at(k) ?? 0))) : []).flat()
-  sortBy(left, c => -1 * min(1000, sortBy(others.map(o => max(o - c.column, c.column - o)), n => n).at(0) ?? 1000))
+  let others = runs.map((run, k) => (nets.at(k) ?? 0) * missing < 0 ? run : []).flat()
+  let left = runs.map((run, k) => (nets.at(k) ?? 0) * missing > 0 ? loneliest(run.filter(c => c.amount * missing > 0), run.filter(c => c.amount * missing < 0), stitches).slice(0, max(nets.at(k) ?? 0, -1 * (nets.at(k) ?? 0))) : []).flat()
+  loneliest(left, others, stitches)
+fn loneliest(changes: Change[], others: Change[], stitches: number[]) -> Change[] = sortBy(changes, c => (stitches.includes(c.column) ? 0 : 1000000) - 1000 * (sortBy(others.map(o => max(o.column - c.column, c.column - o.column)), n => n).at(0) ?? 900) - c.column)
 fn gapsAt(fabric: Fabric, number: number) -> number[] = rowAt(fabric.rows, number - 1).map(r => r.gaps).flat()
 fn drawn(number: number, columns: number[], symbol: Symbol) -> Edit = Edit.Draw(columns.map(c => At(row=number, column=c)), symbol)
 // なくす目。空いたマスは飛ばして、左どなりの何もない目を選ぶ。なければ右どなり。3目一度なら両どなり

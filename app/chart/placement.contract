@@ -21,7 +21,9 @@ fn startOf(fabric: Fabric, number: number) -> number = fabric.rows.at(number - 1
 fn arranged(fabric: Fabric) -> Fabric:
   let starts = startsOf(fabric.right, fabric.rows.length)
   let rows = fabric.rows.map((r, i) => some(r.start) == starts.at(i) ? r : r with { start: starts.at(i) ?? 1 })
-  fabric with { rows: rows, columns: sortBy(rows.map(r => r.start + r.width - 1), n => n).at(-1) ?? 1 }
+  // 始まりが動いた段と、そのすぐ上の段は、内側の輪郭も動く
+  let moved = fabric.rows.map((r, i) => some(r.start) != starts.at(i))
+  fabric with { rows: rows.map((r, i) => i > 0 && (moved.at(i) == some(true) || moved.at(i - 1) == some(true)) ? rows.slice(i - 1, i).map(b => ledged(r, b)).at(0) ?? r : r), columns: sortBy(rows.map(r => r.start + r.width - 1), n => n).at(-1) ?? 1 }
 
 // 1段をマスの順に並べたもの。nth は、何マスも跨ぐ記号の右から何マスめか
 type Cell = { stitch: Stitch, nth: number, kind: enum<"目", "休む目", "目なし"> }

@@ -1,6 +1,6 @@
 use { Symbol } from "./chart/symbol.contract"
 use { Row, notices, sentences } from "./chart/fabric.contract"
-use { At, Block, Edge, Fabric } from "./chart/shape.contract"
+use { At, Block, Fabric, Step, edgeOf, straightEdge } from "./chart/shape.contract"
 use { waitingCells } from "./chart/placement.contract"
 use { Edit, applied, refusalOf } from "./chart/edit.contract"
 use { remedies } from "./chart/remedy.contract"
@@ -32,6 +32,17 @@ fn cases() -> Case[] = [
   draw("5段4目に2目の交差", 5, 4, Symbol.RightCross(2, 2, false, false)),
   draw("5段7目に1目の交差", 5, 7, Symbol.RightCross(1, 1, false, false)),
   Case(name="5段の右4目を残す", edit=Edit.Rest(block(5, 1, 2, 4))),
+  draw("3段4目を掛け目", 3, 4, Symbol.YarnOver),
+  draw("3段6目を左上2目一度", 3, 6, Symbol.K2tog),
+  draw("5段6目を左上2目一度", 5, 6, Symbol.K2tog),
+  draw("5段6目を表目", 5, 6, Symbol.Knit),
+  Case(name="3段の3か所を左上2目一度", edit=Edit.Draw([3, 7, 11].map(c => At(row=3, column=c)), Symbol.K2tog)),
+  Case(name="5段に2目の交差を2つ", edit=Edit.Draw([3, 7].map(c => At(row=5, column=c)), Symbol.RightCross(2, 2, false, false))),
+  Case(name="6段を伏せる", edit=Edit.Draw(range(12).map(i => At(row=6, column=i + 1)), Symbol.BindOff)),
+  Case(name="5段をねじり目にする", edit=Edit.Draw(range(12).map(i => At(row=5, column=i + 1)), Symbol.TwistedKnit)),
+  Case(name="右端を3段と5段で減らす", edit=Edit.Shape(edgeOf([Step.Narrow(2, 1, 2)], 1), straightEdge(), 6)),
+  Case(name="左端を3段と5段で減らす", edit=Edit.Shape(straightEdge(), edgeOf([Step.Narrow(2, 1, 2)], 1), 6)),
+  Case(name="5段の左4目を残す", edit=Edit.Rest(block(5, 9, 1, 4))),
   Case(name="3段を消す", edit=Edit.RemoveRow([3], [])),
   Case(name="4段の右5列を残す", edit=Edit.Rest(block(4, 1, 1, 5))),
   Case(name="空いた列から写す", edit=Edit.Copy(block(4, 4, 1, 3), At(row=6, column=1))),

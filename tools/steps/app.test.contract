@@ -181,3 +181,78 @@ test "休む目の下でも減らせる":
   tap "ここから1目減らす"
   expect text "rows" == "12 12 11.4 11.4 3<8.4 3<8.4"
   expect text "notices" == "1"
+
+test "伏せ止めやねじり目の段も、一緒に減って増える":
+  tap "12目にする"
+  tap "6段を伏せる"
+  tap "5段をねじり目にする"
+  tap "3段3目を左上2目一度"
+  tap "ここから1目減らす"
+  expect text "rows" == "12 12 11.4 11.4 11.4 11.4"
+  expect text "notices" == "0"
+  tap "12目にする"
+  tap "6段を伏せる"
+  tap "3段3目を掛け目"
+  tap "ここから1目増やす"
+  expect text "kinds" == "co k k,yo k k bo"
+  expect text "notices" == "0"
+
+test "交差が並ぶ段でも、頼んだ数だけ減る":
+  tap "16目にする"
+  tap "5段に2目の交差を2つ"
+  tap "3段の3か所を左上2目一度"
+  tap "ここから3目減らす"
+  expect text "notices" == "0"
+  expect text "rows" == "16 16 13.4.8.12 13.4.8.12 7.11.12.13 13.4.8.12"
+
+test "交差をよけて空いた列も、いちどに戻る":
+  tap "16目にする"
+  tap "5段4目に2目の交差"
+  tap "3段3目を左上2目一度"
+  tap "ここから1目減らす"
+  tap "3段3目を表目"
+  tap "ここから1目増やす"
+  expect text "notices" == "0"
+  expect text "rows" == "16 16 16 16 13 16"
+
+test "端の近くを戻しても、休む目にはならない":
+  tap "3段6目を左上2目一度"
+  tap "ここから1目減らす"
+  tap "5段6目を左上2目一度"
+  tap "ここから1目減らす"
+  tap "5段6目を表目"
+  tap "ここから1目増やす"
+  expect text "notices" == "0"
+  expect text "rows" == "8 8 7.7 7.7 7.7 7.7"
+
+test "端の減らし目のとなりでも直せる。端に立てた目は残る":
+  tap "12目にする"
+  tap "右端を3段と5段で減らす"
+  tap "3段4目を掛け目"
+  tap "ここから1目増やす"
+  expect text "notices" == "0"
+  tap "12目にする"
+  tap "左端を3段と5段で減らす"
+  tap "3段8目を左上2目一度"
+  tap "ここから1目減らす"
+  expect text "rows" == "12 12 10.9 10.9 9.8 9.9"
+  expect text "notices" == "0"
+
+test "減らし目を重ねて描いても、後から描いたほうを直せる":
+  tap "3段3目を左上2目一度"
+  tap "ここから1目減らす"
+  tap "3段2目を左上2目一度"
+  tap "表目に戻す"
+  expect text "words" == "3段め（表を見て）: 表目×2、左上2目一度、表目×4／4段め（裏を見て）: 裏目×7"
+
+test "端を減らした図でも、開き直した後と、段を消した後の輪郭が合う":
+  tap "12目にする"
+  tap "右端を3段と5段で減らす"
+  tap "5段の左4目を残す"
+  expect text "waits" == "    9,10,11,12 9,10,11,12"
+  expect text "ledges" == "    9,10,11,12 "
+  tap "開き直す"
+  expect text "ledges" == "    9,10,11,12 "
+  tap "3段を消す"
+  expect text "waits" == "   8,9,10,11 8,9,10,11"
+  expect text "ledges" == "   8,9,10,11 "

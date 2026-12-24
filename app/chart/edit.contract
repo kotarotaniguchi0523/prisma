@@ -1,6 +1,6 @@
-use { Symbol, cellsWide } from "./symbol.contract"
+use { Symbol, cellsWide, loopsUsed } from "./symbol.contract"
 use { Stitch, Row, Spot, distinct, largest, plain, rowsPerFrame, reversed, rowAt, knitOver, loopsOf, reconnected, turned, filled, castOn, many, markOf, repeatIn, waitingFor, waiting } from "./fabric.contract"
-use { Edge, Step, edgeOf, At, Block, Repeat, Fabric, cutRow, cutCells, aligned, topDrop, unevenRows, unfit, rowsOf, spotWithin } from "./shape.contract"
+use { Edge, Step, edgeOf, At, Block, Repeat, Fabric, cutRow, cutCells, aligned, topDrop, unevenRows, unfit, rowsOf, spotWithin, droppedAt } from "./shape.contract"
 use { Cell, cellsOf, startOf, arranged, laidOut, workedFrom, workedTo, tornColumns, ledged } from "./placement.contract"
 use { mirroredPart, mirroredStitch, mirroredLeft, mirroredRight } from "./mirror.contract"
 
@@ -263,23 +263,30 @@ fn resizingOf(edit: Edit, fabric: Fabric, row: Row, number: number, cells: Cell[
     case Rest(block) => same with { right: restsRight(row, block) ? lastOf(block) + 1 : same.right, left: restsLeft(row, block) ? block.column - 1 : same.left },
     case Unrest(block) => same with { right: block.column < same.right ? row.start : same.right, left: lastOf(block) > same.left ? row.start + row.width - 1 : same.left },
     // なくした所には、目のないマスを挟む。上の段の列がずれない
-    case Lose(first, columns) => lossOf(row, columns, cells),
+    case Lose(first, columns) => lossOf(fabric, row, number, columns, cells),
     case Gain(first, columns) => gainOf(fabric, row, number, first, columns, cells),
     case _ => same,
   }
-// 交差や、掛け目と2目一度の組には触らず、その左の何もない目をなくす。左になければ、右の目
-fn lossOf(row: Row, columns: number[], cells: Cell[]) -> Resizing:
-  let free = cells.map((c, p) => c.kind == "休む目" || c.kind == "目" && (c.stitch.symbol == Symbol.Knit || c.stitch.symbol == Symbol.Purl) ? row.start + p : 0).filter(c => c > 0)
-  let nearest = columns.map(c => free.filter(f => f < c).length)
-  // 同じ目に2つが重なったら、もう1つ左にする
-  let gone = distinct(nearest.map((n, i) => free.at(n + nearest.slice(0, i).filter(m => m == n).length) ?? (free.at(-1) ?? 0))).filter(c => c > 0)
+// 交差や、掛け目と2目一度の組と、端に立てた目には触らず、その左の、下の1目だけを使う目をなくす。左に足りなければ、右の目
+fn lossOf(fabric: Fabric, row: Row, number: number, columns: number[], cells: Cell[]) -> Resizing:
+  let first = workedFrom(row) + (droppedAt(fabric.right, number) > 0 ? fabric.right.keep : 0)
+  let last = workedTo(row) - (droppedAt(fabric.left, number) > 0 ? fabric.left.keep : 0)
+  let free = cells.map((c, p) => c.kind == "休む目" || c.kind == "目" && row.start + p >= first && row.start + p <= last && cellsWide(c.stitch.symbol) == 1 && loopsUsed(c.stitch.symbol) == 1 ? row.start + p : 0).filter(c => c > 0)
+  // 右から順に1つずつ取る。前の目が取った所より左で、残りの分は左に空けておく
+  let leads = columns.map((c, i) => free.filter(f => f < c).length - i)
+  let gone = leads.map((n, i) => free.at(min(i + max(n, sortBy(leads.slice(0, i), m => m).at(-1) ?? n), free.length - columns.length + i)) ?? 0).filter(c => c > 0)
   unresized(row) with { gone: gone, gaps: distinct(row.gaps.concat(gone)) }
 // 目のないマスがあれば、そこを埋める。なければ左へ1マス広げ、下の段には目のないマスを挟む
 fn gainOf(fabric: Fabric, row: Row, number: number, first: number, columns: number[], cells: Cell[]) -> Resizing:
   let same = unresized(row)
-  let through = fabric.rows.slice(first - 1, max(first, number))
-  let isEmptied = columns.map(c => through.slice(0, 1).some(r => r.gaps.includes(c)))
-  let filled = columns.filter((c, i) => isEmptied.at(i) == some(true) && number >= first && through.every(r => r.gaps.includes(c)))
+  // 空き方の変わる段だけを、下から並べたもの
+  let through = fabric.rows.slice(first - 1, max(first, number)).map(r => r.gaps)
+  let kinds = through.filter((g, i) => i == 0 || through.at(i - 1) != some(g))
+  let isEmptied = columns.map(c => kinds.slice(0, 1).some(g => g.includes(c)))
+  // 交差をよけて、空いた列がずれている段もある。空きが減った段では、もう埋まっている
+  let isOpen = columns.map((c, i) => number >= first && isEmptied.at(i) == some(true) && kinds.every((g, k) => g.includes(c) || k > 0 && g.length >= (kinds.at(k - 1) ?? []).length))
+  let strays = isOpen.includes(true) && number > first ? row.gaps.filter(g => !columns.includes(g) && !rowAt(fabric.rows, number - 2).some(r => r.gaps.includes(g))) : []
+  let filled = distinct(columns.filter((c, i) => isOpen.at(i) == some(true)).map(c => row.gaps.includes(c) ? [c] : sortBy(strays, g => max(g - c, c - g)).slice(0, 1)).flat())
   // 交差の途中なら、交差の左まで寄せる
   let widened = columns.filter((c, i) => isEmptied.at(i) == some(false))
   let places = widened.map(column => column + sum(cells.slice(column - row.start, column - row.start + 1).map(c => c.nth == 0 ? 0 : cellsWide(c.stitch.symbol) - c.nth)))
@@ -293,17 +300,17 @@ fn resized(edit: Edit, fabric: Fabric, row: Row, number: number, firstId: number
   let spots = cells.map((c, p) => c.kind == "目なし" ? 0 : row.start + p)
   let kept = cells.map((c, p) => c.kind == "目なし" || row.start + p < next.right || row.start + p > next.left || next.gone.includes(row.start + p) ? [] : [c.kind == "目" ? c : c with { stitch: c.stitch with { id: firstId + 500 + p }, kind: "目" }])
   // 休む目の間に足す目は、休む目になる
-  let isWorked = next.added.map(c => c >= next.right && c <= next.left + 1)
+  let isWorked = next.added.map(c => (row.waitsRight.isEmpty() || c >= next.right) && (row.waitsLeft.isEmpty() || c <= next.left + 1))
   let fresh = next.added.filter((c, i) => isWorked.at(i) == some(true))
   let laid = fresh.isEmpty() ? kept.flat() : range(cells.length + 1).map(p => freshAt(cells, p, fresh.filter(c => c == row.start + p).length, firstId).concat(kept.at(p) ?? [])).flat()
   let resting = next.added.filter((c, i) => isWorked.at(i) == some(false))
   let rest = spots.filter(c => c > 0 && !next.gone.includes(c)).concat(resting)
   let empty = row with { waitsRight: waitingFor(rest.filter(c => c < next.right).length), waitsLeft: waitingFor(rest.filter(c => c > next.left).length), gaps: next.gaps }
   next == unresized(row) ? [Turnout(row=row, changed=false)] : [Turnout(row=filled(empty, laid.map((c, p) => stitchFrom(laid, c, p, [c], firstId)).flat()), changed=true)]
-// p のマスの手前に足す目。右どなりが裏目なら裏目を、ほかは表目にする
+// p のマスの手前に足す目。右どなりが裏目か伏せ目なら同じ記号を、ほかは表目にする
 fn freshAt(cells: Cell[], p: number, count: number, firstId: number) -> Cell[]:
   let beside = count == 0 ? none : cells.slice(max(0, p - 1), p).filter(c => c.kind == "目").map(c => c.stitch).at(0)
-  range(count).map(n => Cell(stitch=plain(firstId + 700 + p + n, beside?.symbol == some(Symbol.Purl) ? Symbol.Purl : Symbol.Knit) with { yarn: beside?.yarn ?? 1 }, nth=0, kind="目"))
+  range(count).map(n => Cell(stitch=plain(firstId + 700 + p + n, [Symbol.Purl, Symbol.BindOff, Symbol.PurlBindOff].find(s => beside?.symbol == some(s)) ?? Symbol.Knit) with { yarn: beside?.yarn ?? 1 }, nth=0, kind="目"))
 
 // === 段を差し込む、消す ===
 

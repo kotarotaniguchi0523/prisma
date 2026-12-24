@@ -1,7 +1,7 @@
 use { Symbol, codeOf, symbolsIn } from "./symbol.contract"
 use { Row, Spot, Stitch, plain, reconnected, rowOf, unique, waiting, filled, waitingFor, rowAt } from "./fabric.contract"
 use { Drop, Edge, Repeat, fabricOf } from "./shape.contract"
-use { arranged, ledged } from "./placement.contract"
+use { arranged, ledged, startsOf } from "./placement.contract"
 use { Dye, Picture } from "./draw.contract"
 use { Chart, Version, Work, baseYarn, dyedYarns } from "./work.contract"
 
@@ -34,7 +34,8 @@ fn repeatsIn(text: string) -> Repeat[] = listIn(text, " ").map(r => r.split("x")
 // もう読んだ段 below の上に、count 段を読んでつなぐ。知らない記号があれば、その段は抜ける
 fn rowsIn(lines: string[], below: Row[], count: number) -> Row[]:
   let done = below.length
-  let read = below.slice(-1).concat(lines.slice(headLines() + done, headLines() + done + count).map((l, i) => rowIn(l, done + i + 1)).flat())
+  let starts = startsOf(edgeIn(lines.at(0) ?? ""), done + count).slice(done)
+  let read = below.slice(-1).concat(lines.slice(headLines() + done, headLines() + done + count).map((l, i) => rowIn(l, done + i + 1).map(r => r with { start: starts.at(i) ?? 1 })).flat())
   range(read.length).slice(min(1, done)).map(i => reconnected(read, i).map(r => rowAt(read, i - 1).map(b => ledged(r, b)).at(0) ?? r)).flat()
 fn versionIn(lines: string[], rows: Row[]) -> Version = Version(fabric=arranged(fabricOf(rows, (rows.length + 1) * 1000) with { right: edgeIn(lines.at(0) ?? ""), left: edgeIn(lines.at(1) ?? ""), repeats: repeatsIn(lines.at(2) ?? "") }), sketch=lines.at(3) ?? "")
 
