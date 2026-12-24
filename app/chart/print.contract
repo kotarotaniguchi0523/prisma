@@ -5,7 +5,7 @@ use { frameOf, placed } from "./placement.contract"
 use { Work, Yarn, usedSymbols } from "./work.contract"
 use { Sheet, blockBox, glyphOf, leftOf, outline, rowDots, rowDye, rowGrid, rowLines, rowMarks, rowTens, rowTorn, sheetOf, topOf, zoomToFit, rowRest, rowLedges } from "./draw.contract"
 
-// 紙の割り付け。A4 の紙に何をどこへ描くかを、1行に1つずつの文字にする。PDF や画像にするのは modules/paper。
+// 紙の割り付け。A4 の紙に何をどこへ描くかを、1行に1つずつの文字にする。ファイルにするのは modules/paper。
 //
 //   page 幅 高さ                     新しい紙。ここから先の at は、紙の左上から
 //   at 横 縦                        次の線と文字の原点
@@ -18,6 +18,10 @@ use { Sheet, blockBox, glyphOf, leftOf, outline, rowDots, rowDye, rowGrid, rowLi
 
 // 紙に入れるもの（仮決め4）
 type Included = { numbers: bool, legend: bool, words: bool }
+// 書き出すファイルの形。Svg は、図形のまま別のアプリで直せる
+enum Form = Pdf | Png | Svg
+// modules/paper に渡す名前
+fn endingOf(form: Form) -> string = form == Form.Png ? "png" : form == Form.Svg ? "svg" : "pdf"
 type Printed = { name: string, fabric: Fabric }
 // y は、いまの紙で次に書き始める高さ。text は、ここまでの全部の紙。並びで持つと、足すたびに全部をたどり直して上限を超える
 type Paper = { wide: number, tall: number, y: number, text: string }

@@ -6,9 +6,13 @@ import struct ExactModules.CallContext
 // Exact のモジュールは、決められたクラスを継ぐ形でしか書けない。描く計算は、下にある関数に分ける。
 final class PaperModule: ExactModule {
   func sharePaper(context: CallContext, args: LocalPaper_SharePaperArgs) async throws -> Bool {
-    let (name, pages, isPicture) = (args.name, pagesIn(args.pages), args.isPicture)
+    let (name, pages, form) = (args.name, pagesIn(args.pages), args.form)
     let files = try await Task.detached {
-      isPicture ? try savedPictures(pages, name: name) : [try savedPdf(pages, name: name)]
+      switch form {
+      case "png": try saved(pages, name: name, as: form, picture)
+      case "svg": try saved(pages, name: name, as: form) { Data(svg($0).utf8) }
+      default: [try savedPdf(pages, name: name)]
+      }
     }.value
     return try await share(files)
   }
@@ -84,20 +88,66 @@ private func savedPdf(_ pages: [Page], name: String) throws -> URL {
   return file
 }
 
-private func savedPictures(_ pages: [Page], name: String) throws -> [URL] {
+// 紙1枚ごとに、1つのファイルにする
+private func saved(_ pages: [Page], name: String, as form: String, _ data: (Page) -> Data) throws -> [URL] {
+  try pages.enumerated().map { i, page in
+    let file = fileNamed(pages.count == 1 ? name : "\(name.prefix(50)) \(i + 1)").appendingPathExtension(form)
+    try data(page).write(to: file, options: .atomic)
+    return file
+  }
+}
+
+private func picture(_ page: Page) -> Data {
   // A4 を印刷しても粗く見えない、1インチ216点
   let format = UIGraphicsImageRendererFormat()
   (format.scale, format.opaque) = (3, true)
-  return try pages.enumerated().map { i, page in
-    let file = fileNamed(pages.count == 1 ? name : "\(name.prefix(50)) \(i + 1)").appendingPathExtension("png")
-    let picture = UIGraphicsImageRenderer(size: page.size, format: format).pngData { image in
-      UIColor.white.setFill()
-      image.fill(CGRect(origin: .zero, size: page.size))
-      draw(page, in: image.cgContext)
-    }
-    try picture.write(to: file, options: .atomic)
-    return file
+  return UIGraphicsImageRenderer(size: page.size, format: format).pngData { image in
+    UIColor.white.setFill()
+    image.fill(CGRect(origin: .zero, size: page.size))
+    draw(page, in: image.cgContext)
   }
+}
+
+// 線の書き方は SVG と同じなので、指図の文字をそのまま入れる
+private func svg(_ page: Page) -> String {
+  let (wide, tall) = (page.size.width, page.size.height)
+  let drawn = page.lines.enumerated().reduce(into: (body: "", origin: "0 0")) { drawn, line in
+    let parts = line.element.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+    let place = "transform=\"translate(\(drawn.origin))\""
+    switch (parts.first, parts.count) {
+    case ("at", 3):
+      drawn.origin = "\(parts[1]) \(parts[2])"
+    case ("clip", 5):
+      drawn.body += """
+        </g><clipPath id="c\(line.offset)"><rect x="\(parts[1])" y="\(parts[2])" width="\(parts[3])" height="\(parts[4])"/></clipPath>
+        <g clip-path="url(#c\(line.offset))">
+
+        """
+    case ("fill", 3):
+      drawn.body += "<path \(place) fill=\"\(parts[1])\" d=\"\(parts[2])\"/>\n"
+    case ("line", 4):
+      drawn.body += """
+        <path \(place) fill="none" stroke="\(parts[1])" stroke-width="\(parts[2])" \
+        stroke-linecap="round" stroke-linejoin="round" d="\(parts[3])"/>
+
+        """
+    case ("text", 6):
+      let words = parts[5].replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+      drawn.body += """
+        <text \(place) font-family="sans-serif" fill="#1b2024" text-anchor="\(parts[1])" \
+        font-size="\(parts[2])" x="\(parts[3])" y="\(parts[4])">\(words)</text>
+
+        """
+    default:
+      break
+    }
+  }
+  return """
+    <svg xmlns="http://www.w3.org/2000/svg" width="\(wide)" height="\(tall)" viewBox="0 0 \(wide) \(tall)">
+    <rect width="100%" height="100%" fill="white"/>
+    <g>\(drawn.body)</g>
+    </svg>
+    """
 }
 
 private func fileNamed(_ name: String) -> URL {

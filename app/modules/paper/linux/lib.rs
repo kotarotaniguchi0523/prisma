@@ -1,4 +1,4 @@
-// 開発用。クラウドの Linux で、紙の割り付けを目で確かめる。1枚を1つの SVG にして残す。iPad では ios/Paper.swift が PDF か PNG にする。
+// 開発用。クラウドの Linux で、紙の割り付けを目で確かめる。1枚を1つの SVG にして残す。iPad では ios/Paper.swift が、選んだ形のファイルにする。
 use super::api::{Context, Operations, SharePaperArgs};
 use std::{env, fs, io, path::PathBuf};
 

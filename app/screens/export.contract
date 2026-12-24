@@ -1,6 +1,6 @@
 use { Fabric } from "../chart/shape.contract"
 use { Canvas, Chart, Work, keptCharts, usedSymbols } from "../chart/work.contract"
-use { Included, Printed } from "../chart/print.contract"
+use { Form, endingOf, Included, Printed } from "../chart/print.contract"
 use { nameOf } from "../chart/symbol.contract"
 use { sheetOf, zoomToFit } from "../chart/draw.contract"
 use { noticesAt, sentenceOf, waiting } from "../chart/fabric.contract"
@@ -8,7 +8,9 @@ use { ChartSheet, PrintedRowNumbers, StitchNumbers } from "../ui/chart.contract"
 use { Glyph } from "../ui/palette.contract"
 use { Dialog, Key, Problem, Quiet, Switch } from "../ui/controls.contract"
 
-// 書き出し。紙に入れるものを選び、PDF か画像にして、iPad の共有の画面に渡す
+// 書き出し。紙に入れるものを選び、ファイルにして、iPad の共有の画面に渡す
+
+fn nameOfForm(form: Form) -> string = form == Form.Png ? "画像" : form == Form.Svg ? "SVG" : "PDF"
 
 component Export:
   inject:
@@ -16,10 +18,10 @@ component Export:
     chart: Chart
     canvases: Canvas[]
     broken: Canvas[]
-    startPrinting: action(Printed[], Included, bool)
+    startPrinting: action(Printed[], Included, Form)
     printer: enum<"idle", "busy", "failed">
   state all = false
-  state picture = false
+  state form = Form.Pdf
   state numbers = true
   state legend = true
   state words = true
@@ -30,8 +32,8 @@ component Export:
   derive wrong = ready.map(p => p.fabric.rows.filter((r, i) => !noticesAt(p.fabric.rows, i + 1).isEmpty()).length)
   action setAll(on: bool):
     all = on
-  action setPicture(on: bool):
-    picture = on
+  action setForm(next: Form):
+    form = next
   action setNumbers(on: bool):
     numbers = on
   action setLegend(on: bool):
@@ -39,17 +41,17 @@ component Export:
   action setWords(on: bool):
     words = on
   action print:
-    startPrinting(ready, Included(numbers=numbers, legend=legend, words=words), picture)
+    startPrinting(ready, Included(numbers=numbers, legend=legend, words=words), form)
   action close:
     nav = back(nav)
   view:
-    Dialog(title="書き出し", done=(printer == "busy" ? "作っています" : picture ? "画像にする" : "PDF にする"), off=(printer == "busy" || ready.isEmpty() || ready.length + unreadable.length < charts.length), on=print, close=close):
+    Dialog(title="書き出し", done=(printer == "busy" ? "作っています" : `${nameOfForm(form)}にする`), off=(printer == "busy" || ready.isEmpty() || ready.length + unreadable.length < charts.length), on=print, close=close):
       row gap=8:
         Key(label="見ている図だけ", on=setAll(false), id="this", chosen=!all)
         Key(label="全部の図", on=setAll(true), id="all", chosen=all)
         box width=1 height=32 background-color="rule" margin="6px 8px"
-        Key(label="PDF", on=setPicture(false), id="pdf", chosen=!picture)
-        Key(label="画像", on=setPicture(true), id="picture", chosen=picture)
+        for f in [Form.Pdf, Form.Png, Form.Svg] key=endingOf(f):
+          Key(label=nameOfForm(f), on=setForm(f), id=endingOf(f), chosen=form == f)
       column border-radius="radius.card" background-color="panel.raised" border-style="solid" border-width=1 border-color="rule":
         Switch(label="段と目の数字", note="", value=numbers, on=setNumbers, id="numbers")
         Switch(label="記号の説明", note="", value=legend, on=setLegend, id="legend")

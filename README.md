@@ -12,7 +12,7 @@ iPad の中だけで使う、棒針の編み図を描くアプリです。画面
 | `app/ui/` | 部品。編み図の紙、記号の一覧、下の欄 |
 | `app/screens/` | 一覧、編集、新しい作品と図、設定、書き出し |
 | `app/modules/store/` | 作品をファイルに残す所。中身の書き方は `app/chart/saved.contract`、読み書きの手順は `app/chart/library.contract` |
-| `app/modules/paper/` | 紙の割り付け（`app/chart/print.contract`）を PDF か画像にして、共有の画面に渡す。`linux` は、紙を SVG にして目で確かめるための代わり |
+| `app/modules/paper/` | 紙の割り付け（`app/chart/print.contract`）を PDF、画像、SVG のどれかにして、共有の画面に渡す。`linux` は、紙を SVG にして目で確かめるための代わり |
 | `app/modules/pen/` | 編み図に重ねるペンの面。`ios` が本物、`linux` は画面を確かめるための代わり |
 | `tools/` | ここ（Linux）で確かめるための道具。アプリには入らない |
 
@@ -49,6 +49,6 @@ Exact の複製を隣に置いて、`app` で `exact dev ios` を実行します
 - ビルドが通るか。`Pen.swift`、`Store.swift`、`Paper.swift` は、まだ一度もコンパイルしていません
 - SwiftLint と swift-format
 - PencilKit の下書き、ペンと指の振り分け、2本指と3本指のタップ
-- 「PDF にする」と「画像にする」で共有の画面が出て、紙の見え方が Linux の SVG と同じか
+- 「PDFにする」「画像にする」「SVGにする」で共有の画面が出て、紙の見え方が Linux の SVG と同じか
 - 直してすぐアプリを離れ、アプリスイッチャーで終わらせてから開き直しても、直した所が残っているか
 - 本物の iPad と Apple Pencil での書き味、遅れ、手のひらの誤動作

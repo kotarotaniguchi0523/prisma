@@ -3,7 +3,7 @@ use { Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCanvas, isS
 use { samples } from "./chart/samples.contract"
 use { isStuck, settledTries } from "./chart/fabric.contract"
 use { At, Fabric } from "./chart/shape.contract"
-use { Included, Printed, Printing, hasPrinted, printedOn, printingOf } from "./chart/print.contract"
+use { Form, endingOf, Included, Printed, Printing, hasPrinted, printedOn, printingOf } from "./chart/print.contract"
 use { workText } from "./chart/saved.contract"
 use { Reading, Writing, allSaved, asked, canvasRead, filesIn, hasRead, hasWritten, isBroken, isWritable, isWritten, isReadable, notSent, readOn, readingOf, sending, sent, unread, unwritten, withWritten, withoutExpired, withoutRemovals, workFile, worksIn, writingOf, wroteOn } from "./chart/library.contract"
 use { Shelf } from "./ui/shelf.contract"
@@ -56,7 +56,7 @@ component App:
   state beat = 0
   state waiting: Waiting[] = []
   state printing: Printing? = none
-  state isPicture = false
+  state form = Form.Pdf
   // ファイルを渡している間は、もう1つ作らない
   state printer: enum<"idle", "busy", "failed"> = "idle"
   // ペンの線が、いま通っているマス。編集画面に置くと、ペンが動くたびに画面を全部描き直すので、ここに置く
@@ -222,8 +222,8 @@ component App:
         reading = some(next)
   // === 紙に書き出す ===
 
-  action startPrinting(charts: Printed[], included: Included, picture: bool):
-    isPicture = picture
+  action startPrinting(charts: Printed[], included: Included, chosen: Form):
+    form = chosen
     printer = "busy"
     printing = some(printingOf(work, included, charts))
   action printOn:
@@ -241,7 +241,7 @@ component App:
     tries = tries with { printing: settledTries(tries.printing) }
     if hasPrinted(next):
       printing = none
-      send shared = sharePaper(name=next.work.name, pages=next.paper.text, isPicture=isPicture)
+      send shared = sharePaper(name=next.work.name, pages=next.paper.text, form=endingOf(form))
     else:
       printing = some(next)
   action forgetFailure:
