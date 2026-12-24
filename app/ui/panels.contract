@@ -62,8 +62,8 @@ component BlockPanel(fabric: Fabric, block: Block, go: action(Doing), apply: act
     up = n
   derive problem = refusalOf(fabric, Edit.FlipBlock(block))
   derive tooMany = refusalOf(fabric, Edit.RepeatBlock(block, across, up))
-  // 囲みそのものに問題がなければ、くり返す回数を見る
-  derive note = problem != "" ? problem : across * up > 1 ? tooMany : ""
+  // 反転できない理由と、くり返せない理由。両方あれば、両方出す
+  derive note = [problem, across * up > 1 ? tooMany : ""].filter(words => words != "").join("")
   action flip:
     apply(Edit.FlipBlock(block), Doing.Enclosed(block))
   action clear:

@@ -1,4 +1,5 @@
-use { Chart, Work, keptCharts, usedNames } from "../chart/work.contract"
+use { Fabric } from "../chart/shape.contract"
+use { Canvas, Chart, Work, keptCharts, usedNames } from "../chart/work.contract"
 use { sheetOf, zoomToFit } from "../chart/draw.contract"
 use { sentenceOf } from "../chart/fabric.contract"
 use { ChartSheet, PrintedRowNumbers, StitchNumbers } from "../ui/chart.contract"
@@ -10,6 +11,7 @@ component Export:
   inject:
     work: Work
     chart: Chart
+    canvases: Canvas[]
   state all = false
   state numbers = true
   state legend = true
@@ -36,14 +38,14 @@ component Export:
         Switch(label="編み方の文章", note="", value=words, on=setWords, id="words")
       Quiet(words="PDF にする所は、まだ作っていません。ここでは紙の見え方だけを確かめられます。")
       for shown in charts key=shown.id:
-        Paper(work=work, chart=shown, numbers=numbers, legend=legend, words=words)
+        for drawn in canvases.filter(c => c.work == work.id && c.chart == shown.id) key=drawn.chart:
+          Paper(work=work, name=shown.name, fabric=drawn.now.fabric, numbers=numbers, legend=legend, words=words)
 
-component Paper(work: Work, chart: Chart, numbers: bool, legend: bool, words: bool):
-  derive fabric = chart.now.fabric
+component Paper(work: Work, name: string, fabric: Fabric, numbers: bool, legend: bool, words: bool):
   derive sheet = sheetOf(fabric, work.ratio, min(0.6, zoomToFit(fabric, work.ratio, 480, 4000)))
   view:
     column gap=16 padding=32 background-color="paper" border-style="solid" border-width=1 border-color="rule" align-items="center":
-      text `${work.name}　${chart.name}` font-size=17 font-weight=600 color="ink"
+      text `${work.name}　${name}` font-size=17 font-weight=600 color="ink"
       box position="relative" padding=(numbers ? "0 0 28px" : "0"):
         ChartSheet(fabric=fabric, sheet=sheet, yarns=work.yarns, marks=work.marks)
         if numbers:

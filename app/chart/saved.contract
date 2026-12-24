@@ -2,13 +2,16 @@ use { Symbol, simpleSymbols } from "./symbol.contract"
 use Row, Spot, Stitch, plain, reconnected, rowOf, unique from "./fabric.contract"
 use { Drop, Edge, Repeat, fabricOf } from "./shape.contract"
 use { arranged } from "./placement.contract"
-use { Version, Work, baseYarn, castOnly, chartOf, dyedYarns } from "./work.contract"
+use { Chart, Dye, Picture, Version, Work, baseYarn, dyedYarns } from "./work.contract"
 
-// 作品をファイルに残す時の書き方。作品ごとに1つ、図ごとに1つのファイルにして、直した図だけを書き直せるようにする。
-// 取り消しの履歴は残さない（仮決め6）。目のつながりと、数えれば分かる数も残さず、開く時に作り直す。
+// 作品をファイルに残す時の書き方。1つの作品が1つのファイルになる。
+// 取り消しの履歴は残さない（仮決め6）。目のつながりと、数えれば分かる数も残さず、図を開く時に作り直す。
 //
-// 作品 work-1:    版 / work タブ区切り / chart タブ区切り …
-// 図 chart-1-2:   版 / 右端 / 左端 / くり返し / 下書き / 1段めから1行ずつ
+//   版
+//   work タブ区切り
+//   chart タブ区切り（題名と、一覧の絵）
+//   右端 / 左端 / くり返し / 下書き / 1段めから1行ずつ     ここが Chart の text
+//   chart …
 
 // 書き方を変えたら、数を増やす。知らない版のファイルは読まない
 fn edition() -> string = "amizu 1"
@@ -72,7 +75,7 @@ fn rowsIn(lines: string[], below: Row[], count: number) -> Row[]:
   let done = below.length
   let read = below.slice(-1).concat(lines.slice(headLines() + done, headLines() + done + count).map((l, i) => rowIn(l, done + i + 1)).flat())
   range(read.length).slice(min(1, done)).map(i => reconnected(read, i)).flat()
-fn versionIn(lines: string[], rows: Row[]) -> Version = Version(fabric=arranged(fabricOf(rows, (rows.length + 1) * 1000) with { right: edgeIn(lines.at(1) ?? ""), left: edgeIn(lines.at(2) ?? ""), repeats: repeatsIn(lines.at(3) ?? "") }), sketch=lines.at(4) ?? "")
+fn versionIn(lines: string[], rows: Row[]) -> Version = Version(fabric=arranged(fabricOf(rows, (rows.length + 1) * 1000) with { right: edgeIn(lines.at(0) ?? ""), left: edgeIn(lines.at(1) ?? ""), repeats: repeatsIn(lines.at(2) ?? "") }), sketch=lines.at(3) ?? "")
 
 // 小さい図の全部を1回で書いて読む。確かめに使う
 fn chartText(version: Version) -> string = headOf(version).concat(version.fabric.rows.map(r => rowText(r))).join("\n")
@@ -82,8 +85,8 @@ fn chartIn(text: string) -> Version?:
   rows.length + headLines() == lines.length ? some(versionIn(lines, rows)) : none
 
 // 段より上に書く行の数
-fn headLines() -> number = 5
-fn headOf(version: Version) -> string[] = [edition(), edgeText(version.fabric.right), edgeText(version.fabric.left), repeatsText(version.fabric.repeats), version.sketch]
+fn headLines() -> number = 4
+fn headOf(version: Version) -> string[] = [edgeText(version.fabric.right), edgeText(version.fabric.left), repeatsText(version.fabric.repeats), version.sketch]
 
 // f は表段、b は裏段。l は右から左へ、r は左から右へ編む
 fn rowText(row: Row) -> string = `${row.side == "表段" ? "f" : "b"}${row.direction == "右から左" ? "l" : "r"} ${row.stitches.map(s => stitchText(s)).join(" ")}`
@@ -109,12 +112,21 @@ fn tornText(torn: Symbol?) -> string = match torn { case some(symbol) => codeOf(
 
 // 名前にタブと改行が入ると、行の区切りが崩れる
 fn nameText(name: string) -> string = name.replaceAll("\t", " ").replaceAll("\n", " ")
+// まだ1度も写していない図は、書かない。中身のない図を残さないため
 fn workText(work: Work) -> string = [
   edition(),
   ["work", `${work.id}`, nameText(work.name), `${work.ratio}`, `${work.marks}`, `${work.shown}`, `${work.sample}`, dateText(work.erasedAt), work.yarns.map(y => y.id).join(" ")].join("\t"),
-].concat(work.charts.map(c => ["chart", `${c.id}`, nameText(c.name), dateText(c.erasedAt)].join("\t"))).join("\n")
-fn workIn(lines: string[]) -> Work:
-  let parts = (lines.at(1) ?? "").split("\t")
+].concat(work.charts.filter(c => c.text != "").map(c => `chart\t${c.id}\t${nameText(c.name)}\t${dateText(c.erasedAt)}\t${pictureText(c.picture)}\n${c.text}`)).join("\n")
+fn workIn(text: string) -> Work:
+  let blocks = text.split("\nchart\t")
+  let parts = (blocks.at(0) ?? "").split("\n").slice(1).join("").split("\t")
   let yarns = listIn(parts.at(8) ?? "", " ").map(y => parseNumber(y) ?? 0)
-  Work(id=numberIn(parts, 1), name=parts.at(2) ?? "", ratio=numberIn(parts, 3), marks=parts.at(4) == some("true"), shown=numberIn(parts, 5), sample=parts.at(6) == some("true"), erasedAt=parseNumber(parts.at(7) ?? ""), yarns=[baseYarn()].concat(dyedYarns()).filter(y => yarns.includes(y.id)), charts=lines.slice(2).map(l => l.split("\t")).map(c => chartOf(numberIn(c, 1), c.at(2) ?? "", castOnly(1)) with { erasedAt: parseNumber(c.at(3) ?? "") }))
+  Work(id=numberIn(parts, 1), name=parts.at(2) ?? "", ratio=numberIn(parts, 3), marks=parts.at(4) == some("true"), shown=numberIn(parts, 5), sample=parts.at(6) == some("true"), erasedAt=parseNumber(parts.at(7) ?? ""), yarns=[baseYarn()].concat(dyedYarns()).filter(y => yarns.includes(y.id)), charts=blocks.slice(1).map(b => titledChart(b.slice(0, b.indexOf("\n")).split("\t"), b.slice(b.indexOf("\n") + 1))))
+fn titledChart(parts: string[], text: string) -> Chart = Chart(id=numberIn(parts, 0), name=parts.at(1) ?? "", erasedAt=parseNumber(parts.at(2) ?? ""), text=text, picture=pictureIn(parts.slice(3)))
 fn dateText(erasedAt: number?) -> string = match erasedAt { case some(ms) => `${ms}`, case none => "" }
+
+fn pictureText(picture: Picture?) -> string = match picture {
+  case some(p) => [`${p.wide}`, `${p.tall}`, p.border, p.ink, p.dots, p.dyes.map(e => `${e.yarn}:${e.d}`).join("|")].join("\t"),
+  case none => "",
+}
+fn pictureIn(parts: string[]) -> Picture? = parts.length < 6 ? none : some(Picture(wide=numberIn(parts, 0), tall=numberIn(parts, 1), border=parts.at(2) ?? "", ink=parts.at(3) ?? "", dots=parts.at(4) ?? "", dyes=listIn(parts.at(5) ?? "", "|").map(e => e.split(":")).map(e => Dye(yarn=numberIn(e, 0), d=e.at(1) ?? ""))))

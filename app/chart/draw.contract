@@ -2,6 +2,7 @@ use { Symbol, loopsMade } from "./symbol.contract"
 use { Row } from "./fabric.contract"
 use { At, Block, Edge, Fabric } from "./shape.contract"
 use { Placed, placed, startsOf } from "./placement.contract"
+use { Dye } from "./work.contract"
 
 // 記号と編み図の線。SVG の path の文字列を作る。左上が原点になるのは、ここから先だけ。
 // iPad の SVG は viewBox を後から変えられないので、拡大の倍率も、ここで座標に掛ける。
@@ -85,10 +86,10 @@ fn strand(foot: number, cy: number, move: number, purl: bool, over: bool, u: num
 
 // === 1段ぶんの線 ===
 
-// どれも、段の左上を原点にして描く。まとめて返すと、1つ描くたびに全部を計算し直すので、線の種類ごとに分ける
-fn rowLines(sheet: Sheet, row: Row) -> string = placed(row).filter(p => p.stitch.symbol != Symbol.BindOff).map(p => inkOf(sheet, p).line).join("")
-fn rowDots(sheet: Sheet, row: Row) -> string = placed(row).filter(p => loopsMade(p.stitch.symbol) == 0).map(p => inkOf(sheet, p).dot).join("")
-fn inkOf(sheet: Sheet, at: Placed) -> Glyph = glyphOf(at.stitch.symbol, leftOf(sheet, at.column, at.width) + sheet.wide / 2, sheet.tall / 2, sheet.wide / 44)
+// top は、段の上の端。画面では段ごとに1枚の SVG にするので 0、一覧の絵では編み図の中の位置。まとめて返すと、1つ描くたびに全部を計算し直すので、線の種類ごとに分ける
+fn rowLines(sheet: Sheet, row: Row, top: number) -> string = placed(row).filter(p => p.stitch.symbol != Symbol.BindOff).map(p => inkOf(sheet, p, top).line).join("")
+fn rowDots(sheet: Sheet, row: Row, top: number) -> string = placed(row).filter(p => loopsMade(p.stitch.symbol) == 0).map(p => inkOf(sheet, p, top).dot).join("")
+fn inkOf(sheet: Sheet, at: Placed, top: number) -> Glyph = glyphOf(at.stitch.symbol, leftOf(sheet, at.column, at.width) + sheet.wide / 2, top + sheet.tall / 2, sheet.wide / 44)
 // 切れた記号の印
 fn rowTorn(sheet: Sheet, row: Row) -> string = row.stitches.some(s => s.torn != none) ? placed(row).filter(p => p.stitch.torn != none).map(p => `M${n2(leftOf(sheet, p.column, p.width))} 0h${n2(sheet.wide * 0.32)}l${n2(sheet.wide * -0.32)} ${n2(sheet.wide * 0.32)}z`).join("") : ""
 
@@ -102,7 +103,7 @@ fn rowTens(sheet: Sheet, row: Row, number: number) -> string:
   `${across}${range(max(0, floor((end - 2) / 10) + 1)).map(n => n * 10 + 1).filter(c => c > start && c < end).map(c => `M${n2(leftOf(sheet, c, 0))} 0v${n2(sheet.tall)}`).join("")}`
 
 // 地糸でない糸のマス
-fn rowDye(sheet: Sheet, row: Row, yarn: number) -> string = placed(row).filter(p => p.stitch.yarn == yarn).map(p => box(leftOf(sheet, p.column, p.width), 0, p.width * sheet.wide, sheet.tall)).join("")
+fn rowDye(sheet: Sheet, row: Row, yarn: number, top: number) -> string = placed(row).filter(p => p.stitch.yarn == yarn).map(p => box(leftOf(sheet, p.column, p.width), top, p.width * sheet.wide, sheet.tall)).join("")
 // 糸の印。白黒で印刷しても見分けられるように、糸ごとに形の違う小さな印を、マスの右下に置く
 fn rowMarks(sheet: Sheet, row: Row, yarn: number) -> string = placed(row).filter(p => p.stitch.yarn == yarn).map(p => yarnMark(yarn, leftOf(sheet, p.column, 0) - sheet.wide * 0.2, sheet.tall * 0.8, sheet.wide / 44)).join("")
 // 地糸の1に印はない。足せる糸は、2から7まで
@@ -145,3 +146,14 @@ fn between(a: At, b: At) -> At[]:
   range(steps).map(i => At(row=a.row + round((b.row - a.row) * (i + 1) / steps), column=a.column + round((b.column - a.column) * (i + 1) / steps)))
 
 fn blockBox(sheet: Sheet, block: Block) -> string = box(leftOf(sheet, block.column, block.columns), topOf(sheet, block.row + block.rows - 1), block.columns * sheet.wide, block.rows * sheet.tall)
+
+// === 一覧の小さな絵 ===
+
+fn pictureSheet(fabric: Fabric, ratio: number) -> Sheet = sheetOf(fabric, ratio, min(0.6, zoomToFit(fabric, ratio, 272, 184)))
+// マスが小さすぎると記号は読めないので、描かない
+fn hasInk(sheet: Sheet) -> bool = sheet.wide >= 4
+fn dyesIn(sheet: Sheet, row: Row, number: number) -> Dye[]:
+  let yarns = row.stitches.filter((s, i) => s.yarn != 1 && row.stitches.at(i - 1)?.yarn != some(s.yarn) || s.yarn != 1 && i == 0).map(s => s.yarn)
+  yarns.filter((y, i) => yarns.indexOf(y) == i).map(y => Dye(yarn=y, d=rowDye(sheet, row, y, topOf(sheet, number))))
+// 段ごとに集めた物を、色ごとにまとめる
+fn joinedDyes(dyes: Dye[]) -> Dye[] = range(6).map(i => i + 2).filter(y => dyes.some(e => e.yarn == y)).map(y => Dye(yarn=y, d=dyes.filter(e => e.yarn == y).map(e => e.d).join("")))

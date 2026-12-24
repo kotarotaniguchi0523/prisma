@@ -26,15 +26,16 @@ use { Symbol } from "./chart/symbol.contract"
 use { many } from "./chart/fabric.contract"
 use { At, Block, Drop, Edge, Fabric, Step, edgeOf } from "./chart/shape.contract"
 use { Edit, Job, advanced, drawOn, dyeOn, finished, insertAbove, removeAt, result, started } from "./chart/edit.contract"
-use { Library, SavedFile, Writing, chartWriting, opened, readOn, wroteOn } from "./chart/library.contract"
-use { Version, castOnly, newWork } from "./chart/work.contract"
-use { workText } from "./chart/saved.contract"
-fn isDone(library: Library) -> bool = match library { case Reading(opening) => opening.left.isEmpty(), case _ => true }
+use { Reading, canvasRead, hasRead, hasWritten, readOn, readingOf, withWritten, writingOf, wroteOn } from "./chart/library.contract"
+use { Canvas, Version, canvasOf, castOnly, edited, newWork, shownChart } from "./chart/work.contract"
 component App:
   state f = castOnly($columns)
   state job = started(Edit.Grow($rows), castOnly($columns))
-  state writing = chartWriting("chart-1-1", Version(fabric=castOnly(1), sketch=""))
-  state library = Library.Waiting
+  state writing = writingOf(canvasOf(1, 1, castOnly(1)), 0.75)
+  state work = newWork(1, "")
+  state reading = readingOf(newWork(1, ""), shownChart(newWork(1, "")))
+  state canvas = canvasOf(1, 1, castOnly(1))
+  state number = 2
   action edit:
     job = advanced(job)
   action take:
@@ -44,22 +45,26 @@ component App:
   action ask:
     job = started($edit, f)
   action hand:
-    writing = chartWriting("chart-1-1", Version(fabric=f, sketch=""))
+    writing = writingOf(canvasOf(1, 1, f), 0.75)
+    canvas = canvasOf(1, 1, f)
   action write:
     writing = wroteOn(writing)
+  action put:
+    work = withWritten(work, writing)
   action open:
-    library = opened([SavedFile(name="chart-1-1", text=writing.lines.join("\n")), SavedFile(name="work-1", text=workText(newWork(1, "", castOnly(1))))], 0)
+    reading = readingOf(work, shownChart(work))
   action read:
-    match library:
-      case Reading(opening)
-        library = readOn(opening)
-      case _
-        library = library
+    reading = readOn(reading)
+  // 1段ずつ染める直しをくり返して、取り消しの履歴をためる
+  action edits:
+    canvas = edited(canvas, Version(fabric=canvas.now.fabric with { rows: canvas.now.fabric.rows.map((r, i) => i == number - 1 ? r with { stitches: r.stitches.map(s => s with { yarn: s.yarn + 1 }) } : r) }, sketch=""))
+    number = number % $rows + 1
   view:
     column:
       text (finished(job) ? "→edit done" : "")
-      text (writing.left.isEmpty() ? "→write done" : "")
-      text (isDone(library) ? "→read done" : "")
+      text (hasWritten(writing) ? "→write done" : "")
+      text (hasRead(reading) ? "→read done" : "")
+      text (canvas.past.length >= 30 ? "→edits done" : "")
       button "edit" press=edit testId="edit"
       button "take" press=take testId="take"
       button "tile" press=tile testId="tile"
@@ -67,10 +72,12 @@ component App:
       button "hand" press=hand testId="hand"
       button "write" press=write testId="write"
       button "open" press=open testId="open"
+      button "put" press=put testId="put"
+      button "edits" press=edits testId="edits"
       button "read" press=read testId="read"
 P
   exact open / 2>&1 | sed -n '/^error/,+2p'
   { repeat edit; press take; press tile; repeat edit; press take; } > /dev/null
-  press ask; repeat edit; press take; press hand; repeat write; press open; repeat read
+  press ask; repeat edit; press take; press hand; repeat write; press put; press open; repeat read; repeat edits
   exact close >/dev/null 2>&1 || true
 done

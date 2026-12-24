@@ -2,7 +2,7 @@ use { Symbol, nameOf } from "../chart/symbol.contract"
 use { Row, noticesAt, noticesOf, rowAt } from "../chart/fabric.contract"
 use { At, Edge, Fabric, Side, Step } from "../chart/shape.contract"
 use { Edit, blockOf, drawOn, dyeOn, insertAbove, removeAt, refusalOf, shapeRefusal, shapeTo } from "../chart/edit.contract"
-use { Chart, Work, nextYarn, edited, keptCharts, redone, undone, baseYarn } from "../chart/work.contract"
+use { Canvas, Chart, Work, nextYarn, edited, keptCharts, redone, undone, baseYarn } from "../chart/work.contract"
 use { Sheet, blockBox, cellsAlong, cellsBox, rowBox, sheetOf, sheetTall, sheetWide, topOf, leftOf, cutRight, cutLeft, zoomToFit } from "../chart/draw.contract"
 use { Doing, Tool, afterUndo, isTorn, draftSteps, emptyDraft, toolOf, withSteps } from "../ui/doing.contract"
 use { Remedy, noticeWords, remedies } from "../chart/remedy.contract"
@@ -10,7 +10,7 @@ use { stitchAt } from "../chart/placement.contract"
 use { ChartSheet, Over, StitchNumbers, labelled } from "../ui/chart.contract"
 use { SymbolPalette, YarnPalette } from "../ui/palette.contract"
 use { BlockPanel, EnclosePanel, NoticePanel, PlacePanel, RowPanel, ShapePanel, SketchPanel, SymbolPanel, TornPanel, YarnPanel } from "../ui/panels.contract"
-use { Key, barTall, paletteWide, panelTall, toolsWide } from "../ui/controls.contract"
+use { Key, Problem, barTall, paletteWide, panelTall, toolsWide } from "../ui/controls.contract"
 use { ShelfNotice } from "../ui/shelf.contract"
 use { pen-canvas } from "local/pen"
 
@@ -73,9 +73,11 @@ component ChartEditor:
     setErasing: action(bool)
     work: Work
     chart: Chart
+    canvas: Canvas
+    isBrokenChart: bool
     busy: bool
     putWork: action(Work)
-    putChart: action(Chart)
+    putCanvas: action(Canvas)
     editFabric: action(Edit)
     trail: At[]
     follow: action(At[])
@@ -88,7 +90,7 @@ component ChartEditor:
 
   resource screen = exactViewport() as shape Screen
 
-  derive fabric = chart.now.fabric
+  derive fabric = canvas.now.fabric
   derive zoom = chosenZoom ?? wholeZoom(fabric, work.ratio, screen)
   derive sheet = sheetOf(fabric, work.ratio, zoom)
   derive tool = toolOf(doing)
@@ -109,11 +111,11 @@ component ChartEditor:
   action undo:
     if !busy:
       doing = afterUndo(doing)
-      putChart(undone(chart))
+      putCanvas(undone(canvas))
   action redo:
     if !busy:
       doing = afterUndo(doing)
-      putChart(redone(chart))
+      putCanvas(redone(canvas))
   action zoomBy(scale: number):
     chosenZoom = some(max(0.4, min(3, round(zoom * scale * 100) / 100)))
   action showWhole:
@@ -192,7 +194,7 @@ component ChartEditor:
       draft = emptyDraft()
       editFabric(Edit.Shape(decided.right, decided.left, decided.height))
   action sketched(drawing: string):
-    putChart(edited(chart, chart.now with { sketch: drawing }))
+    putCanvas(edited(canvas, canvas.now with { sketch: drawing }))
 
   view:
     column width="100%" height="100%":
@@ -228,7 +230,10 @@ component ChartEditor:
                   RowNumbers(sheet=sheet, rows=fabric.rows, on=pickRow)
                   StitchNumbers(sheet=sheet)
                   box id="chart-start" position="absolute" left=sheetWide(sheet) top=sheetTall(sheet) width=56 height=24
-                  pen-canvas position="absolute" left=0 top=0 width=sheetWide(sheet) height=sheetTall(sheet) sketching=(doing == Doing.Sketching) erasing=erasing sketch=chart.now.sketch originX=leftOf(sheet, 1, 0) originY=topOf(sheet, 0) cellWidth=sheet.wide cellHeight=sheet.tall hovered=hovered tracing=tracing traced=traced cancelled=cancelled sketched=sketched zoomed=zoomBy undoing=undo redoing=redo
+                  pen-canvas position="absolute" left=0 top=0 width=sheetWide(sheet) height=sheetTall(sheet) sketching=(doing == Doing.Sketching) erasing=erasing sketch=canvas.now.sketch originX=leftOf(sheet, 1, 0) originY=topOf(sheet, 0) cellWidth=sheet.wide cellHeight=sheet.tall hovered=hovered tracing=tracing traced=traced cancelled=cancelled sketched=sketched zoomed=zoomBy undoing=undo redoing=redo
+            if isBrokenChart:
+              box position="absolute" inset=0 display="flex" align-items="center" justify-content="center" testId="broken-chart":
+                Problem(words="この図を読めませんでした。中身は、そのまま残してあります。")
             ZoomKeys(zoom=zoom, on=zoomBy, whole=showWhole)
           match doing:
             case Drawing
@@ -236,7 +241,7 @@ component ChartEditor:
             case Dyeing(chosen)
               YarnPanel(yarn=work.yarns.find(y => y.id == chosen) ?? baseYarn())
             case Sketching
-              SketchPanel(erasing=erasing, pick=setErasing, clear=sketched(""), blank=chart.now.sketch == "")
+              SketchPanel(erasing=erasing, pick=setErasing, clear=sketched(""), blank=canvas.now.sketch == "")
             case Enclosing
               EnclosePanel()
             case Enclosed(block)
@@ -292,6 +297,7 @@ component TopBar(show: action(number), undo: action(), redo: action()):
   inject:
     work: Work
     chart: Chart
+    canvas: Canvas
     busy: bool
     close: action()
     openNewChart: action()
@@ -306,8 +312,8 @@ component TopBar(show: action(number), undo: action(), redo: action()):
           for one in keptCharts(work) key=one.id:
             Key(label=one.name, on=show(one.id), id=`chart-${one.id}`, chosen=(one.id == chart.id))
           Key(label="図を足す", on=openNewChart, id="add-chart")
-      Key(label="取り消し", on=undo, id="undo", off=(busy || chart.past.isEmpty()))
-      Key(label="やり直し", on=redo, id="redo", off=(busy || chart.future.isEmpty()))
+      Key(label="取り消し", on=undo, id="undo", off=(busy || canvas.past.isEmpty()))
+      Key(label="やり直し", on=redo, id="redo", off=(busy || canvas.future.isEmpty()))
       Key(label="設定", on=openSettings, id="settings")
       Key(label="書き出し", on=openExport, id="export")
 

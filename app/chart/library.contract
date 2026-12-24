@@ -1,77 +1,71 @@
 use { Row, rowsPerFrame } from "./fabric.contract"
-use { Version, Work } from "./work.contract"
-use { edition, hasEdition, headOf, headLines, rowText, rowsIn, versionIn, workIn, workText } from "./saved.contract"
+use { Canvas, Chart, Dye, Picture, Version, Work, canvasOf, emptyCanvas, isSame, keptCharts, shownChart } from "./work.contract"
+use { Sheet, dyesIn, hasInk, joinedDyes, outline, pictureSheet, rowDots, rowLines, sheetTall, sheetWide, topOf } from "./draw.contract"
+use { hasEdition, headOf, headLines, rowText, rowsIn, versionIn, workIn } from "./saved.contract"
 
-// 作品の棚。開いた時にファイルを読む手順と、直した物をファイルに書く手順。
-// 保存の状態は app-state/foundation.sou の「保存」にあたる。ファイルの中身は saved.contract が決める。
-
-// === ファイルの名前 ===
+// 作品の棚。残した作品を並べ、開いた作品の図を読み、直した図を文字に写す手順。
+// 保存の状態は app-state/foundation.sou の「保存」にあたる。ファイルの書き方は saved.contract が決める。
 
 fn workFile(work: number) -> string = `work-${work}`
-fn chartFile(work: number, chart: number) -> string = `chart-${work}-${chart}`
-// 見本を1度置いた印。作品を全部消した後に、見本が戻らないようにする
-fn begunFile() -> string = "begun"
-// 図を先に、作品を後に書く。途中で止まっても、作品のファイルが、まだない図を指さない
-fn filesOf(work: Work) -> string[] = work.charts.map(c => chartFile(work.id, c.id)).concat([workFile(work.id)])
 
-// === 開く ===
-
-enum Library = Waiting | Reading(opening: Opening) | Unreadable | Open
+// === 残した作品を並べる ===
 
 type SavedFile = { name: string, text: string }
-// left は、まだ開いていない図のファイル。lines と rows は、いちばん前の図の、全部の行と、もう読んだ段。
-// unwanted は、どの作品も使っていないファイル。消して30日たった物が入る
-type Opening = { works: Work[], left: SavedFile[], lines: string[], rows: Row[], unwanted: string[] }
-
 fn filesIn(text: string) -> SavedFile[] = (text.startsWith("=== ") ? text.slice(4) : text).split("\n=== ").filter(f => f != "").map(f => SavedFile(name=f.slice(0, f.indexOf("\n")), text=f.slice(f.indexOf("\n") + 1)))
-
 // 知らない書き方のファイルが1つでもあれば、どれも開かない。読み違えたまま上書きしないため
-fn opened(files: SavedFile[], now: number) -> Library:
-  let names = files.map(f => f.name)
-  let works = withoutExpired(files.filter(f => f.name.startsWith("work-")).map(f => workIn(f.text.split("\n"))), now).map(w => w with { charts: w.charts.filter(c => names.includes(chartFile(w.id, c.id))) })
-  let kept = works.map(w => filesOf(w)).flat().concat([begunFile()])
-  files.every(f => hasEdition(f.text)) ? Library.Reading(Opening(works=works, left=files.filter(f => f.name.startsWith("chart-") && kept.includes(f.name)), lines=[], rows=[], unwanted=names.filter(n => !kept.includes(n)))) : Library.Unreadable
-
-// 図を何段か読む
-fn readOn(opening: Opening) -> Library = match opening.left.at(0) {
-  case some(file) => readChart(opening, file.name, opening.lines.isEmpty() ? file.text.split("\n") : opening.lines),
-  case none => Library.Reading(opening),
-}
-fn readChart(opening: Opening, name: string, lines: string[]) -> Library:
-  let width = (lines.at(headLines()) ?? "").split(" ").length
-  let count = min(rowsPerFrame(1000, width), lines.length - headLines() - opening.rows.length)
-  let rows = opening.rows.concat(rowsIn(lines, opening.rows, count))
-  rows.length < opening.rows.length + count ? Library.Unreadable : Library.Reading(rows.length + headLines() < lines.length ? opening with { lines: lines, rows: rows } : opening with { lines: [], rows: [], left: opening.left.slice(1), works: opening.works.map(w => w with { charts: w.charts.map(c => chartFile(w.id, c.id) == name ? c with { now: versionIn(lines, rows) } : c) }) })
-
+fn isReadable(files: SavedFile[]) -> bool = files.every(f => hasEdition(f.text))
 // 新しい作品を先に、見本は後ろに並べる
-fn sorted(works: Work[]) -> Work[] = sortBy(works, w => w.sample ? w.id : -1 * w.id)
+fn worksIn(files: SavedFile[]) -> Work[] = sortBy(files.map(f => workIn(f.text)), w => w.sample ? w.id : -1 * w.id)
 
 // 消した作品と図は、30日残す（仮決め8）
 fn keptFor() -> number = 30 * 24 * 60 * 60 * 1000
 fn isExpired(erasedAt: number?, now: number) -> bool = now - (erasedAt ?? now) > keptFor()
 fn withoutExpired(works: Work[], now: number) -> Work[] = works.filter(w => !isExpired(w.erasedAt, now)).map(w => w with { charts: w.charts.filter(c => !isExpired(c.erasedAt, now)) })
 
-// === 保存する ===
+// === 図を読む ===
 
-// left は、まだ文字にしていない段
-type Writing = { name: string, lines: string[], left: Row[], width: number }
-// queue は、手元の作品に合わせるファイルの名前。その名前の作品や図があれば書き、なければ消す。
-// pace は、次を始めるまでの間。続きは待たずに始め、書けなかった時は、頼まれるまで止まる
-type Saving = { queue: string[], writing: Writing?, pace: enum<"soon", "now", "held"> }
+// rows は、もう読んだ段
+type Reading = { canvas: Canvas, lines: string[], rows: Row[] }
 
-fn allSaved() -> Saving = Saving(queue=[], writing=none, pace="soon")
-// 直したら、止まっていた保存も、もう一度やってみる
-fn asked(saving: Saving, names: string[]) -> Saving = saving with { queue: saving.queue.filter(n => !names.includes(n)).concat(names), pace: saving.pace == "held" ? "soon" : saving.pace }
-fn begun(saving: Saving, works: Work[]) -> Saving = saving with { queue: saving.queue.slice(1), writing: writingFor(works, saving.queue.at(0) ?? "") }
-fn finishedOne(saving: Saving) -> Saving = saving with { writing: none, pace: saving.queue.isEmpty() ? "soon" : "now" }
-fn failedOne(saving: Saving) -> Saving:
-  let name = saving.writing?.name ?? ""
-  Saving(queue=[name].concat(saving.queue.filter(n => n != name)), writing=none, pace="held")
-// 1つ消せなかったら、残りは次に開いた時に消す
-fn withoutRemovals(saving: Saving, works: Work[]) -> Saving = saving with { queue: saving.queue.filter(n => writingFor(works, n) != none) }
+// 開いた作品の図のうち、まだ読んでいないもの。見ている図が先
+fn unread(work: Work, canvases: Canvas[], broken: Canvas[]) -> Chart[] = [shownChart(work)].concat(keptCharts(work)).filter(c => c.text != "" && !canvases.concat(broken).some(o => o.work == work.id && o.chart == c.id))
+fn readingOf(work: Work, chart: Chart) -> Reading = Reading(canvas=emptyCanvas(work.id, chart.id), lines=chart.text.split("\n"), rows=[])
+fn readOn(reading: Reading) -> Reading = reading with { rows: reading.rows.concat(rowsIn(reading.lines, reading.rows, rowsAtOnce(reading))) }
+fn rowsAtOnce(reading: Reading) -> number = min(rowsPerFrame(1000, (reading.lines.at(headLines()) ?? "").split(" ").length), reading.lines.length - headLines() - reading.rows.length)
+fn hasRead(reading: Reading) -> bool = reading.rows.length + headLines() >= reading.lines.length
+// 知らない記号のある段は抜けるので、進んだ段の数が足りなくなる
+fn isBroken(reading: Reading, next: Reading) -> bool = next.rows.length < reading.rows.length + rowsAtOnce(reading)
+fn canvasRead(reading: Reading) -> Canvas = reading.canvas with { now: versionIn(reading.lines, reading.rows) }
 
-fn writingFor(works: Work[], name: string) -> Writing? = works.map(w => name == workFile(w.id) ? [Writing(name=name, lines=[workText(w)], left=[], width=1)] : w.charts.filter(c => name == chartFile(w.id, c.id)).map(c => chartWriting(name, c.now))).flat().concat(name == begunFile() ? [Writing(name=name, lines=[edition(), ""], left=[], width=1)] : []).at(0)
-fn chartWriting(name: string, version: Version) -> Writing = Writing(name=name, lines=headOf(version), left=version.fabric.rows, width=version.fabric.columns)
+// === 直した図を写す ===
+
+// lines は、もう写した行。ink と dots と dyes は、一覧の絵の、もう描いた段
+type Writing = { canvas: Canvas, sheet: Sheet, lines: string[], ink: string[], dots: string[], dyes: Dye[] }
+fn writingOf(canvas: Canvas, ratio: number) -> Writing = Writing(canvas=canvas, sheet=pictureSheet(canvas.now.fabric, ratio), lines=headOf(canvas.now), ink=[], dots=[], dyes=[])
+fn hasWritten(writing: Writing) -> bool = writing.lines.length >= headLines() + writing.canvas.now.fabric.rows.length
 fn wroteOn(writing: Writing) -> Writing:
-  let count = rowsPerFrame(2500, writing.width)
-  writing with { lines: writing.lines.concat(writing.left.slice(0, count).map(r => rowText(r))), left: writing.left.slice(count) }
+  let done = writing.lines.length - headLines()
+  let rows = writing.canvas.now.fabric.rows.slice(done, done + rowsPerFrame(1500, writing.sheet.columns))
+  let sheet = writing.sheet
+  let inked = hasInk(sheet) ? rows : []
+  writing with { lines: writing.lines.concat(rows.map(r => rowText(r))), ink: writing.ink.concat(inked.map((r, i) => rowLines(sheet, r, topOf(sheet, done + i + 1)))), dots: writing.dots.concat(inked.map((r, i) => rowDots(sheet, r, topOf(sheet, done + i + 1)))), dyes: writing.dyes.concat(rows.map((r, i) => dyesIn(sheet, r, done + i + 1)).flat()) }
+// 写し終えた図を、作品に入れる
+fn withWritten(work: Work, writing: Writing) -> Work = work with { charts: work.charts.map(c => c.id == writing.canvas.chart ? c with { text: writing.lines.join("\n"), picture: some(pictureOf(writing)) } : c) }
+fn pictureOf(writing: Writing) -> Picture = Picture(wide=sheetWide(writing.sheet), tall=sheetTall(writing.sheet), border=outline(writing.sheet, writing.canvas.now.fabric.rows), ink=writing.ink.join(""), dots=writing.dots.join(""), dyes=joinedDyes(writing.dyes))
+
+// === ファイルに書く ===
+
+// queue は、ファイルを手元に合わせる作品の番号。手元にあれば書き、なければ消す。sending は、いま送っている作品。
+// pace は、次を始めるまでの間。続きは待たずに始め、書けなかった時は、頼まれるまで止まる
+type Saving = { queue: number[], writing: Writing?, sending: number, pace: enum<"soon", "now", "held"> }
+
+fn allSaved() -> Saving = Saving(queue=[], writing=none, sending=0, pace="soon")
+// 直したら、止まっていた保存も、もう一度やってみる
+fn asked(saving: Saving, works: number[]) -> Saving = saving with { queue: queued(saving.queue, works), pace: saving.pace == "held" ? "soon" : saving.pace }
+fn queued(queue: number[], works: number[]) -> number[] = queue.concat(works.filter(w => !queue.includes(w)))
+// 作品 work を送り始める。canvases に、まだ写していない図が残っていれば、もう一度書く
+fn sending(saving: Saving, work: number, canvases: Canvas[]) -> Saving = saving with { queue: saving.queue.filter(w => w != work || canvases.some(c => c.work == work && !c.isSaved)), writing: none, sending: work }
+fn sent(saving: Saving) -> Saving = saving with { sending: 0, pace: saving.queue.isEmpty() ? "soon" : "now" }
+fn notSent(saving: Saving) -> Saving = saving with { queue: queued([saving.sending], saving.queue), sending: 0, pace: "held" }
+// 1つ消せなかったら、残りは次に開いた時に消す
+fn withoutRemovals(saving: Saving, works: Work[]) -> Saving = sent(saving with { queue: saving.queue.filter(id => works.some(w => w.id == id)) })

@@ -40,14 +40,14 @@ component ChartRow(sheet: Sheet, row: Row, number: number, yarns: Yarn[], marks:
     box position="absolute" left=0 top=topOf(sheet, number) width=sheetWide(sheet) height=sheet.tall:
       for yarn in yarns.slice(1, 9).filter(y => row.stitches.some(s => s.yarn == y.id)) key=yarn.id:
         svg position="absolute" left=0 top=0 width=sheetWide(sheet) height=sheet.tall:
-          path d=rowDye(sheet, row, yarn.id) fill=tintOf(yarn.tint)
+          path d=rowDye(sheet, row, yarn.id, 0) fill=tintOf(yarn.tint)
           path d=(marks ? rowMarks(sheet, row, yarn.id) : "") fill="none" stroke="ink.quiet" stroke-width=1.5
       svg position="absolute" left=0 top=0 width=sheetWide(sheet) height=sheet.tall:
         path d=rowGrid(sheet, row) fill="none" stroke="rule" stroke-width=1
         path d=rowTens(sheet, row, number) fill="none" stroke="rule.strong" stroke-width=1.5
         path d=rowTorn(sheet, row) fill="alert"
-        path d=rowLines(sheet, row) fill="none" stroke="ink" stroke-width=max(1, sheet.wide / 22) stroke-linecap="round" stroke-linejoin="round"
-        path d=rowDots(sheet, row) fill="ink"
+        path d=rowLines(sheet, row, 0) fill="none" stroke="ink" stroke-width=max(1, sheet.wide / 22) stroke-linecap="round" stroke-linejoin="round"
+        path d=rowDots(sheet, row, 0) fill="ink"
 
 component StitchNumbers(sheet: Sheet):
   view:

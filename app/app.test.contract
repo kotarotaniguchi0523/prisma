@@ -6,6 +6,7 @@ answer call "saveFile" with true
 test "一覧から作品を開いて、戻る":
   clock +200
   tap "work-1"
+  clock +200
   expect text "symbol-name" == "表目"
   expect tree has "row-29"
   tap "back"
@@ -170,10 +171,11 @@ test "図を替えても、選んだ記号は変わらない":
   expect text "symbol-name" == "裏目"
 
 test "残したファイルから開き、直すと、その図のファイルだけを書く":
-  answer call "loadFiles" with "=== chart-3-1\namizu 1\n1 3x1\n1\n\n\nfl co co co co\nbr k k k k\nfl k ssk k\n=== work-3\namizu 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t"
+  answer call "loadFiles" with "=== work-3\namizu 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\n1 3x1\n1\n\n\nfl co co co co\nbr k k k k\nfl k ssk k"
   clock +200
   expect tree missing "work-1"
   tap "work-3"
+  clock +200
   expect name "chart-1" == "甲"
   tap "row-3"
   expect text "sentence" == "3段め（表を見て）: 表目、右上2目一度、表目"
@@ -199,24 +201,47 @@ test "保存できない時は知らせて、もう一度保存できる":
   expect tree missing "shelf-again"
 
 test "消して30日たった作品は、ファイルごと無くなる":
-  answer call "loadFiles" with "=== chart-3-1\namizu 1\n1\n1\n\n\nfl co co\n=== work-3\namizu 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t-9999999999\t1\nchart\t1\t甲\t"
+  answer call "loadFiles" with "=== work-3\namizu 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t-9999999999\t1\nchart\t1\t甲\t\t\n1\n1\n\n\nfl co co"
   answer call "removeFile" with true
   clock +3000
   expect tree missing "restore-3"
-  expect sent removeFile times == 2
+  expect sent removeFile times == 1
 
 test "新しい作品に、消している途中の番号を使っても、その作品は消えない":
-  answer call "loadFiles" with "=== chart-2-1\namizu 1\n1\n1\n\n\nfl co co\n=== chart-3-1\namizu 1\n1\n1\n\n\nfl co co\n=== work-2\namizu 1\nwork\t2\t手袋\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\n=== work-3\namizu 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t-9999999999\t1\nchart\t1\t甲\t"
+  answer call "loadFiles" with "=== work-2\namizu 1\nwork\t2\t手袋\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\n1\n1\n\n\nfl co co\n=== work-3\namizu 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t-9999999999\t1\nchart\t1\t甲\t\t\n1\n1\n\n\nfl co co"
   answer call "removeFile" with true
   clock +100
   tap "new-work"
   tap "done"
   clock +3000
   expect sent removeFile times == 0
-  expect sent saveFile times == 2
+  expect sent saveFile times == 1
 
 test "作品を全部消した後も、見本は戻らない":
-  answer call "loadFiles" with "=== begun\namizu 1\n"
+  stored hasBegun true
   clock +200
   expect tree has "new-work"
   expect tree missing "work-1"
+
+test "読めない記号のある図は、開かず、書き換えもしない":
+  answer call "loadFiles" with "=== work-3\namizu 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\n1\n1\n\n\nfl co zz"
+  clock +200
+  tap "work-3"
+  clock +200
+  expect tree has "broken-chart"
+  expect disabled "undo"
+  clock +3000
+  expect sent saveFile times == 0
+
+test "一覧に戻って、もう一度開いても、直した所が残っている":
+  at "/work/2"
+  clock +2000
+  tap "row-4"
+  tap "row-insert"
+  clock +3000
+  tap "back"
+  clock +1000
+  tap "work-2"
+  clock +1000
+  expect tree has "row-26"
+  expect disabled "undo"

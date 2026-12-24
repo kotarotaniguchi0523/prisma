@@ -3,7 +3,7 @@ use { Notice, Spot, Stitch, castOn, turned, plain, reconnected, notices, many, s
 use { At, Step, Fabric, Repeat, Block, fabricOf } from "./shape.contract"
 use { Edit, Job, applied, started, advanced, finished, result, insertAbove, removeAt, drawOn, shapeTo, shapeRefusal, refusalOf } from "./edit.contract"
 use { chartText, chartIn, rowIn, rowText } from "./saved.contract"
-use { Chart, Version, Work, baseYarn, castOnly, chartOf, dyedYarns, edited, newWork } from "./work.contract"
+use { Canvas, Version, Work, baseYarn, canvasOf, castOnly, chartOf, dyedYarns, edited, newWork, redone, undone } from "./work.contract"
 
 // 見本の作品と、見本を使った確かめ。見本の作品は、初めて開いた時だけ一覧に置く
 
@@ -37,20 +37,21 @@ fn rope() -> Symbol[][] = [
   [Symbol.Purl, Symbol.Purl, Symbol.Knit, Symbol.Knit, Symbol.Knit, Symbol.Knit],
 ]
 
-fn sampleOf(id: number, name: string, charts: Chart[]) -> Work = newWork(id, name, castOnly(1)) with { yarns: [baseYarn()].concat(dyedYarns().slice(0, 3)), charts: charts, sample: true }
+type Title = { name: string, fabric: Fabric }
+type Samples = { works: Work[], canvases: Canvas[] }
+fn sampleOf(id: number, name: string, charts: Title[]) -> Samples = Samples(works=[newWork(id, name) with { yarns: [baseYarn()].concat(dyedYarns().slice(0, 3)), charts: charts.map((c, i) => chartOf(i + 1, c.name)), sample: true }], canvases=charts.map((c, i) => canvasOf(id, i + 1, c.fabric) with { isSaved: false }))
 fn cutTo(square: Fabric, right: Step[], left: Step[], keep: number) -> Fabric:
   let cut = shapeTo(square, right, left, keep)
   applied(Edit.Shape(cut.right, cut.left, cut.height), square)
 
-fn samples() -> Work[]:
+fn samples() -> Samples:
   let slope = [Step.Straight(4), Step.Narrow(4, 1, 2), Step.Narrow(2, 1, 6)]
   let sleeve = cutTo(tiled(leafLace(), 3, 7, 1, 1), slope, slope, 1)
   let body = tiled(leafLace(), 4, 5, 2, 2)
   let scarf = tiled(rope(), 4, 5, 2, 2)
-  [
-    sampleOf(1, "春のセーター", [chartOf(1, "袖", sleeve), chartOf(2, "身頃", body)]),
-    sampleOf(2, "なわ編みのマフラー", [chartOf(1, "本体", scarf)]),
-  ]
+  let sweater = sampleOf(1, "春のセーター", [Title(name="袖", fabric=sleeve), Title(name="身頃", fabric=body)])
+  let muffler = sampleOf(2, "なわ編みのマフラー", [Title(name="本体", fabric=scarf)])
+  Samples(works=sweater.works.concat(muffler.works), canvases=sweater.canvases.concat(muffler.canvases))
 
 assert notices(tiled(leafLace(), 2, 2, 1, 1).rows) == []
 assert notices(tiled(rope(), 2, 2, 1, 1).rows) == []
@@ -81,8 +82,8 @@ assert finishedBy(started(Edit.FlipAll, lace22())) == applied(Edit.FlipAll, lace
 assert finishedBy(started(insertAbove(lace22(), 3), lace22())) == applied(insertAbove(lace22(), 3), lace22())
 
 // 編み地の外だけをなぞっても、取り消しは増えない
-assert edited(chartOf(1, "", lace22()), Version(fabric=applied(drawOn(lace22(), [At(row=30, column=1)], Symbol.Purl), lace22()), sketch="")).past == []
-assert edited(chartOf(1, "", lace22()), Version(fabric=applied(drawOn(lace22(), [At(row=3, column=1)], Symbol.Purl), lace22()), sketch="")).past.length == 1
+assert edited(canvasOf(1, 1, lace22()), Version(fabric=applied(drawOn(lace22(), [At(row=30, column=1)], Symbol.Purl), lace22()), sketch="")).past == []
+assert edited(canvasOf(1, 1, lace22()), Version(fabric=applied(drawOn(lace22(), [At(row=3, column=1)], Symbol.Purl), lace22()), sketch="")).past.length == 1
 
 // === レビューで見つかった間違いの確かめ ===
 
@@ -116,7 +117,7 @@ assert sentenceAt(drawOn(taperedTiles(), [At(row=5, column=4), At(row=5, column=
 // 左右を2回反転すると、くり返しも元に戻る
 assert applied(Edit.FlipAll, applied(Edit.FlipAll, lace22())).rows == lace22().rows
 // 同じ記号を重ねて描いても、取り消しは増えない
-assert edited(chartOf(1, "", lace22()), Version(fabric=applied(drawOn(lace22(), [At(row=3, column=1)], Symbol.Knit), lace22()), sketch="")).past == []
+assert edited(canvasOf(1, 1, lace22()), Version(fabric=applied(drawOn(lace22(), [At(row=3, column=1)], Symbol.Knit), lace22()), sketch="")).past == []
 
 // === 保存の確かめ ===
 
@@ -142,3 +143,11 @@ assert reopened(mixed()).left == mixed().left
 assert notices(reopened(mixed()).rows) == notices(mixed().rows)
 // 知らない記号があれば、読まない
 assert rowIn("fl k zz", 2) == []
+
+// === 取り消しの確かめ ===
+
+fn drawnOnce() -> Canvas = edited(canvasOf(1, 1, lace22()), Version(fabric=applied(insertAbove(lace22(), 3), lace22()), sketch="線"))
+assert undone(drawnOnce()).now == Version(fabric=lace22(), sketch="")
+assert redone(undone(drawnOnce())).now == drawnOnce().now
+// 1段の直しなら、多くても、直した段とその上の段だけを覚える
+assert edited(canvasOf(1, 1, plainFabric(4, 9)), Version(fabric=applied(drawOn(plainFabric(4, 9), [At(row=3, column=1)], Symbol.Purl), plainFabric(4, 9)), sketch="")).past.every(c => c.rows.length > 0 && c.rows.length <= 2)
