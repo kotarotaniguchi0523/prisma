@@ -30,9 +30,12 @@ fn remediesFor(fabric: Fabric, number: number, missing: number) -> Remedy[]:
   let partners = [1, -1].map(side => chosen.map(p => balanceOf(p.stitch) == 2 ? [p.column + side, p.column - side] : [p.column + side]).flat()).filter(columns => columns.length == count && columns.every(c => plains.includes(c)) && distinct(columns).length == count).slice(0, 1)
   let undone = !chosen.isEmpty() && sum(chosen.map(p => balanceOf(p.stitch))) == missing
   let kept = partners.map(columns => missing > 0 ? Remedy(name="掛け目を足す", note="となりで増やし、目数を保ちます", symbol=Symbol.YarnOver, edit=drawn(number, columns, Symbol.YarnOver)) : Remedy(name="2目一度を足す", note="となりで減らし、目数を保ちます", symbol=Symbol.K2tog, edit=drawn(number, columns, Symbol.K2tog)))
-  let last = sum(rowAt(fabric.rows, number - 1).map(r => workedTo(r)))
+  // この段から上の、どの段にもある列だけを使う
+  let above = fabric.rows.slice(number - 1)
+  let first = sortBy(above.map(r => r.start), n => n).at(-1) ?? 1
+  let last = sortBy(above.map(r => r.start + r.width - 1), n => n).at(0) ?? 1
   // 減らし目や増し目でない所は、下の段と空き方が違うだけなので、その列を直す
-  let columns = distinct(faults.map(f => chosen.filter(p => p.column == f.column).map(p => missing > 0 ? lostBeside(p, gaps, plains) : [gainedBeside(p, gaps, last)]).at(0) ?? [f.column]).flat()).slice(0, count)
+  let columns = distinct(faults.map(f => chosen.filter(p => p.column == f.column).map(p => missing > 0 ? lostBeside(p, gaps, plains.filter(c => c >= first && c <= last)) : [gainedBeside(p, gaps, first, last)]).at(0) ?? [f.column]).flat()).slice(0, count)
   let resized = [missing > 0 ? Remedy(name=`ここから${columns.length}目減らす`, note="上の段は、その列を空けます", symbol=Symbol.K2tog, edit=Edit.Lose(number, columns)) : Remedy(name=`ここから${columns.length}目増やす`, note="下の段は、その列を空けます", symbol=Symbol.YarnOver, edit=Edit.Gain(number, columns))].filter(r => !columns.isEmpty() && refusalOf(fabric, r.edit) == "")
   kept.concat(resized).concat(undone ? [Remedy(name="表目に戻す", note=missing > 0 ? "減らし目をやめます" : "増し目をやめます", symbol=Symbol.Knit, edit=drawn(number, chosen.map(p => p.column), Symbol.Knit))] : [])
 
@@ -67,10 +70,11 @@ fn unsettled(changes: Change[], missing: number, stitches: number[]) -> Change[]
 fn loneliest(changes: Change[], others: Change[], stitches: number[]) -> Change[] = sortBy(changes, c => (stitches.includes(c.column) ? 0 : 1000000) - 1000 * (sortBy(others.map(o => max(o.column - c.column, c.column - o.column)), n => n).at(0) ?? 900) - c.column)
 fn gapsAt(fabric: Fabric, number: number) -> number[] = rowAt(fabric.rows, number - 1).map(r => r.gaps).flat()
 fn drawn(number: number, columns: number[], symbol: Symbol) -> Edit = Edit.Draw(columns.map(c => At(row=number, column=c)), symbol)
-// なくす目。空いたマスは飛ばして、左どなりの何もない目を選ぶ。なければ右どなり。3目一度なら両どなり
-fn lostBeside(at: Placed, gaps: number[], plains: number[]) -> number[] = [1, -1].map(side => range(gaps.length + 1).map(n => at.column + side * (n + 1)).find(c => !gaps.includes(c)) ?? 0).filter(c => plains.includes(c)).slice(0, balanceOf(at.stitch))
+// なくす目。空いたマスは数えずに、いちばん近い何もない目を選ぶ。同じ近さなら左。3目一度なら2つ
+fn lostBeside(at: Placed, gaps: number[], plains: number[]) -> number[] = sortBy(plains.filter(c => c != at.column), c => 2 * stepsBetween(at.column, c, gaps) + (c < at.column ? 1 : 0)).slice(0, balanceOf(at.stitch))
+fn stepsBetween(a: number, b: number, gaps: number[]) -> number = max(a - b, b - a) - gaps.filter(g => g > min(a, b) && g < max(a, b)).length
 // 目を足す所。となりの空いたマスを埋め、なければ左に足す。左の端なら、その目の右に足す
-fn gainedBeside(at: Placed, gaps: number[], last: number) -> number = [at.column + 1, at.column - 1].find(c => gaps.includes(c)) ?? min(at.column + 1, last)
+fn gainedBeside(at: Placed, gaps: number[], first: number, last: number) -> number = [at.column + 1, at.column - 1].find(c => gaps.includes(c)) ?? max(first, min(at.column + 1, last))
 
 // 足りない時は減らし目を、余る時は増し目を直す
 fn isUneven(stitch: Stitch, missing: number) -> bool = balanceOf(stitch) * missing > 0
