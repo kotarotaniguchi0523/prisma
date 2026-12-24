@@ -1,0 +1,113 @@
+use { Symbol, cellsWide, loopsUsed } from "./symbol.contract"
+use { Stitch, Row, plain, reversed, rowAt, widthOf } from "./fabric.contract"
+
+// 端の減らし目。domain/edges.sou を写したもの。「2-1-4」「4段平」の数字から減らす段を割り出し、編み地をその形に切る。
+
+// Narrow は every 段ごとに count 目を times 回。Straight は、そのままの段数
+enum Step = Narrow(every: number, count: number, times: number) | Straight(rows: number)
+enum Side = Right | Left
+
+// row は1から数える段番号
+type Drop = { row: number, count: number }
+// keep は、1目減らす時に端へ残す目の数。1なら端1目立て
+type Edge = { steps: Step[], drops: Drop[], keep: number }
+
+fn straightEdge() -> Edge = Edge(steps=[], drops=[], keep=0)
+fn edgeOf(steps: Step[], keep: number) -> Edge = Edge(steps=steps, drops=dropsOf(steps), keep=keep)
+
+// 1から数える段とマス
+type At = { row: number, column: number }
+// 右下と左上のマスを含む四角。囲みは、いつも四角に広げる（仮決め50）
+type Block = { row: number, column: number, rows: number, columns: number }
+// 1模様は block の大きさ。右下の1つめから、左へ across 回、上へ up 回並ぶ
+type Repeat = { block: Block, across: number, up: number }
+
+// nextId は、次に作る目の名札。1段ごとに 1000 ずつ使う
+type Fabric = { rows: Row[], right: Edge, left: Edge, repeats: Repeat[], nextId: number }
+
+fn fabricOf(rows: Row[], nextId: number) -> Fabric = Fabric(rows=rows, right=straightEdge(), left=straightEdge(), repeats=[], nextId=nextId)
+
+fn stepLabel(step: Step) -> string = match step {
+  case Narrow(every, count, times) => `${every}-${count}-${times}`,
+  case Straight(rows) => `${rows}段平`,
+}
+fn stepRows(step: Step) -> number = match step {
+  case Narrow(every, count, times) => every * times,
+  case Straight(rows) => rows,
+}
+fn rowsOf(steps: Step[]) -> number = sum(steps.map(s => stepRows(s)))
+
+// 1段めの作り目から、数字の順に上へ数える
+fn dropsOf(steps: Step[]) -> Drop[] = steps.map((s, i) => dropsFrom(s, 1 + rowsOf(steps.slice(0, i)))).flat()
+fn dropsFrom(step: Step, base: number) -> Drop[] = match step {
+  case Narrow(every, count, times) => range(times).map(n => Drop(row=base + every * (n + 1), count=count)),
+  case Straight(rows) => [],
+}
+
+// 減らす段が動いた後の数字。続く同じ減らし方は1つにまとめる（仮決め58: 数字のほうを直す）
+fn stepsOf(drops: Drop[], lastRow: number) -> Step[]:
+  let gaps = drops.map((d, i) => d.row - (i == 0 ? 1 : drops.at(i - 1)?.row ?? 1))
+  let starts = range(drops.length).filter(i => i == 0 || gaps.at(i) != gaps.at(i - 1) || drops.at(i)?.count != drops.at(i - 1)?.count)
+  let narrows = starts.map((start, k) => Step.Narrow(gaps.at(start) ?? 1, drops.at(start)?.count ?? 1, (starts.at(k + 1) ?? drops.length) - start))
+  let left = lastRow - (drops.at(-1)?.row ?? 1)
+  narrows.concat(left > 0 ? [Step.Straight(left)] : [])
+
+fn droppedBefore(edge: Edge, row: number) -> number = sum(edge.drops.filter(d => d.row < row).map(d => d.count))
+fn droppedAt(edge: Edge, row: number) -> number = sum(edge.drops.filter(d => d.row == row).map(d => d.count))
+
+// 端で2目以上を伏せられるのは、その端から編み始める段だけ。編み終わりに来たら、1段上へずらす
+fn aligned(edge: Edge, side: Side, rows: Row[]) -> Edge = edge with { drops: edge.drops.map(d => d.count >= 2 && !startsAt(rows, d.row, side) && startsAt(rows, d.row + 1, side) ? d with { row: d.row + 1 } : d) }
+fn startsAt(rows: Row[], row: number, side: Side) -> bool = rowAt(rows, row - 1).some(r => r.direction == (side == Side.Right ? "右から左" : "左から右"))
+
+fn cutCells(edge: Edge, row: number) -> number = droppedBefore(edge, row) + (droppedAt(edge, row) == 1 ? edge.keep + 2 : droppedAt(edge, row))
+
+// 作り目の段、上にはみ出す段、減らす目が残っていない段。1つもなければ、その形に切れる
+fn unfit(rows: Row[], right: Edge, left: Edge) -> number[]:
+  let made = sum(rowAt(rows, 0).map(r => widthOf(r.stitches)))
+  right.drops.concat(left.drops).map(d => d.row).filter(row => row < 2 || row > rows.length || cutCells(right, row) + cutCells(left, row) > made)
+
+// 1段を両端で切る。firstId から始まる名札を、編み直した目に付ける
+fn cutRow(row: Row, number: number, right: Edge, left: Edge, firstId: number) -> Row:
+  let trimmed = cutEdge(row.stitches, right, number, Side.Right, firstId)
+  row with { stitches: reversed(cutEdge(reversed(trimmed), left, number, Side.Left, firstId + 100)) }
+
+fn cutEdge(fromEdge: Stitch[], edge: Edge, number: number, side: Side, firstId: number) -> Stitch[]:
+  let now = droppedAt(edge, number)
+  let before = droppedBefore(edge, number)
+  let cut = cutCells(edge, number)
+  let reworked = now == 0 ? [] : now == 1 ? cellsFrom(fromEdge, before, edge.keep).map(s => plainLike(s, isPurl(s) ? Symbol.Purl : Symbol.Knit)).concat(cellsFrom(fromEdge, cut - 1, 1).map(s => plainLike(s, decreaseFor(isPurl(s), side)))) : cellsFrom(fromEdge, before, now).map(s => plainLike(s, Symbol.BindOff))
+  let named = reworked.map((s, i) => s with { id: firstId + i })
+  named.concat(cut == 0 ? fromEdge : mended(fromEdge, cut, firstId + 50))
+
+fn isPurl(stitch: Stitch) -> bool = stitch.symbol == Symbol.Purl
+fn plainLike(stitch: Stitch, symbol: Symbol) -> Stitch = stitch with { symbol: symbol, torn: none, parents: [] }
+// 端に残る目が手前になる向きを選ぶ。右端は右上、左端は左上
+fn decreaseFor(purl: bool, side: Side) -> Symbol = side == Side.Right ? (purl ? Symbol.Ssp : Symbol.Ssk) : (purl ? Symbol.P2tog : Symbol.K2tog)
+
+// 何マスも跨ぐ目は、跨ぐ数だけ並べる
+fn cellsFrom(stitches: Stitch[], skip: number, count: number) -> Stitch[] = stitches.map(s => range(cellsWide(s.symbol)).map(n => s)).flat().slice(skip, skip + count)
+
+fn balanceOf(stitch: Stitch) -> number = loopsUsed(stitch.symbol) - cellsWide(stitch.symbol)
+
+// 切れ目をまたぐ交差は、残ったマスを表目にする。掛け目と2目一度のような釣り合う組が分かれたら、
+// 残った側の片割れも表目にする。どちらも、もとの記号を印として残す
+fn mended(fromEdge: Stitch[], cut: number, firstId: number) -> Stitch[]:
+  let widths = fromEdge.map(s => cellsWide(s.symbol))
+  // 端の近くだけを切るので、切れ目までの足し算は短い
+  let ends = widths.slice(0, cut).map((w, i) => sum(widths.slice(0, i + 1)))
+  let gone = ends.filter(end => end <= cut).length
+  let torn = fromEdge.slice(gone, gone + 1).filter(s => (ends.at(gone) ?? cut) > cut && sum(widths.slice(0, gone)) < cut)
+  let remains = torn.map(s => range(sum(widths.slice(0, gone + 1)) - cut).map(n => plainLike(s, Symbol.Knit) with { id: firstId + n, torn: some(s.symbol) })).flat()
+  let kept = fromEdge.slice(gone + torn.length)
+  remains.concat(rebalanced(kept, sum(fromEdge.slice(0, gone).map(s => balanceOf(s)))))
+
+fn rebalanced(kept: Stitch[], owed: number) -> Stitch[]:
+  let uneven = kept.filter(s => balanceOf(s) != 0)
+  let left = uneven.map((s, j) => owed + sum(uneven.slice(0, j).map(u => balanceOf(u))))
+  let settled = left.indexOf(0)
+  let halves = (settled < 0 ? uneven : uneven.slice(0, settled)).map(s => s.id)
+  owed == 0 ? kept : kept.map(s => halves.includes(s.id) ? s with { symbol: Symbol.Knit, torn: some(s.symbol) } : s)
+
+assert dropsOf([Step.Straight(2), Step.Narrow(2, 1, 2)]) == [Drop(row=5, count=1), Drop(row=7, count=1)]
+assert stepsOf(dropsOf([Step.Straight(2), Step.Narrow(2, 1, 2)]), 9) == [Step.Narrow(4, 1, 1), Step.Narrow(2, 1, 1), Step.Straight(2)]
+assert stepLabel(Step.Narrow(2, 1, 4)) == "2-1-4"

@@ -1,0 +1,21 @@
+forma amizu
+
+theme
+  paper = light-dark(#ffffff, #1c1f22)
+  desk = light-dark(#e9ecef, #0e1012)
+  panel = light-dark(#f7f8f9, #1f2326)
+  panel.raised = light-dark(#ffffff, #2a2f33)
+  ink = light-dark(#1b2024, #e8ebed)  pair=paper
+  ink.quiet = light-dark(#56616a, #a3aeb7)  pair=panel
+  rule = light-dark(#c6ccd1, #3b4248)
+  rule.strong = light-dark(#8b959d, #66717a)
+  chosen = light-dark(#1f4e8c, #8ab8f2)  pair=paper
+  chosen.wash = light-dark(#dfe9f6, #20344e)
+  chosen.on = light-dark(#ffffff, #0e1a2a)  pair=chosen
+  alert = light-dark(#a93f1b, #ff9b73)  pair=paper
+  alert.wash = light-dark(#fbeae3, #43281c)
+  yarn.red = light-dark(#e7b0a4, #8a4a3e)
+  yarn.blue = light-dark(#a9c3e6, #3c5a85)
+  AccentColor = light-dark(#1f4e8c, #8ab8f2)
+  radius.key = 10px
+  radius.card = 14px

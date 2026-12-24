@@ -1,0 +1,21 @@
+use { Symbol, cellsWide } from "./symbol.contract"
+use { Stitch, Row, widthOf } from "./fabric.contract"
+use { Edge, straightEdge, droppedBefore, droppedAt, Drop } from "./shape.contract"
+
+// 配置。段とマスは、編み地の右下を1として上と左へ数える。画面の座標は draw.contract が求める。
+// 右端で減らした分だけ、上の段の始まりが左へ寄る。
+// 編み地の内側で目が増減した時の「目なし」は、まだ写していない（domain/placement.sou にある）。
+
+fn startOf(right: Edge, row: number) -> number = 1 + droppedBefore(right, row) + (droppedAt(right, row) == 1 ? 1 : 0)
+
+// 1段をマスの順に並べたもの。nth は、何マスも跨ぐ記号の右から何マスめか
+type Cell = { stitch: Stitch, nth: number }
+fn cellsOf(stitches: Stitch[]) -> Cell[] = stitches.map(s => cellsIn(s, cellsWide(s.symbol))).flat()
+fn cellsIn(stitch: Stitch, width: number) -> Cell[] = width == 1 ? [Cell(stitch=stitch, nth=0)] : range(width).map(n => Cell(stitch=stitch, nth=n))
+
+type Placed = { stitch: Stitch, column: number, width: number }
+fn placed(row: Row, start: number) -> Placed[] = cellsOf(row.stitches).map((c, p) => Placed(stitch=c.stitch, column=start + p, width=c.nth == 0 ? cellsWide(c.stitch.symbol) : 0)).filter(p => p.width > 0)
+
+assert startOf(straightEdge() with { drops: [Drop(row=5, count=1), Drop(row=8, count=3)] }, 5) == 2
+assert startOf(straightEdge() with { drops: [Drop(row=5, count=1), Drop(row=8, count=3)] }, 8) == 2
+assert startOf(straightEdge() with { drops: [Drop(row=5, count=1), Drop(row=8, count=3)] }, 9) == 5

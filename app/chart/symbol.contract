@@ -1,0 +1,134 @@
+// 記号辞書。domain/symbols.sou を写したもの。
+// 名前に日本語が使えないので、識別子は英語（US 表記）、JIS の呼び名は name に持つ。対応はこの表だけに書く。
+
+enum Symbol = CastOn | Knit | Purl | TwistedKnit | TwistedPurl | Slip | Float | YarnOver | BackwardLoop | RightIncrease | LeftIncrease | PurlRightIncrease | PurlLeftIncrease | Ssk | K2tog | Ssp | P2tog | Sk2p | Cdd | K3tog | PurlSk2p | PurlCdd | PurlK3tog | BindOff | PurlBindOff | RightCross(right: number, left: number, rightPurl: bool, leftPurl: bool) | LeftCross(right: number, left: number, rightPurl: bool, leftPurl: bool)
+
+// 1つの大きな表にすると、使う所ごとに表の全部が組み込まれて、Exact の1つの式の上限を超える。
+// よく使う数（幅、使う輪、渡す輪）を軽く引けるように、聞くことごとに分けて書く。「_」は、ほかの全部の記号。
+
+// 何マスを占めるか
+fn cellsWide(symbol: Symbol) -> number = match symbol {
+  case RightCross(right, left, rightPurl, leftPurl) => right + left,
+  case LeftCross(right, left, rightPurl, leftPurl) => right + left,
+  case _ => 1,
+}
+
+// 下の段の輪を何本使うか
+fn loopsUsed(symbol: Symbol) -> number = match symbol {
+  case CastOn => 0,
+  case YarnOver => 0,
+  case BackwardLoop => 0,
+  case RightIncrease => 0,
+  case LeftIncrease => 0,
+  case PurlRightIncrease => 0,
+  case PurlLeftIncrease => 0,
+  case Ssk => 2,
+  case K2tog => 2,
+  case Ssp => 2,
+  case P2tog => 2,
+  case Sk2p => 3,
+  case Cdd => 3,
+  case K3tog => 3,
+  case PurlSk2p => 3,
+  case PurlCdd => 3,
+  case PurlK3tog => 3,
+  case RightCross(right, left, rightPurl, leftPurl) => right + left,
+  case LeftCross(right, left, rightPurl, leftPurl) => right + left,
+  case _ => 1,
+}
+
+// 上の段へ輪を何本渡すか
+fn loopsMade(symbol: Symbol) -> number = match symbol {
+  case BindOff => 0,
+  case PurlBindOff => 0,
+  case RightCross(right, left, rightPurl, leftPurl) => right + left,
+  case LeftCross(right, left, rightPurl, leftPurl) => right + left,
+  case _ => 1,
+}
+
+// 裏を見て編む段で、実際に編む記号
+fn backOf(symbol: Symbol) -> Symbol = match symbol {
+  case Knit => Symbol.Purl,
+  case Purl => Symbol.Knit,
+  case TwistedKnit => Symbol.TwistedPurl,
+  case TwistedPurl => Symbol.TwistedKnit,
+  case Slip => Symbol.Float,
+  case Float => Symbol.Slip,
+  case RightIncrease => Symbol.PurlRightIncrease,
+  case LeftIncrease => Symbol.PurlLeftIncrease,
+  case PurlRightIncrease => Symbol.RightIncrease,
+  case PurlLeftIncrease => Symbol.LeftIncrease,
+  case Ssk => Symbol.Ssp,
+  case K2tog => Symbol.P2tog,
+  case Ssp => Symbol.Ssk,
+  case P2tog => Symbol.K2tog,
+  case Sk2p => Symbol.PurlSk2p,
+  case Cdd => Symbol.PurlCdd,
+  case K3tog => Symbol.PurlK3tog,
+  case PurlSk2p => Symbol.Sk2p,
+  case PurlCdd => Symbol.Cdd,
+  case PurlK3tog => Symbol.K3tog,
+  case BindOff => Symbol.PurlBindOff,
+  case PurlBindOff => Symbol.BindOff,
+  // 裏から見ると左右のかたまりが入れ替わり、それぞれの表目と裏目も入れ替わる。「右上」は「右上」のまま
+  case RightCross(right, left, rightPurl, leftPurl) => Symbol.RightCross(left, right, !leftPurl, !rightPurl),
+  case LeftCross(right, left, rightPurl, leftPurl) => Symbol.LeftCross(left, right, !leftPurl, !rightPurl),
+  case _ => symbol,
+}
+
+// 左右を反転した図で、代わりに置く記号
+fn mirrorOf(symbol: Symbol) -> Symbol = match symbol {
+  case RightIncrease => Symbol.LeftIncrease,
+  case LeftIncrease => Symbol.RightIncrease,
+  case PurlRightIncrease => Symbol.PurlLeftIncrease,
+  case PurlLeftIncrease => Symbol.PurlRightIncrease,
+  case Ssk => Symbol.K2tog,
+  case K2tog => Symbol.Ssk,
+  case Ssp => Symbol.P2tog,
+  case P2tog => Symbol.Ssp,
+  case Sk2p => Symbol.K3tog,
+  case K3tog => Symbol.Sk2p,
+  case PurlSk2p => Symbol.PurlK3tog,
+  case PurlK3tog => Symbol.PurlSk2p,
+  case RightCross(right, left, rightPurl, leftPurl) => Symbol.LeftCross(left, right, leftPurl, rightPurl),
+  case LeftCross(right, left, rightPurl, leftPurl) => Symbol.RightCross(left, right, leftPurl, rightPurl),
+  case _ => symbol,
+}
+
+fn nameOf(symbol: Symbol) -> string = match symbol {
+  case CastOn => "作り目",
+  case Knit => "表目",
+  case Purl => "裏目",
+  case TwistedKnit => "ねじり目",
+  case TwistedPurl => "裏目のねじり目",
+  case Slip => "すべり目",
+  case Float => "浮き目",
+  case YarnOver => "掛け目",
+  case BackwardLoop => "巻き目",
+  case RightIncrease => "右増し目",
+  case LeftIncrease => "左増し目",
+  case PurlRightIncrease => "裏目の右増し目",
+  case PurlLeftIncrease => "裏目の左増し目",
+  case Ssk => "右上2目一度",
+  case K2tog => "左上2目一度",
+  case Ssp => "裏目の右上2目一度",
+  case P2tog => "裏目の左上2目一度",
+  case Sk2p => "右上3目一度",
+  case Cdd => "中上3目一度",
+  case K3tog => "左上3目一度",
+  case PurlSk2p => "裏目の右上3目一度",
+  case PurlCdd => "裏目の中上3目一度",
+  case PurlK3tog => "裏目の左上3目一度",
+  case BindOff => "伏せ目",
+  case PurlBindOff => "裏目の伏せ目",
+  case RightCross(right, left, rightPurl, leftPurl) => crossName("右上", right, left, rightPurl, leftPurl),
+  case LeftCross(right, left, rightPurl, leftPurl) => crossName("左上", left, right, leftPurl, rightPurl),
+}
+
+fn crossName(side: string, over: number, under: number, overPurl: bool, underPurl: bool) -> string:
+  let count = over == under ? `${over}目交差` : `${over}目と${under}目の交差`
+  `${side}${count}${overPurl ? "（上側が裏目）" : ""}${underPurl ? "（下側が裏目）" : ""}`
+
+assert nameOf(Symbol.RightCross(2, 1, false, true)) == "右上2目と1目の交差（下側が裏目）"
+assert mirrorOf(mirrorOf(Symbol.RightCross(2, 1, false, true))) == Symbol.RightCross(2, 1, false, true)
+assert backOf(backOf(Symbol.LeftCross(1, 2, true, false))) == Symbol.LeftCross(1, 2, true, false)

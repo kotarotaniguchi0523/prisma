@@ -1,0 +1,114 @@
+use { Symbol, cellsWide, loopsUsed, loopsMade, backOf, nameOf } from "./symbol.contract"
+
+// 編み地。domain/fabric.sou を写したもの。
+// 目が下の段のどの輪につながるかを持ち、図の上の位置は持たない。位置は placement.contract が求める。
+// 1回の計算でたどれるのは 65,536 個までなので、どの関数も1段か、その上下の段だけを見る。
+
+// nth は、1つの記号が何本も渡す輪の、右から何本目か
+type Loop = { stitch: number, nth: number }
+
+// torn は、端で切れて半分になった、もとの記号。今は表目が入っている
+type Stitch = { id: number, symbol: Symbol, yarn: number, torn: Symbol?, parents: Loop[] }
+
+// 面と向きは段ごとに書く。段番号の偶奇から求めない。目はいつも、表から見た図の右から左の順
+type Row = {
+  side: enum<"表段", "裏段">,
+  direction: enum<"右から左", "左から右">,
+  rightRest: number,
+  leftRest: number,
+  stitches: Stitch[],
+}
+
+fn plain(id: number, symbol: Symbol) -> Stitch = Stitch(id=id, symbol=symbol, yarn=1, torn=none, parents=[])
+fn many(symbol: Symbol, count: number) -> Symbol[] = range(count).map(i => symbol)
+fn reversed(stitches: Stitch[]) -> Stitch[] = stitches.map((s, i) => stitches.at(-1 - i) ?? s)
+fn rowAt(rows: Row[], i: number) -> Row[] = i < 0 ? [] : rows.slice(i, i + 1)
+fn stitchesAt(rows: Row[], i: number) -> Stitch[] = rowAt(rows, i).map(r => r.stitches).flat()
+fn widthOf(stitches: Stitch[]) -> number = sum(stitches.map(s => cellsWide(s.symbol)))
+fn restOf(row: Row) -> number = row.rightRest + row.leftRest
+
+// === 段を編み足す ===
+
+fn castOn(count: number, firstId: number) -> Row = Row(side="表段", direction="右から左", rightRest=0, leftRest=0, stitches=range(count).map(i => plain(firstId + i, Symbol.CastOn)))
+
+// すぐ下の段の輪を1本ずつ拾う、表目だけの段。count は輪の数で、loops の並びのまま拾う
+fn knitOver(below: Row, loops: Loop[], firstId: number) -> Row = turned(below) with { rightRest: 0, leftRest: 0, stitches: loops.map((l, i) => plain(firstId + i, Symbol.Knit) with { parents: [l] }) }
+
+// 往復編みでは、次の段の表裏と進む向きが入れ替わる
+fn turned(row: Row) -> Row = row with { side: row.side == "表段" ? "裏段" : "表段", direction: row.direction == "右から左" ? "左から右" : "右から左" }
+
+fn addRow(below: Row, symbols: Symbol[], firstId: number) -> Row = addShortRow(below, loopsOf(below), 0, 0, symbols, firstId)
+
+// needle は、下の段を編み終えたとき針にかかっている輪。引き返し編みで残した目の輪も入る
+fn addShortRow(below: Row, needle: Loop[], rightRest: number, leftRest: number, symbols: Symbol[], firstId: number) -> Row = turned(below) with {
+  rightRest: rightRest,
+  leftRest: leftRest,
+  stitches: connected(symbols.map((s, i) => plain(firstId + i, s)), needle.slice(rightRest, needle.length - leftRest)),
+}
+
+fn needleAfter(needle: Loop[], row: Row) -> Loop[] = needle.slice(0, row.rightRest).concat(loopsOf(row)).concat(needle.slice(needle.length - row.leftRest))
+
+fn loopsOf(row: Row) -> Loop[] = row.stitches.map(s => loopsFrom(s.id, loopsMade(s.symbol))).flat()
+fn loopsFrom(stitch: number, makes: number) -> Loop[] = makes == 1 ? [Loop(stitch=stitch, nth=1)] : range(makes).map(n => Loop(stitch=stitch, nth=n + 1))
+
+fn connected(stitches: Stitch[], loops: Loop[]) -> Stitch[]:
+  let uses = stitches.map(s => loopsUsed(s.symbol))
+  uses.every(n => n == 1) ? stitches.map((s, i) => joined(s, loops, i, 1)) : connectedBy(stitches, loops, uses)
+
+// 「ここまでに使った輪の数」を1目ずつ足し直すと、長い段で上限を超える。8目ごとの小計を先に作る
+fn connectedBy(stitches: Stitch[], loops: Loop[], uses: number[]) -> Stitch[]:
+  let blocks = range(ceil(stitches.length / 8)).map(b => sum(uses.slice(b * 8, b * 8 + 8)))
+  let starts = blocks.map((n, b) => sum(blocks.slice(0, b)))
+  stitches.map((s, i) => joined(s, loops, (starts.at(floor(i / 8)) ?? 0) + sum(uses.slice(floor(i / 8) * 8, i)), uses.at(i) ?? 0))
+
+fn joined(stitch: Stitch, loops: Loop[], start: number, uses: number) -> Stitch = stitch with { parents: loops.slice(start, start + uses) }
+
+// 直した段と、その上の段のつながりを作り直す。引き返し編みの段は、残した目があるので触らない
+fn reconnected(rows: Row[], i: number) -> Row[] = rowAt(rows, i).map(row => i == 0 || restOf(row) > 0 ? row : row with { stitches: connected(row.stitches, rowAt(rows, i - 1).map(below => loopsOf(below)).flat()) })
+
+// === 注意 ===
+
+type Notice = { row: number, made: number, used: number }
+
+fn noticesAt(rows: Row[], i: number) -> Notice[]:
+  let made = sum(rowAt(rows, i - 1).map(r => restOf(r))) + sum(stitchesAt(rows, i - 1).map(s => loopsMade(s.symbol)))
+  let used = sum(rowAt(rows, i).map(r => restOf(r))) + sum(stitchesAt(rows, i).map(s => loopsUsed(s.symbol)))
+  i < 1 || made == used ? [] : [Notice(row=i, made=made, used=used)]
+fn notices(rows: Row[]) -> Notice[] = range(rows.length).map(i => noticesAt(rows, i)).flat()
+
+// === 文章 ===
+
+fn sentenceOf(row: Row, number: number) -> string:
+  let ordered = row.direction == "右から左" ? row.stitches : reversed(row.stitches)
+  let worked = ordered.map(s => row.side == "表段" ? nameOf(s.symbol) : nameOf(backOf(s.symbol)))
+  let starts = range(worked.length).filter(i => i == 0 || worked.at(i) != worked.at(i - 1))
+  let steps = starts.map((start, k) => stepName(worked.at(start) ?? "", (starts.at(k + 1) ?? worked.length) - start))
+  `${number}段め（${row.side == "表段" ? "表を見て" : "裏を見て"}）: ${steps.join("、")}`
+fn stepName(name: string, count: number) -> string = count == 1 ? name : `${name}×${count}`
+fn sentences(rows: Row[]) -> string[] = rows.map((r, i) => sentenceOf(r, i + 1))
+
+// === 必須テスト1 ガーター編み、2 透かし編み。文章は domain/samples.examples.sou のまま ===
+
+fn garter() -> Row[]:
+  let first = castOn(4, 1)
+  let second = addRow(first, many(Symbol.Purl, 4), 5)
+  let third = addRow(second, many(Symbol.Knit, 4), 9)
+  [first, second, third, addRow(third, many(Symbol.Purl, 4), 13)]
+
+assert sentences(garter()) == [
+  "1段め（表を見て）: 作り目×4",
+  "2段め（裏を見て）: 表目×4",
+  "3段め（表を見て）: 表目×4",
+  "4段め（裏を見て）: 表目×4",
+]
+
+fn lace() -> Row[]:
+  let first = castOn(9, 1)
+  let second = addRow(first, many(Symbol.Knit, 9), 10)
+  let third = addRow(second, range(3).map(i => [Symbol.Knit, Symbol.YarnOver, Symbol.Ssk]).flat(), 19)
+  let fourth = addRow(third, many(Symbol.Knit, 9), 28)
+  [first, second, third, fourth, addRow(fourth, range(3).map(i => [Symbol.Knit, Symbol.K2tog, Symbol.YarnOver]).flat(), 37)]
+
+assert notices(lace()).length === 0
+assert sentences(lace()).at(4) == some("5段め（表を見て）: 表目、左上2目一度、掛け目、表目、左上2目一度、掛け目、表目、左上2目一度、掛け目")
+assert notices([castOn(8, 1), addRow(castOn(8, 1), many(Symbol.Knit, 6).concat([Symbol.Ssk, Symbol.Knit]), 9)]) == [Notice(row=1, made=8, used=9)]

@@ -1,0 +1,19 @@
+use { samples, shownChart, Work, Technique } from "./chart/work.contract"
+use { sheetOf } from "./chart/draw.contract"
+use { ChartSheet } from "./ui/chart.contract"
+routes nav:
+  home "/" render=build
+  work "/works/:id" render=request
+
+component App:
+  state works = samples()
+  derive work = works.at(0) ?? Work(id=0, name="", technique=Technique.Needle, yarns=[], ratio=0.75, charts=[], shown=0, sample=false, erased=false)
+  derive fabric = shownChart(work).now.fabric
+  derive sheet = sheetOf(fabric.rows, fabric.right, 0.75, 0.6)
+  action next:
+    works = works.map(w => w with { shown: w.shown == 1 ? 2 : 1 })
+  view:
+    column background-color="desk" padding=40:
+      ChartSheet(fabric=fabric, sheet=sheet, yarns=work.yarns)
+      button "x" press=next
+      text top(nav).url

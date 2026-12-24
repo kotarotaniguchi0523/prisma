@@ -1,0 +1,120 @@
+use { Symbol } from "./symbol.contract"
+use { Row, rowAt, widthOf } from "./fabric.contract"
+use { Edge } from "./shape.contract"
+use { Placed, placed, startOf } from "./placement.contract"
+use { Block } from "./edit.contract"
+
+// 記号と編み図の線。SVG の path の文字列を作る。左上が原点になるのは、ここから先だけ。
+// iPad の SVG は viewBox を後から変えられないので、拡大の倍率も、ここで座標に掛ける。
+
+// columns と rows は、編み図全体のマスと段の数。wide と tall は、画面での1マスの幅と高さ
+type Sheet = { columns: number, rows: number, wide: number, tall: number }
+
+fn sheetOf(rows: Row[], right: Edge, ratio: number, zoom: number) -> Sheet = Sheet(columns=sortBy(rows.map((r, i) => startOf(right, i + 1) + widthOf(r.stitches) - 1), n => n).at(-1) ?? 1, rows=rows.length, wide=44 * zoom, tall=44 * ratio * zoom)
+
+fn leftOf(sheet: Sheet, column: number, width: number) -> number = (sheet.columns - column + 1 - width) * sheet.wide
+fn topOf(sheet: Sheet, row: number) -> number = (sheet.rows - row) * sheet.tall
+fn sheetWide(sheet: Sheet) -> number = sheet.columns * sheet.wide
+fn sheetTall(sheet: Sheet) -> number = sheet.rows * sheet.tall
+
+// 小数は2桁まで
+fn n2(n: number) -> string = `${round(n * 100) / 100}`
+
+// === 記号 ===
+
+// line は線で、dot は塗りつぶしで描く
+type Glyph = { line: string, dot: string }
+
+// cx と cy は、記号の左端のマスの中心。u は1マスの幅を44とした時の、1の長さ
+fn glyphOf(symbol: Symbol, cx: number, cy: number, u: number) -> Glyph = match symbol {
+  case CastOn => lines(upright(cx, cy, u)),
+  case Knit => lines(upright(cx, cy, u)),
+  case Purl => lines(level(cx, cy, 10, u)),
+  case TwistedKnit => lines(twist(cx, cy, u)),
+  case TwistedPurl => lines(`${twist(cx, cy - 2 * u, u)}${under(cx, cy, u)}`),
+  case Slip => lines(vee(cx, cy, u)),
+  case Float => lines(`${vee(cx, cy - 2 * u, u)}${under(cx, cy, u)}`),
+  case YarnOver => lines(ring(cx, cy, 8, u)),
+  case BackwardLoop => lines(`${from(cx, cy, -10, 7, u)}${by("h", 20, u)}${from(cx, cy, 4, 7, u)}c${n2(7 * u)} ${n2(-5 * u)} ${n2(5 * u)} ${n2(-15 * u)} ${n2(-3 * u)} ${n2(-15 * u)}c${n2(-7 * u)} 0 ${n2(-9 * u)} ${n2(9 * u)} ${n2(-2 * u)} ${n2(10 * u)}`),
+  case RightIncrease => lines(`${upright(cx, cy, u)}${branch(cx, cy, 1, u)}`),
+  case LeftIncrease => lines(`${upright(cx, cy, u)}${branch(cx, cy, -1, u)}`),
+  case PurlRightIncrease => lines(`${upright(cx, cy - 2 * u, u)}${branch(cx, cy - 2 * u, 1, u)}${under(cx, cy, u)}`),
+  case PurlLeftIncrease => lines(`${upright(cx, cy - 2 * u, u)}${branch(cx, cy - 2 * u, -1, u)}${under(cx, cy, u)}`),
+  case Ssk => lines(overlap(cx, cy, 1, u)),
+  case K2tog => lines(overlap(cx, cy, -1, u)),
+  case Ssp => lines(`${overlap(cx, cy - 3 * u, 1, u)}${under(cx, cy, u)}`),
+  case P2tog => lines(`${overlap(cx, cy - 3 * u, -1, u)}${under(cx, cy, u)}`),
+  case Sk2p => lines(`${overlap(cx, cy, 1, u)}${leg(cx, cy, u)}`),
+  case Cdd => lines(centered(cx, cy, u)),
+  case K3tog => lines(`${overlap(cx, cy, -1, u)}${leg(cx, cy, u)}`),
+  case PurlSk2p => lines(`${overlap(cx, cy - 3 * u, 1, u)}${leg(cx, cy - 3 * u, u)}${under(cx, cy, u)}`),
+  case PurlCdd => lines(`${centered(cx, cy - 3 * u, u)}${under(cx, cy, u)}`),
+  case PurlK3tog => lines(`${overlap(cx, cy - 3 * u, -1, u)}${leg(cx, cy - 3 * u, u)}${under(cx, cy, u)}`),
+  case BindOff => Glyph(line="", dot=ring(cx, cy, 7, u)),
+  case PurlBindOff => Glyph(line=under(cx, cy, u), dot=ring(cx, cy - 2 * u, 7, u)),
+  case RightCross(right, left, rightPurl, leftPurl) => lines(`${strands(cx, cy, right + left, 0, right, left, rightPurl, true, u)}${strands(cx, cy, right + left, right, left, -1 * right, leftPurl, false, u)}`),
+  case LeftCross(right, left, rightPurl, leftPurl) => lines(`${strands(cx, cy, right + left, right, left, -1 * right, leftPurl, true, u)}${strands(cx, cy, right + left, 0, right, left, rightPurl, false, u)}`),
+}
+
+fn lines(d: string) -> Glyph = Glyph(line=d, dot="")
+fn from(cx: number, cy: number, dx: number, dy: number, u: number) -> string = `M${n2(cx + dx * u)} ${n2(cy + dy * u)}`
+fn by(command: string, length: number, u: number) -> string = `${command}${n2(length * u)}`
+fn to(dx: number, dy: number, u: number) -> string = `l${n2(dx * u)} ${n2(dy * u)}`
+
+fn upright(cx: number, cy: number, u: number) -> string = `${from(cx, cy, 0, -10, u)}${by("v", 20, u)}`
+fn level(cx: number, cy: number, half: number, u: number) -> string = `${from(cx, cy, -1 * half, 0, u)}${by("h", half * 2, u)}`
+// 裏目の仲間に付ける、下の横線
+fn under(cx: number, cy: number, u: number) -> string = level(cx, cy + 12 * u, 9, u)
+fn leg(cx: number, cy: number, u: number) -> string = `${from(cx, cy, 0, 0, u)}${by("v", 10, u)}`
+fn vee(cx: number, cy: number, u: number) -> string = `${from(cx, cy, -8, -9, u)}${to(8, 18, u)}${to(8, -18, u)}`
+fn ring(cx: number, cy: number, r: number, u: number) -> string = `${from(cx, cy, -1 * r, 0, u)}a${n2(r * u)} ${n2(r * u)} 0 1 0 ${n2(r * 2 * u)} 0a${n2(r * u)} ${n2(r * u)} 0 1 0 ${n2(-2 * r * u)} 0z`
+fn twist(cx: number, cy: number, u: number) -> string = `${from(cx, cy, -7, 10, u)}c${n2(16 * u)} ${n2(-7 * u)} ${n2(16 * u)} ${n2(-20 * u)} ${n2(7 * u)} ${n2(-20 * u)}c${n2(-9 * u)} 0 ${n2(-9 * u)} ${n2(13 * u)} ${n2(7 * u)} ${n2(20 * u)}`
+fn branch(cx: number, cy: number, side: number, u: number) -> string = `${from(cx, cy, 0, 3, u)}q${n2(8 * side * u)} ${n2(-1 * u)} ${n2(9 * side * u)} ${n2(-11 * u)}`
+// 入の形（side が1）と、人の形（side が-1）。長い線が、手前になる目
+fn overlap(cx: number, cy: number, side: number, u: number) -> string = `${from(cx, cy, -9 * side, -10, u)}${to(18 * side, 20, u)}${from(cx, cy, 0, 0, u)}${to(-9 * side, 10, u)}`
+fn centered(cx: number, cy: number, u: number) -> string = `${upright(cx, cy, u)}${from(cx, cy, 0, -5, u)}${to(-10, 15, u)}${from(cx, cy, 0, -5, u)}${to(10, 15, u)}`
+
+// 交差で一緒に動く目の線。first は下の段での、記号の右端からのマス。move だけ左へ動く。奥を通る目は、真ん中を空ける
+fn strands(cx: number, cy: number, width: number, first: number, count: number, move: number, purl: bool, over: bool, u: number) -> string = range(count).map(n => strand(cx + (width - 1 - first - n) * 44 * u, cy, move * 44, purl, over, u)).join("")
+fn strand(foot: number, cy: number, move: number, purl: bool, over: bool, u: number) -> string:
+  let line = over ? `${from(foot, cy, 0, 11, u)}${to(-1 * move, -22, u)}` : `${from(foot, cy, 0, 11, u)}${to(-0.3 * move, -6.6, u)}${from(foot, cy, -1 * move, -11, u)}${to(0.3 * move, 6.6, u)}`
+  `${line}${purl ? level(foot - move * u, cy - 13 * u, 6, u) : ""}`
+
+// === 1段ぶんの線 ===
+
+type RowInk = { grid: string, tens: string, lines: string, dots: string, torn: string }
+
+// 段の左上を原点にして描く
+fn rowInk(sheet: Sheet, row: Row, number: number, start: number) -> RowInk:
+  let stitches = placed(row, start)
+  let u = sheet.wide / 44
+  let glyphs = stitches.map(p => glyphOf(p.stitch.symbol, leftOf(sheet, p.column, p.width) + sheet.wide / 2, sheet.tall / 2, u))
+  RowInk(
+    grid=rowGrid(sheet, stitches),
+    tens=rowTens(sheet, number, start, start + widthOf(row.stitches)),
+    lines=glyphs.map(g => g.line).join(""),
+    dots=glyphs.map(g => g.dot).join(""),
+    torn=stitches.filter(p => p.stitch.torn != none).map(p => `M${n2(leftOf(sheet, p.column, p.width))} 0h${n2(14 * u)}l${n2(-14 * u)} ${n2(14 * u)}z`).join(""))
+
+fn rowGrid(sheet: Sheet, stitches: Placed[]) -> string = `M${n2(stitches.slice(-1).map(p => leftOf(sheet, p.column, p.width)).at(0) ?? 0)} 0H${n2(stitches.slice(0, 1).map(p => leftOf(sheet, p.column, 0)).at(0) ?? 0)}${stitches.map(p => `M${n2(leftOf(sheet, p.column, p.width))} 0v${n2(sheet.tall)}`).join("")}`
+
+// 10目と10段ごとの、少し濃い線
+fn rowTens(sheet: Sheet, number: number, start: number, end: number) -> string:
+  let across = number % 10 == 0 ? `M${n2(leftOf(sheet, end, 0))} 0H${n2(leftOf(sheet, start, 0))}` : ""
+  `${across}${range(max(0, floor((end - 2) / 10) + 1)).map(n => n * 10 + 1).filter(c => c > start && c < end).map(c => `M${n2(leftOf(sheet, c, 0))} 0v${n2(sheet.tall)}`).join("")}`
+
+// 地糸でない糸のマス
+fn rowDye(sheet: Sheet, row: Row, start: number, yarn: number) -> string = placed(row, start).filter(p => p.stitch.yarn == yarn).map(p => box(leftOf(sheet, p.column, p.width), 0, p.width * sheet.wide, sheet.tall)).join("")
+fn box(x: number, y: number, width: number, height: number) -> string = `M${n2(x)} ${n2(y)}h${n2(width)}v${n2(height)}h${n2(-1 * width)}z`
+
+// === 編み地のまわりと、囲み ===
+
+type Span = { row: number, right: number, left: number }
+
+fn outline(sheet: Sheet, rows: Row[], right: Edge) -> string:
+  let spans = rows.map((r, i) => Span(row=i + 1, right=startOf(right, i + 1), left=startOf(right, i + 1) + widthOf(r.stitches) - 1))
+  let up = spans.map(e => `H${n2(leftOf(sheet, e.right, 0))}V${n2(topOf(sheet, e.row))}`).join("")
+  let down = spans.map((e, i) => spans.at(-1 - i) ?? e).map(e => `H${n2(leftOf(sheet, e.left, 1))}V${n2(topOf(sheet, e.row) + sheet.tall)}`).join("")
+  spans.isEmpty() ? "" : `M${n2(leftOf(sheet, spans.at(0)?.left ?? 1, 1))} ${n2(sheetTall(sheet))}${up}${down}z`
+
+fn blockBox(sheet: Sheet, block: Block) -> string = box(leftOf(sheet, block.column, block.columns), topOf(sheet, block.row + block.rows - 1), block.columns * sheet.wide, block.rows * sheet.tall)

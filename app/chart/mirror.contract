@@ -1,0 +1,117 @@
+use { Symbol, loopsUsed, loopsMade, mirrorOf } from "./symbol.contract"
+use { Loop, Stitch, Row, plain, castOn, addRow, addShortRow, loopsOf, needleAfter, many, reversed, rowAt, stitchesAt, restOf, notices, sentences } from "./fabric.contract"
+use { Edge, Drop, stepsOf } from "./shape.contract"
+
+// 編み地全体の左右反転。domain/mirror.sou を写したもの。
+// 端で2目以上減らす段と増やす段は、映すと編み始めと編み終わりが入れ替わるので、1段ずらして編み始めの側へ戻す。
+
+fn mirrored(rows: Row[]) -> Row[]:
+  let flipped = range(rows.length).map(i => mirrorAt(rows, i)).flat()
+  range(flipped.length).map(i => increasesMoved(flipped, i)).flat()
+
+// i 段めの答えは、もとの図の i 段めと、その上下の段だけから決まる
+fn mirrorAt(rows: Row[], i: number) -> Row[] = rowAt(rows, i).map(row => row with { rightRest: row.leftRest, leftRest: row.rightRest, stitches: dropsMoved(rows, i, flip(row.stitches, stitchesAt(rows, i - 1))) })
+
+// 下の段で何本も渡すのは交差だけ。その輪につながる目は、右から何本目かも入れ替える
+fn flip(stitches: Stitch[], below: Stitch[]) -> Stitch[]:
+  let crosses = below.filter(s => loopsMade(s.symbol) >= 2)
+  reversed(stitches).map(s => s with { symbol: mirrorOf(s.symbol), parents: s.parents.map((p, n) => flipLoop(s.parents.at(-1 - n) ?? p, crosses)) })
+fn flipLoop(loop: Loop, crosses: Stitch[]) -> Loop = loop with { nth: sum(crosses.filter(c => c.id == loop.stitch).map(c => loopsMade(c.symbol) - 1)) + 2 - loop.nth }
+
+fn isBindOff(symbol: Symbol) -> bool = loopsMade(symbol) == 0
+fn isPlain(stitch: Stitch) -> bool = loopsUsed(stitch.symbol) == 1 && loopsMade(stitch.symbol) == 1
+
+// 端に続く伏せ目の数。1目だけの伏せ目と、段を全部伏せる伏せ止めは動かさない
+fn edgeBindOffs(fromEdge: Stitch[]) -> number:
+  let run = fromEdge.map(s => isBindOff(s.symbol)).indexOf(false)
+  run >= 2 ? run : 0
+
+fn turnsAt(rows: Row[], i: number) -> bool = i >= 0 && rows.slice(i, i + 2).map(r => r.direction).join(">") == "右から左>左から右" && sum(rows.slice(i, i + 2).map(r => restOf(r))) == 0
+
+// 映した図の左端で上の段へ移す数と、右端で下の段へ移す数。反転する前の図では左右が逆
+fn upFrom(rows: Row[], i: number) -> number = turnsAt(rows, i) ? edgeBindOffs(stitchesAt(rows, i)) : 0
+fn downFrom(rows: Row[], i: number) -> number:
+  let run = edgeBindOffs(reversed(stitchesAt(rows, i)))
+  turnsAt(rows, i - 1) && reversed(stitchesAt(rows, i - 1)).slice(0, run).every(s => isPlain(s)) ? run : 0
+
+fn dropsMoved(rows: Row[], i: number, flipped: Stitch[]) -> Stitch[]:
+  let upOut = upFrom(rows, i)
+  let upIn = i > 0 ? upFrom(rows, i - 1) : 0
+  let downOut = downFrom(rows, i)
+  let downIn = downFrom(rows, i + 1)
+  let changed = flipped.map((s, n) => n < downIn ? s with { symbol: Symbol.BindOff } : n >= flipped.length - upOut ? s with { symbol: Symbol.Knit } : s)
+  let lifted = reversed(stitchesAt(rows, i - 1)).slice(-1 * upIn)
+  changed.slice(downOut).concat(upIn == 0 ? [] : lifted.map(s => s with { id: s.id + 100000, symbol: mirrorOf(s.symbol), parents: [Loop(stitch=s.id, nth=1)] }))
+
+// 端で2目以上を巻き目で増やす段も、組になる段へ移して元の側に戻す
+fn increasesMoved(rows: Row[], i: number) -> Row[]:
+  let lower = turnsAt(rows, i)
+  let upper = turnsAt(rows, i - 1)
+  let first = lower ? i : i - 1
+  let rightLower = lowerEdge(stitchesAt(rows, first), stitchesAt(rows, first + 1))
+  let rightUpper = upperEdge(stitchesAt(rows, first), stitchesAt(rows, first + 1))
+  let placed = lower ? reversed(lowerEdge(reversed(rightLower), reversed(rightUpper))) : reversed(upperEdge(reversed(rightLower), reversed(rightUpper)))
+  rowAt(rows, i).map(row => lower || upper ? row with { stitches: placed } : row)
+
+fn edgeIncreases(fromEdge: Stitch[]) -> number:
+  let run = fromEdge.map(s => s.symbol == Symbol.BackwardLoop).indexOf(false)
+  run >= 2 ? run : 0
+fn raised(lower: Stitch[], upper: Stitch[]) -> number:
+  let run = edgeIncreases(lower)
+  edgeIncreases(upper) == 0 && upper.slice(0, run).every(s => isPlain(s)) ? run : 0
+fn lowered(lower: Stitch[], upper: Stitch[]) -> number = edgeIncreases(lower) == 0 ? edgeIncreases(upper) : 0
+fn lowerEdge(lower: Stitch[], upper: Stitch[]) -> Stitch[] = upper.slice(0, lowered(lower, upper)).map(s => s with { id: s.id + 200000 }).concat(lower.slice(raised(lower, upper)))
+fn upperEdge(lower: Stitch[], upper: Stitch[]) -> Stitch[]:
+  let up = raised(lower, upper)
+  let down = lowered(lower, upper)
+  let beside = upper.slice(down, down + 1).some(s => s.symbol == Symbol.Purl) ? Symbol.Purl : Symbol.Knit
+  upper.map((s, n) => n < up ? s with { symbol: Symbol.BackwardLoop, parents: [] } : n < down ? s with { symbol: beside, parents: [Loop(stitch=s.id + 200000, nth=1)] } : s)
+
+// first 段めから count 段の答え。上下2段だけを見れば決まるので、大きい編み地は何段かずつ分けて計算できる
+fn mirroredPart(rows: Row[], first: number, count: number) -> Row[]:
+  let below = min(2, first - 1)
+  mirrored(rows.slice(first - 1 - below, first + count + 1)).slice(below, below + count)
+
+// 2目以上を伏せる段は1段ずれたので、端の数字も合わせる。by は、ずれた向き
+fn movedDrops(edge: Edge, by: number, lastRow: number) -> Edge:
+  let drops = edge.drops.map(d => d.count >= 2 ? d with { row: d.row - by } : d)
+  drops == edge.drops ? edge : edge with { drops: drops, steps: stepsOf(drops, lastRow) }
+
+// === 必須テスト3 交差編みと左右反転。文章は domain/samples.examples.sou のまま ===
+
+fn cable() -> Row[]:
+  let first = castOn(12, 1)
+  let second = addRow(first, many(Symbol.Knit, 12), 13)
+  let third = addRow(second, many(Symbol.BindOff, 3).concat([Symbol.Knit, Symbol.RightCross(2, 2, false, false), Symbol.Ssk, Symbol.Knit, Symbol.Knit]), 25)
+  let fourth = addRow(third, many(Symbol.Knit, 8), 33)
+  [first, second, third, fourth, addRow(fourth, [Symbol.Ssk].concat(many(Symbol.Knit, 6)), 41)]
+
+assert notices(cable()).length === 0
+assert notices(mirrored(cable())).length === 0
+assert sentences(mirrored(cable())) == [
+  "1段め（表を見て）: 作り目×12",
+  "2段め（裏を見て）: 裏目×12",
+  "3段め（表を見て）: 表目×2、左上2目一度、左上2目交差、表目×4",
+  "4段め（裏を見て）: 裏目の伏せ目×3、裏目×8",
+  "5段め（表を見て）: 表目×6、左上2目一度",
+]
+assert sentences(mirrored(mirrored(cable()))) == sentences(cable())
+
+fn widening() -> Row[]:
+  let first = castOn(4, 1)
+  let second = addRow(first, many(Symbol.Knit, 4), 5)
+  let third = addRow(second, [Symbol.Knit, Symbol.Knit, Symbol.Ssk, Symbol.YarnOver, Symbol.BackwardLoop, Symbol.BackwardLoop], 9)
+  let fourth = addRow(third, many(Symbol.Knit, 6), 15)
+  [first, second, third, fourth, addRow(fourth, many(Symbol.Knit, 6), 21)]
+
+assert notices(mirrored(widening())).length === 0
+assert sentences(mirrored(widening())) == [
+  "1段め（表を見て）: 作り目×4",
+  "2段め（裏を見て）: 裏目×4",
+  "3段め（表を見て）: 掛け目、左上2目一度、表目×2",
+  "4段め（裏を見て）: 裏目×4、巻き目×2",
+  "5段め（表を見て）: 表目×6",
+]
+assert sentences(mirrored(mirrored(widening()))) == sentences(widening())
+assert range(5).map(i => mirroredPart(cable(), i + 1, 1)).flat() == mirrored(cable())
+assert range(5).map(i => mirroredPart(widening(), i + 1, 1)).flat() == mirrored(widening())
