@@ -33,9 +33,10 @@ final class PaperModule: ExactModule {
       isWaiting = false
       finished.resume(with: result)
     }
-    sheet.completionWithItemsHandler = { activity, isDone, _, error in
-      // 送り先を1つやめただけなら、共有の画面はまだ開いている。閉じた時に、もう一度呼ばれる
-      if activity != nil, !isDone, error == nil { return }
+    sheet.completionWithItemsHandler = { [weak sheet] activity, isDone, _, error in
+      // 送り先を1つやめただけで、共有の画面がまだ開いているなら、閉じた時にもう一度呼ばれる
+      let isOpen = sheet?.presentingViewController != nil && sheet?.isBeingDismissed == false
+      if activity != nil, !isDone, error == nil, isOpen { return }
       finish(error.map { .failure($0) } ?? .success(isDone))
     }
     screen.present(sheet, animated: true)
@@ -57,7 +58,8 @@ final class PaperModule: ExactModule {
 // MARK: - PDF
 
 private func savedPdf(_ pages: String, name: String) throws -> URL {
-  let safeName = name.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: " ")
+  // 長すぎる名前では、ファイルを作れない
+  let safeName = String(name.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: " ").prefix(60))
   let file = FileManager.default.temporaryDirectory
     .appendingPathComponent(safeName.isEmpty ? "編み図" : safeName).appendingPathExtension("pdf")
   try UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842))
