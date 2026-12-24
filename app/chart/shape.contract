@@ -58,9 +58,11 @@ fn startsAt(rows: Row[], row: number, side: Side) -> bool:
 fn topDrop(edge: Edge) -> number = edge.drops.at(-1)?.row ?? 0
 
 // 作り目と目数の違う段。端から何目めかが段ごとに変わるので、これがあると形に切れない
-fn unevenRows(rows: Row[]) -> number[]:
+// いちばん上の段は、そこで編み終わるなら、上へ渡す数が違ってもよい（伏せ止め）
+fn unevenRows(rows: Row[], right: Edge, left: Edge, height: number) -> number[]:
   let made = rows.at(0)?.made ?? 0
-  range(rows.length).map(i => i + 1).filter(number => number > 1 && rowAt(rows, number - 1).some(r => r.width != made || r.used != made || r.made != made))
+  let isLast = height == rows.length && droppedAt(right, height) + droppedAt(left, height) == 0
+  range(rows.length).map(i => i + 1).filter(number => number > 1 && rowAt(rows, number - 1).some(r => r.width != made || r.used != made || r.made != made && !(isLast && number == height)))
 
 fn cutCells(edge: Edge, row: number) -> number = droppedBefore(edge, row) + (droppedAt(edge, row) == 1 ? edge.keep + 2 : droppedAt(edge, row))
 

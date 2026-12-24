@@ -235,3 +235,20 @@ test "消して30日たった作品は、ファイルごと無くなる":
   clock +3000
   expect tree missing "restore-3"
   expect sent removeFile times == 2
+
+test "新しい作品に、消している途中の番号を使っても、その作品は消えない":
+  answer call "loadFiles" with "=== chart-2-1\namizu 1\n1\n1\n\n\nfl co co\n=== chart-3-1\namizu 1\n1\n1\n\n\nfl co co\n=== work-2\namizu 1\nwork\t2\t手袋\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\n=== work-3\namizu 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t-9999999999\t1\nchart\t1\t甲\t"
+  answer call "saveFile" with true
+  answer call "removeFile" with true
+  clock +100
+  tap "new-work"
+  tap "done"
+  clock +3000
+  expect sent removeFile times == 0
+  expect sent saveFile times == 2
+
+test "作品を全部消した後も、見本は戻らない":
+  answer call "loadFiles" with "=== begun\namizu 1\n"
+  clock +200
+  expect tree has "new-work"
+  expect tree missing "work-1"

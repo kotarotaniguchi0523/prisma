@@ -86,6 +86,7 @@ component ChartEditor(symbol: Symbol, yarn: number, erasing: bool, setSymbol: ac
   }
 
   action show(chartId: number):
+    follow([])
     putWork(work with { shown: chartId })
   action undo:
     if !busy:

@@ -242,7 +242,7 @@ fn shapeTo(square: Fabric, right: Step[], left: Step[], keep: number) -> Shaping
   let onLeft = aligned(edgeOf(left, keep), Side.Left, square.rows)
   // いちばん上の減らし目を1段ずらした時は、その段も要る
   let height = max(max(square.rows.length, 1 + max(rowsOf(right), rowsOf(left))), max(topDrop(onRight), topDrop(onLeft)))
-  Shaping(right=onRight, left=onLeft, height=height, uneven=unevenRows(square.rows), unfit=unfit(square.rows.at(0)?.width ?? 0, height, onRight, onLeft))
+  Shaping(right=onRight, left=onLeft, height=height, uneven=unevenRows(square.rows, onRight, onLeft, height), unfit=unfit(square.rows.at(0)?.width ?? 0, height, onRight, onLeft))
 
 // === 何段かずつ進める ===
 

@@ -2,7 +2,7 @@ use { Symbol, cellsWide } from "./symbol.contract"
 use { Notice, Spot, Stitch, castOn, turned, plain, reconnected, notices, many, sentences, filled, markOf } from "./fabric.contract"
 use { At, Step, Fabric, Repeat, Block, fabricOf } from "./shape.contract"
 use { Edit, Job, applied, started, advanced, finished, result, insertAbove, removeAt, drawOn, shapeTo, refusalOf } from "./edit.contract"
-use { SavedFile, openedOn, openingOf, wroteOn, writingOf } from "./saved.contract"
+use { SavedFile, openedOn, openingOf, wroteOn, writingOf, rowIn, rowText } from "./saved.contract"
 use { Chart, Version, Work, baseYarn, castOnly, chartOf, dyedYarns, edited, newWork } from "./work.contract"
 
 // 見本の作品と、見本を使った確かめ。編集画面は、ここの作品から始まる
@@ -128,6 +128,13 @@ assert sentences(reopened(mixed()).rows) == sentences(mixed().rows)
 assert reopened(mixed()).rows.map(r => r.stitches.map(s => s.spot)) == mixed().rows.map(r => r.stitches.map(s => s.spot))
 assert reopened(mixed()).rows.map(r => r.stitches.map(s => s.torn)) == mixed().rows.map(r => r.stitches.map(s => s.torn))
 assert reopened(mixed()).rows.map(r => r.start) == mixed().rows.map(r => r.start)
+// 目のない段も、同じ記号が長く続く段も、そのまま開ける
+fn closed() -> Fabric = fabricOf([castOn(4, 1), filled(castOn(1, 1), many(Symbol.BindOff, 4).map(s => plain(0, s))), filled(castOn(1, 1), [])], 4000)
+assert sentences(reopened(closed()).rows) == sentences(closed().rows)
+assert rowIn(rowText(filled(castOn(1, 1), many(Symbol.Purl, 70).concat(many(Symbol.Knit, 70)).concat(many(Symbol.Slip, 60)).map(s => plain(0, s)))), 2).names == ["裏目", "表目", "すべり目"]
+// 伏せ止めで終わる編み地も、上に段を足さなければ形に切れる
+assert shapeTo(tiled([many(Symbol.Knit, 6), many(Symbol.Knit, 6), many(Symbol.BindOff, 6)], 1, 1, 0, 0), [Step.Narrow(2, 1, 1)], [], 1).uneven == []
+assert shapeTo(tiled([many(Symbol.Knit, 6), many(Symbol.Knit, 6), many(Symbol.BindOff, 6)], 1, 1, 0, 0), [Step.Narrow(2, 1, 2)], [], 1).uneven == [4]
 assert reopened(mixed()).repeats == mixed().repeats
 assert reopened(mixed()).left == mixed().left
 assert notices(reopened(mixed()).rows) == notices(mixed().rows)

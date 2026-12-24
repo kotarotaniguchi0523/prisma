@@ -2,7 +2,7 @@ use { Edit, Job, started, advanced, finished, result } from "./chart/edit.contra
 use Chart, Work, shownChart, edited, newWork, withChart, nextChartId, castOnly, chartOf, cardOf from "./chart/work.contract"
 use { samples } from "./chart/samples.contract"
 use { At } from "./chart/shape.contract"
-use Opening, Writing, chartFile, filesIn, filesOf, isReadable, openedOn, openingOf, withoutExpired, workFile, workText, worksIn, writingOf, written, wroteOn from "./chart/saved.contract"
+use Opening, Writing, chartFile, filesIn, filesOf, begunFile, begunText, isReadable, openedOn, openingOf, withoutExpired, workFile, workText, worksIn, writingOf, written, wroteOn from "./chart/saved.contract"
 use { Shelf } from "./ui/shelf.contract"
 use { loadFiles, saveFile, removeFile } from "local/store"
 use { WorkList } from "./screens/list.contract"
@@ -43,26 +43,35 @@ component App:
   state opening: Opening? = none
   state isOpen = false
   state unreadable = false
+  state isFirst = false
   // まだ書いていないファイルの名前。同じ名前は1つだけ
   state unsaved: string[] = []
   state writing: Writing? = none
   // いま送っているファイル。書けなかったら、unsaved に戻す
   state sending = ""
   state couldNotSave = false
+  // 書き終えた時に、次のファイルが待っていた。待たずに続けて書く
+  state hasMore = false
   // 30日たって消すファイル
   state expired: string[] = []
 
+  // 右下から見せ終わった図。一覧に戻ったら空に戻す
+  state placed = ""
+
   resource clock = exactTime() as shape Clock
   mutation stored as shape string then startOpening
-  mutation saved as shape bool on failed(e):
+  mutation saved as shape bool then saveMore on failed(e):
     unsaved = [sending].concat(unsaved.filter(n => n != sending))
     couldNotSave = true
+    hasMore = false
   mutation removed as shape bool
 
   derive shelf = failed(stored) || unreadable ? Shelf.Unreadable : !isOpen ? Shelf.Reading : couldNotSave ? Shelf.NotSaved : Shelf.Saved
+  derive canSave = !unsaved.isEmpty() && writing == none && !pending(saved) && !pending(removed) && !couldNotSave
   derive openId = parseNumber(params(nav, "id").at(0) ?? "") ?? 0
   derive work = works.filter(w => w.id == openId).concat(works).at(0) ?? newWork(0, "", castOnly(1))
   derive chart = shownChart(work)
+  derive viewed = `${openId} ${chart.id}`
   // 部品の中の derive は、読むたびに計算し直される。大きい図の見本が遅くならないように、ここで求めておく
   derive cards = works.filter(w => w.erasedAt == none).map(w => cardOf(w))
   derive busy = working != none || !isOpen
@@ -78,8 +87,10 @@ component App:
   action eraseChart:
     putChart(chart with { erasedAt: some(clock.epochAtZero + performanceNow()) })
 
-  // 図を先に書く。途中で止まっても、作品のファイルが、まだない図を指さないようにするため
+  // 図を先に、作品を後に渡す（filesOf の順）
   action save(names: string[]):
+    // 無くした作品と同じ番号の新しい作品を、消してしまわないようにする
+    expired = expired.filter(n => !names.includes(n))
     unsaved = unsaved.filter(n => !names.includes(n)).concat(names)
     couldNotSave = false
   action saveAgain:
@@ -88,6 +99,8 @@ component App:
     sending = name
     writing = none
     send saved = saveFile(name=name, text=text)
+  action saveMore:
+    hasMore = !unsaved.isEmpty()
   action saveNext:
     let name = unsaved.at(0) ?? ""
     unsaved = unsaved.slice(1)
@@ -95,7 +108,10 @@ component App:
       case some(w)
         sendFile(name, workText(w))
       case none
-        writing = works.map(w => w.charts.filter(c => chartFile(w.id, c.id) == name)).flat().map(c => writingOf(name, c.now)).at(0)
+        if name == begunFile():
+          sendFile(name, begunText())
+        else:
+          writing = works.map(w => w.charts.filter(c => chartFile(w.id, c.id) == name)).flat().map(c => writingOf(name, c.now)).at(0)
   action keepWriting:
     match writing:
       case some(w)
@@ -110,13 +126,14 @@ component App:
   action startOpening:
     let files = filesIn(stored ?? "")
     unreadable = !isReadable(files)
+    isFirst = files.isEmpty()
     if isReadable(files):
       opening = some(openingOf(files))
   // 初めて開いた時は、見本を置く
   action placeSamples:
-    let placed = samples()
-    works = placed
-    unsaved = placed.map(w => filesOf(w)).flat()
+    let first = samples()
+    works = first
+    unsaved = first.map(w => filesOf(w)).flat().concat([begunFile()])
   action placeWorks(opened: Work[]):
     let kept = withoutExpired(opened, clock.epochAtZero + performanceNow())
     let keptFiles = kept.map(w => filesOf(w)).flat()
@@ -129,7 +146,7 @@ component App:
         if next.left.isEmpty():
           opening = none
           isOpen = true
-          if next.works.isEmpty():
+          if isFirst:
             placeSamples()
           else:
             placeWorks(worksIn(next))
@@ -143,12 +160,16 @@ component App:
   action removeNext:
     send removed = removeFile(name=expired.at(0) ?? "")
     expired = expired.slice(1)
-  // 図が画面より大きい時は、編み始めの右下から見せる
+  // 図が画面より大きい時は、編み始めの右下から見せる。設定などから戻った時は、見ていた所のままにする
   action showStart:
+    placed = viewed
     scrollIntoView("chart-start", block="end", inline="end")
+  action leaveChart:
+    placed = ""
   action proceed(next: Working):
     if finished(next.job):
       working = none
+      trail = []
       works = delivered(works, next)
       save([chartFile(next.work, next.into.id), workFile(next.work)])
     else:
@@ -187,13 +208,18 @@ component App:
   task openSteps when opening != none:
     every(frame, keepOpening)
   // 続けて直している間に何度も書かないように、少し待ってから書く
-  task saveSoon when !unsaved.isEmpty() && writing == none && !pending(saved) && !couldNotSave:
+  task saveSoon when canSave && !hasMore:
     after(500, saveNext)
+  task saveRest when canSave && hasMore:
+    after(1, saveNext)
   task writeSteps when writing != none:
     every(frame, keepWriting)
-  task startAtCastOn when isOpen && top(nav).name == "work" key=`${openId} ${chart.id}`:
+  // 新しい図は、段がそろってから見せる
+  task placeAtStart when !busy && top(nav).name == "work" && placed != viewed:
     after(50, showStart)
-  task removeSoon when !expired.isEmpty() && !pending(removed):
+  task leaveSoon when top(nav).name == "home" && placed != "":
+    after(1, leaveChart)
+  task removeSoon when !expired.isEmpty() && !pending(removed) && !pending(saved):
     after(500, removeNext)
 
   provide:
