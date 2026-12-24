@@ -29,12 +29,12 @@ component Export(id: string):
   action close:
     nav = back(nav)
   view:
-    column navigationBar="none" navigationPresentation="modal" width="100%" height="100%":
+    column navigationBar="none" navigationPresentation="modal" position="absolute" inset=0:
       Sheet(title="書き出し", done="PDF にする", off=true, on=close, close=close):
         row gap=8:
           Key(label="見ている図だけ", on=setAll(false), id="this", chosen=!all)
           Key(label="全部の図", on=setAll(true), id="all", chosen=all)
-        column border-radius="radius.card" background-color="panel.raised" border-width=1 border-color="rule":
+        column border-radius="radius.card" background-color="panel.raised" border-style="solid" border-width=1 border-color="rule":
           Switch(label="段と目の数字", note="", value=numbers, on=setNumbers, id="numbers")
           Switch(label="記号の説明", note="", value=legend, on=setLegend, id="legend")
           Switch(label="編み方の文章", note="", value=words, on=setWords, id="words")
@@ -47,7 +47,7 @@ component Paper(work: Work, chart: Chart, numbers: bool, legend: bool, words: bo
   derive whole = sheetOf(fabric.rows, fabric.right, work.ratio, 1)
   derive sheet = sheetOf(fabric.rows, fabric.right, work.ratio, min(0.6, 480 / max(1, whole.columns * whole.wide)))
   view:
-    column gap=16 padding=32 background-color="paper" border-width=1 border-color="rule" align-items="center":
+    column gap=16 padding=32 background-color="paper" border-style="solid" border-width=1 border-color="rule" align-items="center":
       text `${work.name}　${chart.name}` font-size=17 font-weight=600 color="ink"
       ChartSheet(fabric=fabric, sheet=sheet, yarns=work.yarns, marks=work.marks)
       if legend:

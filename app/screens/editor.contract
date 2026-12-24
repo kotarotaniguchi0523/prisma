@@ -152,20 +152,20 @@ component Editor(id: string):
     putChart(chart with { now: chart.now with { sketch: drawing } })
 
   view:
-    column navigationBar="none" width="100%" height="100%" background-color="desk":
+    column navigationBar="none" position="absolute" inset=0 background-color="desk":
       TopBar(work=work, chart=chart, close=close, show=show, add=addChart, undo=undo, redo=redo, settings=openSettings, share=openExport)
       row flex=1 min-height=0:
-        column width=72 flex-shrink=0 padding="12px 8px" gap=8 background-color="panel" border-right-width=1 border-right-color="rule":
+        column width=72 flex-shrink=0 padding="12px 8px" gap=8 background-color="panel" border-right-style="solid" border-right-width=1 border-right-color="rule":
           ToolKey(label="記号", chosen=tool == Tool.Symbols, on=start(Doing.Drawing), id="tool-symbols", d="M6 6L18 18M18 6L12 12L6 18")
           ToolKey(label="糸の色", chosen=tool == Tool.Yarns, on=start(Doing.Dyeing(yarn)), id="tool-yarns", d="M12 3C7 10 5 12.500 5 15.500A7 6.500 0 0 0 19 15.500C19 12.500 17 10 12 3Z")
           ToolKey(label="下書き", chosen=tool == Tool.Sketch, on=start(Doing.Sketching), id="tool-sketch", d="M4 20L5 15L16 4L20 8L9 19ZM14 6L18 10")
           ToolKey(label="囲む", chosen=tool == Tool.Range, on=start(Doing.Enclosing), id="tool-range", d="M4 8V4H8M16 4H20V8M20 16V20H16M8 20H4V16")
           ToolKey(label="端", chosen=tool == Tool.EdgeShape, on=start(Doing.Shaping(Side.Right)), id="tool-edge", d="M6 21V12H9V8H12V4H18")
         if tool == Tool.Symbols:
-          column width=152 flex-shrink=0 background-color="panel" border-right-width=1 border-right-color="rule":
+          column width=152 flex-shrink=0 background-color="panel" border-right-style="solid" border-right-width=1 border-right-color="rule":
             SymbolPalette(symbol=symbol, on=pickSymbol)
         if tool == Tool.Yarns:
-          column width=152 flex-shrink=0 background-color="panel" border-right-width=1 border-right-color="rule":
+          column width=152 flex-shrink=0 background-color="panel" border-right-style="solid" border-right-width=1 border-right-color="rule":
             YarnPalette(yarns=work.yarns, yarn=yarn, on=pickYarn, add=addYarn)
         column flex=1 min-width=0:
           box flex=1 min-height=0 position="relative":
@@ -248,14 +248,14 @@ fn labelled(size: number, number: number) -> bool = size >= 18 || number % 5 == 
 
 component ToolKey(label: string, chosen: bool, on: action(), id: string, d: string):
   view:
-    button aria-label=label aria-pressed=chosen press=on testId=id width=56 height=56 border-radius="radius.key" background-color=(chosen ? "chosen.wash" : "panel") border-width=(chosen ? 2 : 0) border-color="chosen" flex-direction="column" display="flex" align-items="center" justify-content="center" gap=2:
+    button aria-label=label aria-pressed=chosen press=on testId=id width=56 height=56 border-radius="radius.key" background-color=(chosen ? "chosen.wash" : "panel") border-style="solid" border-width=(chosen ? 2 : 0) border-color="chosen" flex-direction="column" display="flex" align-items="center" justify-content="center" gap=2:
       svg width=24 height=24 aria-hidden=true:
         path d=d fill="none" stroke=(chosen ? "chosen" : "ink") stroke-width=1.8 stroke-linecap="round" stroke-linejoin="round"
       text label font-size=12 font-weight=(chosen ? 600 : 400) color=(chosen ? "chosen" : "ink")
 
 component TopBar(work: Work, chart: Chart, close: action(), show: action(number), add: action(), undo: action(), redo: action(), settings: action(), share: action()):
   view:
-    row height=56 flex-shrink=0 padding="0 16px" gap=8 align-items="center" background-color="panel" border-bottom-width=1 border-bottom-color="rule":
+    row height=56 flex-shrink=0 padding="0 16px" gap=8 align-items="center" background-color="panel" border-bottom-style="solid" border-bottom-width=1 border-bottom-color="rule":
       Key(label="一覧", on=close, id="back")
       text work.name role="heading" aria-level=1 font-size=17 font-weight=700 color="ink" padding="0 12px 0 8px" white-space="nowrap"
       scroll flex=1 min-width=0 overflow-x="auto" overflow-y="hidden":
@@ -270,7 +270,7 @@ component TopBar(work: Work, chart: Chart, close: action(), show: action(number)
 
 component ZoomKeys(zoom: number, on: action(number)):
   view:
-    row position="absolute" right=16 bottom=16 border-radius="radius.key" background-color="panel" border-width=1 border-color="rule" align-items="center":
+    row position="absolute" right=16 bottom=16 border-radius="radius.key" background-color="panel" border-style="solid" border-width=1 border-color="rule" align-items="center":
       button aria-label="縮める" press=on(0.8) testId="zoom-out" width=44 height=44 display="flex" align-items="center" justify-content="center":
         text "−" font-size=20 color="ink"
       text `${round(zoom * 100)}%` font-size=13 color="ink" min-width=48 text-align="center" testId="zoom"

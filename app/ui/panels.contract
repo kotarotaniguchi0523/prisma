@@ -13,7 +13,7 @@ use { Edit, Strip } from "../chart/edit.contract"
 component Panel(title: string):
   slot
   view:
-    column height=136 flex-shrink=0 padding="12px 24px" gap=10 background-color="panel" border-top-width=1 border-top-color="rule" justify-content="center":
+    column height=136 flex-shrink=0 padding="12px 24px" gap=10 background-color="panel" border-top-style="solid" border-top-width=1 border-top-color="rule" justify-content="center":
       if title != "":
         text title role="heading" aria-level=2 font-size=15 font-weight=600 color="ink"
       children
@@ -22,7 +22,7 @@ component SymbolPanel(symbol: Symbol):
   view:
     Panel(title=""):
       row gap=20 align-items="center":
-        box width=88 height=64 border-radius="radius.key" background-color="paper" border-width=1 border-color="rule" display="flex" align-items="center" justify-content="center":
+        box width=88 height=64 border-radius="radius.key" background-color="paper" border-style="solid" border-width=1 border-color="rule" display="flex" align-items="center" justify-content="center":
           Glyph(symbol=symbol, size=(loopsUsed(symbol) > 3 ? 13 : loopsMade(symbol) > 1 ? 30 : 48))
         column gap=4:
           text nameOf(symbol) role="heading" aria-level=2 font-size=17 font-weight=600 color="ink" testId="symbol-name"
@@ -33,7 +33,7 @@ component YarnPanel(yarn: Yarn):
   view:
     Panel(title=""):
       row gap=20 align-items="center":
-        box width=88 height=64 border-radius="radius.key" background-color=tintOf(yarn.tint) border-width=1 border-color="rule"
+        box width=88 height=64 border-radius="radius.key" background-color=tintOf(yarn.tint) border-style="solid" border-width=1 border-color="rule"
         column gap=4:
           text yarn.name role="heading" aria-level=2 font-size=17 font-weight=600 color="ink"
           Quiet(words="ペンで、マスをなぞってください。編み方は変わりません。")
@@ -139,7 +139,7 @@ component NoticePanel(number: number, notice: Notice, remedies: Remedy[], apply:
     Panel(title=`${number}段め: ${noticeWords(notice)}`):
       row gap=8 align-items="center":
         for remedy, i in remedies key=remedy.name:
-          button aria-label=remedy.name press=apply(remedy) testId=`remedy-${i}` min-height=56 padding="6px 14px" gap=10 border-radius="radius.key" background-color="panel.raised" border-width=1 border-color="rule" flex-direction="row" display="flex" align-items="center":
+          button aria-label=remedy.name press=apply(remedy) testId=`remedy-${i}` min-height=56 padding="6px 14px" gap=10 border-radius="radius.key" background-color="panel.raised" border-style="solid" border-width=1 border-color="rule" flex-direction="row" display="flex" align-items="center":
             Glyph(symbol=remedy.symbol, size=32)
             column align-items="flex-start":
               text remedy.name font-size=15 color="ink"

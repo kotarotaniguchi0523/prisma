@@ -25,7 +25,8 @@ fn shownChart(work: Work) -> Chart = work.charts.filter(c => c.id == work.shown)
 fn withChart(work: Work, changed: Chart) -> Work = work with { shown: changed.id, charts: work.charts.some(c => c.id == changed.id) ? work.charts.map(c => c.id == changed.id ? changed : c) : work.charts.concat([changed]) }
 fn nextChartId(work: Work) -> number = max(0, sortBy(work.charts.map(c => c.id), n => n).at(-1) ?? 0) + 1
 
-fn edited(chart: Chart, version: Version) -> Chart = version == chart.now ? chart : chart with { now: version, past: [chart.now].concat(chart.past).slice(0, 100), future: [] }
+// 何も変わらない直しは、履歴に残さない。名札の続き番号だけは、直すたびに進む
+fn edited(chart: Chart, version: Version) -> Chart = version with { fabric: version.fabric with { nextId: chart.now.fabric.nextId } } == chart.now ? chart : chart with { now: version, past: [chart.now].concat(chart.past).slice(0, 100), future: [] }
 fn undone(chart: Chart) -> Chart = chart.past.isEmpty() ? chart : chart with { now: chart.past.at(0) ?? chart.now, past: chart.past.slice(1), future: [chart.now].concat(chart.future) }
 fn redone(chart: Chart) -> Chart = chart.future.isEmpty() ? chart : chart with { now: chart.future.at(0) ?? chart.now, past: [chart.now].concat(chart.past), future: chart.future.slice(1) }
 
@@ -112,3 +113,7 @@ assert sentences(applied(Edit.Copy(Block(row=3, column=4, rows=1, columns=3), At
 // 何段かずつ進めても、1回で直した時と同じ
 assert finishedBy(started(Edit.FlipAll, lace22())) == applied(Edit.FlipAll, lace22())
 assert finishedBy(started(insertAbove(lace22(), 3), lace22())) == applied(insertAbove(lace22(), 3), lace22())
+
+// 編み地の外だけをなぞっても、取り消しは増えない
+assert edited(chartOf(1, "", lace22()), Version(fabric=applied(drawOn(lace22(), [At(row=30, column=1)], Symbol.Purl), lace22()), sketch="")).past == []
+assert edited(chartOf(1, "", lace22()), Version(fabric=applied(drawOn(lace22(), [At(row=3, column=1)], Symbol.Purl), lace22()), sketch="")).past.length == 1

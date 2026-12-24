@@ -29,7 +29,7 @@ component SymbolPalette(symbol: Symbol, on: action(Symbol)):
 
 component SymbolKey(symbol: Symbol, chosen: bool, on: action()):
   view:
-    button aria-label=nameOf(symbol) aria-pressed=chosen press=on testId=`symbol-${nameOf(symbol)}` width=65 height=48 border-radius="radius.key" background-color=(chosen ? "chosen.wash" : "panel.raised") border-width=(chosen ? 2 : 1) border-color=(chosen ? "chosen" : "rule") display="flex" align-items="center" justify-content="center":
+    button aria-label=nameOf(symbol) aria-pressed=chosen press=on testId=`symbol-${nameOf(symbol)}` width=65 height=48 border-radius="radius.key" background-color=(chosen ? "chosen.wash" : "panel.raised") border-style="solid" border-width=(chosen ? 2 : 1) border-color=(chosen ? "chosen" : "rule") display="flex" align-items="center" justify-content="center":
       Glyph(symbol=symbol, size=(cellsWide(symbol) > 2 ? 13 : cellsWide(symbol) > 1 ? 24 : 40))
 
 // 記号を1つだけ描く。size は1マスの幅
@@ -45,8 +45,8 @@ component YarnPalette(yarns: Yarn[], yarn: number, on: action(number), add: acti
     scroll flex=1 min-height=0:
       column padding="12px 8px 24px" gap=6:
         for choice in yarns key=choice.id:
-          button aria-label=choice.name aria-pressed=(choice.id == yarn) press=on(choice.id) testId=`yarn-${choice.id}` height=48 padding="0 10px" gap=10 border-radius="radius.key" background-color=(choice.id == yarn ? "chosen.wash" : "panel.raised") border-width=(choice.id == yarn ? 2 : 1) border-color=(choice.id == yarn ? "chosen" : "rule") display="flex" align-items="center" flex-direction="row":
-            box width=24 height=24 border-radius=6 border-width=1 border-color="rule.strong" background-color=tintOf(choice.tint)
+          button aria-label=choice.name aria-pressed=(choice.id == yarn) press=on(choice.id) testId=`yarn-${choice.id}` height=48 padding="0 10px" gap=10 border-radius="radius.key" background-color=(choice.id == yarn ? "chosen.wash" : "panel.raised") border-style="solid" border-width=(choice.id == yarn ? 2 : 1) border-color=(choice.id == yarn ? "chosen" : "rule") display="flex" align-items="center" flex-direction="row":
+            box width=24 height=24 border-radius=6 border-style="solid" border-width=1 border-color="rule.strong" background-color=tintOf(choice.tint)
             text choice.name font-size=15 color="ink"
         if yarns.length < 7:
           Key(label="糸を足す", on=add, id="add-yarn")

@@ -2,7 +2,7 @@
 
 component Key(label: string, on: action(), id: string, chosen: bool = false, wide: number = 0, off: bool = false):
   view:
-    button aria-label=label aria-pressed=chosen disabled=off press=on testId=id min-width=(wide > 0 ? wide : 44) height=44 padding="0 14px" border-radius="radius.key" background-color=(chosen ? "chosen.wash" : "panel.raised") border-width=1 border-color=(chosen ? "chosen" : "rule") display="flex" align-items="center" justify-content="center":
+    button aria-label=label aria-pressed=chosen disabled=off press=on testId=id min-width=(wide > 0 ? wide : 44) height=44 padding="0 14px" border-radius="radius.key" background-color=(chosen ? "chosen.wash" : "panel.raised") border-style="solid" border-width=1 border-color=(chosen ? "chosen" : "rule") display="flex" align-items="center" justify-content="center":
       text label font-size=15 font-weight=(chosen ? 600 : 400) color=(off ? "ink.quiet" : chosen ? "chosen" : "ink") white-space="nowrap"
 
 // その画面でいちばん大事な1つだけに使う
@@ -15,7 +15,7 @@ component Stepper(label: string, value: number, unit: string, least: number, mos
   view:
     row gap=8 align-items="center":
       text label font-size=13 color="ink.quiet" white-space="nowrap"
-      row border-radius="radius.key" background-color="panel.raised" border-width=1 border-color="rule" align-items="center":
+      row border-radius="radius.key" background-color="panel.raised" border-style="solid" border-width=1 border-color="rule" align-items="center":
         button aria-label=`${label}を減らす` disabled=(value <= least) press=on(value - 1) testId=`${id}-less` width=44 height=42 display="flex" align-items="center" justify-content="center":
           text "−" font-size=20 color=(value <= least ? "rule.strong" : "ink")
         text `${value}${unit}` font-size=15 font-weight=600 color="ink" min-width=44 text-align="center" font-variant-numeric="tabular-nums" testId=id
