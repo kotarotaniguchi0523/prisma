@@ -17,7 +17,7 @@ component WorkList:
     nav = push(nav, "/new")
   view:
     column navigationBar="none" position="absolute" inset=0 background-color="desk":
-      row height=72 padding="0 32px" align-items="center" gap=16 flex-shrink=0:
+      row height=72 box-sizing="border-box" padding="0 32px" align-items="center" gap=16 flex-shrink=0:
         text "編み図" role="heading" aria-level=1 font-size=28 font-weight=700 color="ink" flex=1
         MainKey(label="新しい作品", on=create, id="new-work")
       scroll flex=1 min-height=0:
@@ -30,7 +30,7 @@ component WorkList:
               text "最近消したもの" role="heading" aria-level=2 font-size=17 font-weight=600 color="ink"
               text "30日たつと、なくなります。" font-size=13 color="ink.quiet"
               for work in erased key=work.id:
-                row gap=16 align-items="center" padding="8px 16px" border-radius="radius.card" background-color="panel" max-width=560:
+                row gap=16 align-items="center" box-sizing="border-box" padding="8px 16px" border-radius="radius.card" background-color="panel" max-width=560:
                   text work.name flex=1 font-size=15 color="ink"
                   Key(label="元に戻す", on=putWork(work with { erased: false }), id=`restore-${work.id}`)
 
@@ -41,7 +41,7 @@ component WorkCard(work: Work, open: action()):
   // 図の全体が、見本の枠に収まる倍率
   derive sheet = sheetOf(fabric.rows, fabric.right, work.ratio, min(0.6, min(264 / max(1, whole.columns * whole.wide), 176 / max(1, whole.rows * whole.tall))))
   view:
-    button aria-label=`${work.name}を開く` press=open testId=`work-${work.id}` width=296 border-radius="radius.card" background-color="panel" border-style="solid" border-width=1 border-color="rule" overflow="hidden" flex-direction="column" display="flex" align-items="stretch":
+    button aria-label=`${work.name}を開く` press=open testId=`work-${work.id}` width=296 box-sizing="border-box" border-radius="radius.card" background-color="panel" border-style="solid" border-width=1 border-color="rule" overflow="hidden" flex-direction="column" display="flex" align-items="stretch":
       box height=208 align-items="center" justify-content="center" background-color="desk" display="flex":
         ChartSheet(fabric=fabric, sheet=sheet, yarns=work.yarns)
       column padding="12px 16px 14px" gap=4 align-items="flex-start":

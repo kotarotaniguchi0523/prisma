@@ -7,8 +7,16 @@ use { Symbol, cellsWide, loopsUsed, loopsMade, backOf, nameOf } from "./symbol.c
 // nth は、1つの記号が何本も渡す輪の、右から何本目か
 type Loop = { stitch: number, nth: number }
 
+// くり返した模様の、どこから来た目か。column は、その目の右端のマスが、1模様の右から何マスめか。
+// 端で編み直した目と、模様の外の目は、mark が 0
+type Spot = { mark: number, column: number }
+// 「どのくり返しの、下から何段めか」を1つの数にしたもの
+fn markOf(repeat: number, row: number) -> number = repeat * 10000 + row
+fn repeatIn(mark: number) -> number = floor(mark / 10000)
+fn nowhere() -> Spot = Spot(mark=0, column=0)
+
 // torn は、端で切れて半分になった、もとの記号。今は表目が入っている
-type Stitch = { id: number, symbol: Symbol, yarn: number, torn: Symbol?, parents: Loop[] }
+type Stitch = { id: number, symbol: Symbol, yarn: number, torn: Symbol?, spot: Spot, parents: Loop[] }
 
 // 面と向きは段ごとに書く。段番号の偶奇から求めない。目はいつも、表から見た図の右から左の順
 type Row = {
@@ -17,26 +25,31 @@ type Row = {
   rightRest: number,
   leftRest: number,
   stitches: Stitch[],
-  // stitches が占めるマスの数。毎回数え直すと、大きい編み地で上限を超える。filled だけが書く
+  // stitches が占めるマスの数と、stitches にある模様の段。毎回数え直すと、大きい編み地で上限を超える。filled だけが書く
   width: number,
+  marks: number[],
 }
 
-fn plain(id: number, symbol: Symbol) -> Stitch = Stitch(id=id, symbol=symbol, yarn=1, torn=none, parents=[])
+fn plain(id: number, symbol: Symbol) -> Stitch = Stitch(id=id, symbol=symbol, yarn=1, torn=none, spot=nowhere(), parents=[])
 fn many(symbol: Symbol, count: number) -> Symbol[] = range(count).map(i => symbol)
 fn reversed(stitches: Stitch[]) -> Stitch[] = stitches.map((s, i) => stitches.at(-1 - i) ?? s)
 fn rowAt(rows: Row[], i: number) -> Row[] = i < 0 ? [] : rows.slice(i, i + 1)
 fn stitchesAt(rows: Row[], i: number) -> Stitch[] = rowAt(rows, i).map(r => r.stitches).flat()
 fn widthOf(stitches: Stitch[]) -> number = sum(stitches.map(s => cellsWide(s.symbol)))
 // 段の目を入れ替える
-fn filled(row: Row, stitches: Stitch[]) -> Row = row with { stitches: stitches, width: widthOf(stitches) }
+fn filled(row: Row, stitches: Stitch[]) -> Row = row with { stitches: stitches, width: widthOf(stitches), marks: marksIn(stitches) }
+fn marksIn(stitches: Stitch[]) -> number[]:
+  let marks = stitches.map(s => s.spot.mark)
+  let changes = marks.filter((m, i) => m > 0 && (i == 0 || marks.at(i - 1) != some(m)))
+  changes.filter((m, i) => changes.indexOf(m) == i)
 fn restOf(row: Row) -> number = row.rightRest + row.leftRest
 
 // === 段を編み足す ===
 
-fn castOn(count: number, firstId: number) -> Row = Row(side="表段", direction="右から左", rightRest=0, leftRest=0, width=count, stitches=range(count).map(i => plain(firstId + i, Symbol.CastOn)))
+fn castOn(count: number, firstId: number) -> Row = Row(side="表段", direction="右から左", rightRest=0, leftRest=0, width=count, marks=[], stitches=range(count).map(i => plain(firstId + i, Symbol.CastOn)))
 
-// すぐ下の段の輪を1本ずつ拾う、表目だけの段。count は輪の数で、loops の並びのまま拾う
-fn knitOver(below: Row, loops: Loop[], firstId: number) -> Row = turned(below) with { rightRest: 0, leftRest: 0, width: loops.length, stitches: loops.map((l, i) => plain(firstId + i, Symbol.Knit) with { parents: [l] }) }
+// すぐ下の段の輪を1本ずつ拾う、表目だけの段。模様の上なら、同じ模様の1つ上の段の目になる
+fn knitOver(below: Row, firstId: number) -> Row = filled(turned(below), below.stitches.map(s => loopsFrom(s.id, loopsMade(s.symbol)).map(l => plain(0, Symbol.Knit) with { parents: [l], spot: s.spot.mark == 0 ? s.spot : Spot(mark=s.spot.mark + 1, column=s.spot.column + l.nth - 1) })).flat().map((s, i) => s with { id: firstId + i }))
 
 // 往復編みでは、次の段の表裏と進む向きが入れ替わる
 fn turned(row: Row) -> Row = row with { side: row.side == "表段" ? "裏段" : "表段", direction: row.direction == "右から左" ? "左から右" : "右から左" }

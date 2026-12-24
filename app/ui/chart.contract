@@ -1,6 +1,6 @@
 use { Row } from "../chart/fabric.contract"
 use { Fabric } from "../chart/shape.contract"
-use { startOf } from "../chart/placement.contract"
+use { startOf, frameOf } from "../chart/placement.contract"
 use { Yarn, Tint } from "../chart/work.contract"
 use { Sheet, rowInk, rowDye, rowMarks, outline, blockBox, sheetWide, sheetTall, topOf } from "../chart/draw.contract"
 
@@ -26,7 +26,7 @@ component ChartSheet(fabric: Fabric, sheet: Sheet, yarns: Yarn[], marks: bool = 
         ChartRow(sheet=sheet, row=row, number=i + 1, start=startOf(fabric.right, i + 1), yarns=yarns, marks=marks)
       for repeat, k in fabric.repeats key=k:
         svg position="absolute" left=0 top=0 width=sheetWide(sheet) height=sheetTall(sheet):
-          path d=blockBox(sheet, repeat.block) fill="none" stroke="chosen" stroke-width=2
+          path d=frameOf(fabric, repeat).map(b => blockBox(sheet, b)).join("") fill="none" stroke="chosen" stroke-width=2
       svg position="absolute" left=0 top=0 width=sheetWide(sheet) height=sheetTall(sheet):
         path d=border fill="none" stroke="ink" stroke-width=max(1, sheet.wide / 20) stroke-linejoin="round"
 

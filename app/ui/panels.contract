@@ -1,19 +1,19 @@
 use { Symbol, nameOf, loopsUsed, loopsMade } from "../chart/symbol.contract"
 use { Row, Notice, sentenceOf } from "../chart/fabric.contract"
-use { Block, Side, Step, stepLabel, At } from "../chart/shape.contract"
+use { Block, Fabric, Side, Step, stepLabel, At } from "../chart/shape.contract"
 use { Yarn } from "../chart/work.contract"
 use { Remedy, noticeWords, Doing } from "../chart/tool.contract"
 use { tintOf } from "./chart.contract"
 use { Glyph } from "./palette.contract"
-use { Key, MainKey, Stepper, Quiet } from "./controls.contract"
-use { Edit, Strip } from "../chart/edit.contract"
+use { Key, MainKey, Stepper, Quiet, Problem } from "./controls.contract"
+use { Edit, refusalOf, tornIn } from "../chart/edit.contract"
 
 // 画面の下の欄。選んだものと、それにできることを出す
 
 component Panel(title: string):
   slot
   view:
-    column height=136 flex-shrink=0 padding="12px 24px" gap=10 background-color="panel" border-top-style="solid" border-top-width=1 border-top-color="rule" justify-content="center":
+    column height=136 flex-shrink=0 box-sizing="border-box" padding="12px 24px" gap=10 background-color="panel" border-top-style="solid" border-top-width=1 border-top-color="rule" justify-content="center":
       if title != "":
         text title role="heading" aria-level=2 font-size=15 font-weight=600 color="ink"
       children
@@ -22,7 +22,7 @@ component SymbolPanel(symbol: Symbol):
   view:
     Panel(title=""):
       row gap=20 align-items="center":
-        box width=88 height=64 border-radius="radius.key" background-color="paper" border-style="solid" border-width=1 border-color="rule" display="flex" align-items="center" justify-content="center":
+        box width=88 height=64 box-sizing="border-box" border-radius="radius.key" background-color="paper" border-style="solid" border-width=1 border-color="rule" display="flex" align-items="center" justify-content="center":
           Glyph(symbol=symbol, size=(loopsUsed(symbol) > 3 ? 13 : loopsMade(symbol) > 1 ? 30 : 48))
         column gap=4:
           text nameOf(symbol) role="heading" aria-level=2 font-size=17 font-weight=600 color="ink" testId="symbol-name"
@@ -33,7 +33,7 @@ component YarnPanel(yarn: Yarn):
   view:
     Panel(title=""):
       row gap=20 align-items="center":
-        box width=88 height=64 border-radius="radius.key" background-color=tintOf(yarn.tint) border-style="solid" border-width=1 border-color="rule"
+        box width=88 height=64 box-sizing="border-box" border-radius="radius.key" background-color=tintOf(yarn.tint) border-style="solid" border-width=1 border-color="rule"
         column gap=4:
           text yarn.name role="heading" aria-level=2 font-size=17 font-weight=600 color="ink"
           Quiet(words="ペンで、マスをなぞってください。編み方は変わりません。")
@@ -52,7 +52,11 @@ component EnclosePanel():
     Panel(title="囲む"):
       Quiet(words="ペンで、直したい所を囲んでください。四角でない囲みは、足りないマスまで広げます。")
 
-component BlockPanel(block: Block, across: number, up: number, setAcross: action(number), setUp: action(number), go: action(Doing), apply: action(Edit, Doing), torn: bool):
+component BlockPanel(fabric: Fabric, block: Block, across: number, up: number, setAcross: action(number), setUp: action(number), go: action(Doing), apply: action(Edit, Doing)):
+  derive torn = tornIn(fabric, block)
+  derive problem = refusalOf(fabric, Edit.FlipBlock(block))
+  // 囲みそのものに問題がなければ、くり返す回数を見る
+  derive note = torn ? "切れた記号が入っています。反転する前に、その目をどうするか決めてください。" : problem != "" ? problem : across * up > 1 ? refusalOf(fabric, Edit.RepeatBlock(block, across, up)) : ""
   action flip:
     apply(Edit.FlipBlock(block), Doing.Enclosed(block))
   action clear:
@@ -64,21 +68,24 @@ component BlockPanel(block: Block, across: number, up: number, setAcross: action
       row gap=8 align-items="center" flex-wrap="wrap":
         Key(label="移す", on=go(Doing.Placing(block, false)), id="block-move")
         Key(label="写す", on=go(Doing.Placing(block, true)), id="block-copy")
-        Key(label="左右反転", on=flip, id="block-flip", off=torn)
+        Key(label="左右反転", on=flip, id="block-flip", off=(torn || problem != ""))
         Key(label="表目に戻す", on=clear, id="block-clear")
         box width=1 height=32 background-color="rule" margin="0 8px"
         Stepper(label="左へ", value=across, unit="回", least=1, most=40, on=setAcross, id="across")
         Stepper(label="上へ", value=up, unit="回", least=1, most=40, on=setUp, id="up")
-        MainKey(label="くり返す", on=repeat, id="block-repeat", off=(across * up < 2))
-      if torn:
-        Quiet(words="切れた記号が入っています。反転する前に、その目をどうするか決めてください。")
+        MainKey(label="くり返す", on=repeat, id="block-repeat", off=(across * up < 2 || refusalOf(fabric, Edit.RepeatBlock(block, across, up)) != ""))
+      if note != "":
+        Problem(words=note)
 
-component PlacePanel(copying: bool, cancel: action()):
+component PlacePanel(copying: bool, cancel: action(), problem: string):
   view:
     Panel(title=(copying ? "写す所を選ぶ" : "移す所を選ぶ")):
       row gap=16 align-items="center":
         Key(label="やめる", on=cancel, id="place-cancel")
-        Quiet(words="右下のマスが来る所に、ペンで触れてください。")
+        if problem == "":
+          Quiet(words="右下のマスが来る所に、ペンで触れてください。")
+        else:
+          Problem(words=problem)
 
 component RowPanel(row: Row, number: number, stitch: number, insert: Edit, remove: Edit, go: action(Doing), apply: action(Edit, Doing)):
   action insertRow:
@@ -122,11 +129,11 @@ component ShapePanel(side: Side, steps: Step[], keep: number, every: number, cou
           Key(label=`${every}段平`, on=put(Step.Straight(every)), id="step-straight")
           Stepper(label="端に立てる目", value=keep, unit="目", least=0, most=3, on=setKeep, id="keep")
         if problem != "":
-          text problem font-size=13 color="alert" role="status"
+          Problem(words=problem)
 
 component TornPanel(name: string, at: At, go: action(Doing), apply: action(Edit, Doing)):
   action settle:
-    apply(Edit.Settle(Strip(row=at.row, columns=[at.column])), Doing.Drawing)
+    apply(Edit.Settle(at), Doing.Drawing)
   view:
     Panel(title=`端で切れた「${name}」`):
       row gap=16 align-items="center":
@@ -139,7 +146,7 @@ component NoticePanel(number: number, notice: Notice, remedies: Remedy[], apply:
     Panel(title=`${number}段め: ${noticeWords(notice)}`):
       row gap=8 align-items="center":
         for remedy, i in remedies key=remedy.name:
-          button aria-label=remedy.name press=apply(remedy) testId=`remedy-${i}` min-height=56 padding="6px 14px" gap=10 border-radius="radius.key" background-color="panel.raised" border-style="solid" border-width=1 border-color="rule" flex-direction="row" display="flex" align-items="center":
+          button aria-label=remedy.name press=apply(remedy) testId=`remedy-${i}` min-height=56 box-sizing="border-box" padding="6px 14px" gap=10 border-radius="radius.key" background-color="panel.raised" border-style="solid" border-width=1 border-color="rule" flex-direction="row" display="flex" align-items="center":
             Glyph(symbol=remedy.symbol, size=32)
             column align-items="flex-start":
               text remedy.name font-size=15 color="ink"

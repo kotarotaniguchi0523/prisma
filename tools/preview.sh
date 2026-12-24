@@ -18,18 +18,20 @@ case $1 in
     sed -i 's/ navigationPresentation="modal"//' "$work"/app/screens/*.contract
     # ペンの面のような自作の部品と、スイッチは、Linux では一緒に使えない。スイッチは絵だけにする
     sed -i 's/input type="checkbox" switch checked=value change=on aria-label=label testId=id/box width=51 height=31 border-radius=16 background-color=(value ? "chosen" : "rule.strong")/' "$work/app/ui/controls.contract"
+    # Linux 版は、窓の大きさを聞けない。画像と同じ大きさだと答えておく
+    sed -i "s/resource screen = exactViewport() as shape Screen/derive screen = Screen(width=${size%x*}, height=${size#*x})/" "$work/app/screens/editor.contract"
     cd "$work/app" && CARGO_PROFILE_DEV_OPT_LEVEL=2 "$exact" dev linux --once | sed -n 's/^Run //p' > "$work/program"
     cat "$work/program" ;;
   shot)
     url=$2; out=$3; shift 3
     wide=${size%x*}; high=${size#*x}
-    display=:$((RANDOM % 400 + 100))
+    display=:$((RANDOM % 9000 + 100))
     # GTK の窓は、枠と題名のぶんだけ大きい
     Xvfb "$display" -screen 0 "$((wide + 8))x$((high + 55))x24" >/dev/null 2>&1 & screen=$!
     trap 'kill $app $screen 2>/dev/null || true' EXIT
     export DISPLAY=$display GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none XDG_DATA_HOME=$(mktemp -d) GTK_THEME=${THEME:-Adwaita}
     sleep 1
-    dbus-run-session "$(cat "$work/program")" --url "$url" > "$work/app.log" 2>&1 & app=$!
+    dbus-run-session "$(cat "$work/program")" --url "$url" > "$XDG_DATA_HOME/app.log" 2>&1 & app=$!
     window=
     for _ in $(seq 60); do
       window=$(xwininfo -root -tree | awk '/540x480/ {print $1; exit}')

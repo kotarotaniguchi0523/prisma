@@ -70,14 +70,17 @@ test "糸を足せる":
   tap "add-yarn"
   expect tree has "yarn-5"
 
-test "拡大は、40%から300%まで":
+test "開くと図の全体が見え、拡大は40%から300%まで":
   at "/work/1"
-  tap "zoom-out"
-  expect text "zoom" == "64%"
+  expect text "zoom" == "54%"
+  tap "zoom-in"
+  expect text "zoom" == "68%"
   tap "zoom-out"
   tap "zoom-out"
   tap "zoom-out"
   expect text "zoom" == "40%"
+  tap "zoom-whole"
+  expect text "zoom" == "54%"
 
 test "消した作品は、元に戻せる":
   at "/work/1/settings"

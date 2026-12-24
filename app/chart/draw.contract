@@ -12,10 +12,12 @@ type Sheet = { columns: number, rows: number, wide: number, tall: number }
 
 fn sheetOf(rows: Row[], right: Edge, ratio: number, zoom: number) -> Sheet = Sheet(columns=sortBy(rows.map((r, i) => startOf(right, i + 1) + r.width - 1), n => n).at(-1) ?? 1, rows=rows.length, wide=44 * zoom, tall=44 * ratio * zoom)
 
-fn leftOf(sheet: Sheet, column: number, width: number) -> number = (sheet.columns - column + 1 - width) * sheet.wide
-fn topOf(sheet: Sheet, row: number) -> number = (sheet.rows - row) * sheet.tall
-fn sheetWide(sheet: Sheet) -> number = sheet.columns * sheet.wide
-fn sheetTall(sheet: Sheet) -> number = sheet.rows * sheet.tall
+// 編み地を囲む太い線が切れないように、紙の外側に余白を置く
+fn margin(sheet: Sheet) -> number = sheet.wide / 8
+fn leftOf(sheet: Sheet, column: number, width: number) -> number = margin(sheet) + (sheet.columns - column + 1 - width) * sheet.wide
+fn topOf(sheet: Sheet, row: number) -> number = margin(sheet) + (sheet.rows - row) * sheet.tall
+fn sheetWide(sheet: Sheet) -> number = margin(sheet) * 2 + sheet.columns * sheet.wide
+fn sheetTall(sheet: Sheet) -> number = margin(sheet) * 2 + sheet.rows * sheet.tall
 
 // 小数は2桁まで
 fn n2(n: number) -> string = `${round(n * 100) / 100}`
@@ -118,7 +120,7 @@ fn outline(sheet: Sheet, rows: Row[], right: Edge) -> string:
   let spans = rows.map((r, i) => Span(row=i + 1, right=startOf(right, i + 1), left=startOf(right, i + 1) + r.width - 1))
   let up = spans.map(e => `H${n2(leftOf(sheet, e.right, 0))}V${n2(topOf(sheet, e.row))}`).join("")
   let down = spans.map((e, i) => spans.at(-1 - i) ?? e).map(e => `H${n2(leftOf(sheet, e.left, 1))}V${n2(topOf(sheet, e.row) + sheet.tall)}`).join("")
-  spans.isEmpty() ? "" : `M${n2(leftOf(sheet, spans.at(0)?.left ?? 1, 1))} ${n2(sheetTall(sheet))}${up}${down}z`
+  spans.isEmpty() ? "" : `M${n2(leftOf(sheet, spans.at(0)?.left ?? 1, 1))} ${n2(topOf(sheet, 0))}${up}${down}z`
 
 // なぞったマスと、選んだ段
 fn cellsBox(sheet: Sheet, cells: At[]) -> string = cells.map(c => box(leftOf(sheet, c.column, 1), topOf(sheet, c.row), sheet.wide, sheet.tall)).join("")
@@ -126,10 +128,10 @@ fn rowBox(sheet: Sheet, rows: Row[], right: Edge, number: number) -> string = ro
 
 // 端を切ると無くなるマス
 fn cutAway(sheet: Sheet, right: Edge, left: Edge) -> string = range(sheet.rows).map(i => cutBoxes(sheet, i + 1, startOf(right, i + 1) - 1, startOf(left, i + 1) - 1)).join("")
-fn cutBoxes(sheet: Sheet, row: number, right: number, left: number) -> string = `${right > 0 ? box(leftOf(sheet, 1, right), topOf(sheet, row), right * sheet.wide, sheet.tall) : ""}${left > 0 ? box(0, topOf(sheet, row), left * sheet.wide, sheet.tall) : ""}`
+fn cutBoxes(sheet: Sheet, row: number, right: number, left: number) -> string = `${right > 0 ? box(leftOf(sheet, 1, right), topOf(sheet, row), right * sheet.wide, sheet.tall) : ""}${left > 0 ? box(margin(sheet), topOf(sheet, row), left * sheet.wide, sheet.tall) : ""}`
 
 // 画面の点が、どのマスか。編み地の外なら、段かマスが範囲から外れる
-fn cellAt(sheet: Sheet, x: number, y: number) -> At = At(row=sheet.rows - floor(y / sheet.tall), column=sheet.columns - floor(x / sheet.wide))
+fn cellAt(sheet: Sheet, x: number, y: number) -> At = At(row=sheet.rows - floor((y - margin(sheet)) / sheet.tall), column=sheet.columns - floor((x - margin(sheet)) / sheet.wide))
 
 // 速い線で飛ばしたマスも拾う。points は x と y を交互に並べたもの
 fn cellsAlong(sheet: Sheet, points: number[]) -> At[]:

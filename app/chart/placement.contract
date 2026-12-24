@@ -1,6 +1,6 @@
 use { cellsWide } from "./symbol.contract"
-use { Stitch, Row } from "./fabric.contract"
-use { Edge, straightEdge, droppedBefore, droppedAt, Drop } from "./shape.contract"
+use { Stitch, Row, markOf } from "./fabric.contract"
+use { Block, Edge, Fabric, Repeat, straightEdge, droppedBefore, droppedAt, Drop } from "./shape.contract"
 
 // 配置。段とマスは、編み地の右下を1として上と左へ数える。画面の座標は draw.contract が求める。
 // 右端で減らした分だけ、上の段の始まりが左へ寄る。
@@ -15,6 +15,10 @@ fn cellsIn(stitch: Stitch, width: number) -> Cell[] = width == 1 ? [Cell(stitch=
 
 type Placed = { stitch: Stitch, column: number, width: number }
 fn placed(row: Row, start: number) -> Placed[] = cellsOf(row.stitches).map((c, p) => Placed(stitch=c.stitch, column=start + p, width=c.nth == 0 ? cellsWide(c.stitch.symbol) : 0)).filter(p => p.width > 0)
+
+// くり返しの枠を描く所。右下の角が残っている、いちばん下の1模様
+fn frameOf(fabric: Fabric, repeat: Repeat) -> Block[] = fabric.rows.map((r, i) => r.marks.includes(markOf(repeat.id, 1)) ? i + 1 : 0).filter(n => n > 0).slice(0, 2).map(n => cornersIn(fabric, markOf(repeat.id, 1), n).map(column => Block(row=n, column=column, rows=repeat.rows, columns=repeat.columns))).flat().slice(0, 1)
+fn cornersIn(fabric: Fabric, mark: number, number: number) -> number[] = fabric.rows.slice(number - 1, number).map(r => placed(r, startOf(fabric.right, number))).flat().filter(p => p.stitch.spot.mark == mark && p.stitch.spot.column == 1).map(p => p.column)
 
 assert startOf(straightEdge() with { drops: [Drop(row=5, count=1), Drop(row=8, count=3)] }, 5) == 2
 assert startOf(straightEdge() with { drops: [Drop(row=5, count=1), Drop(row=8, count=3)] }, 8) == 2

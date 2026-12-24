@@ -1,5 +1,5 @@
 use { Symbol, cellsWide, loopsUsed } from "./symbol.contract"
-use { Stitch, Row, reversed, rowAt, filled } from "./fabric.contract"
+use { Stitch, Row, Spot, reversed, rowAt, filled, nowhere } from "./fabric.contract"
 
 // 端の減らし目。domain/edges.sou を写したもの。「2-1-4」「4段平」の数字から減らす段を割り出し、編み地をその形に切る。
 
@@ -19,8 +19,8 @@ fn edgeOf(steps: Step[], keep: number) -> Edge = Edge(steps=steps, drops=dropsOf
 type At = { row: number, column: number }
 // 右下と左上のマスを含む四角。囲みは、いつも四角に広げる（仮決め50）
 type Block = { row: number, column: number, rows: number, columns: number }
-// 1模様は block の大きさ。右下の1つめから、左へ across 回、上へ up 回並ぶ
-type Repeat = { block: Block, across: number, up: number }
+// 1模様の大きさ。どの目がどの模様から来たかは、目が spot で覚えている
+type Repeat = { id: number, rows: number, columns: number }
 
 // nextId は、次に作る目の名札。1段ごとに 1000 ずつ使う
 type Fabric = { rows: Row[], right: Edge, left: Edge, repeats: Repeat[], nextId: number }
@@ -78,8 +78,12 @@ fn cutEdge(fromEdge: Stitch[], edge: Edge, number: number, side: Side, firstId: 
   let before = droppedBefore(edge, number)
   let cut = cutCells(edge, number)
   let reworked = now == 0 ? [] : now == 1 ? cellsFrom(fromEdge, before, edge.keep).map(s => plainLike(s, isPurl(s) ? Symbol.Purl : Symbol.Knit)).concat(cellsFrom(fromEdge, cut - 1, 1).map(s => plainLike(s, decreaseFor(isPurl(s), side)))) : cellsFrom(fromEdge, before, now).map(s => plainLike(s, Symbol.BindOff))
-  let named = reworked.map((s, i) => s with { id: firstId + i })
-  named.concat(cut == 0 ? fromEdge : mended(fromEdge, cut, firstId + 50))
+  // 端で編み直した目は、模様の目ではなくなる
+  let named = reworked.map((s, i) => s with { id: firstId + i, spot: nowhere() })
+  named.concat(cut == 0 ? fromEdge : mended(fromEdge, cut, side, firstId + 50))
+
+// 何マスも跨ぐ目の、右から nth マスめが、模様のどこにあたるか
+fn spotWithin(stitch: Stitch, nth: number) -> Spot = stitch.spot.mark == 0 ? stitch.spot : stitch.spot with { column: stitch.spot.column + nth }
 
 fn isPurl(stitch: Stitch) -> bool = stitch.symbol == Symbol.Purl
 fn plainLike(stitch: Stitch, symbol: Symbol) -> Stitch = stitch with { symbol: symbol, torn: none, parents: [] }
@@ -93,13 +97,14 @@ fn balanceOf(stitch: Stitch) -> number = loopsUsed(stitch.symbol) - cellsWide(st
 
 // 切れ目をまたぐ交差は、残ったマスを表目にする。掛け目と2目一度のような釣り合う組が分かれたら、
 // 残った側の片割れも表目にする。どちらも、もとの記号を印として残す
-fn mended(fromEdge: Stitch[], cut: number, firstId: number) -> Stitch[]:
+fn mended(fromEdge: Stitch[], cut: number, side: Side, firstId: number) -> Stitch[]:
   let widths = fromEdge.slice(0, cut + 1).map(s => cellsWide(s.symbol))
   // 端の近くだけを切るので、切れ目までの足し算は短い
   let ends = widths.slice(0, cut).map((w, i) => sum(widths.slice(0, i + 1)))
   let gone = ends.filter(end => end <= cut).length
   let torn = fromEdge.slice(gone, gone + 1).filter(s => (ends.at(gone) ?? cut) > cut && sum(widths.slice(0, gone)) < cut)
-  let remains = torn.map(s => range(sum(widths.slice(0, gone + 1)) - cut).map(n => plainLike(s, Symbol.Knit) with { id: firstId + n, torn: some(s.symbol) })).flat()
+  let left = sum(widths.slice(0, gone + 1)) - cut
+  let remains = torn.map(s => range(left).map(n => plainLike(s, Symbol.Knit) with { id: firstId + n, torn: some(s.symbol), spot: spotWithin(s, side == Side.Right ? cellsWide(s.symbol) - left + n : left - 1 - n) })).flat()
   let kept = fromEdge.slice(gone + torn.length)
   remains.concat(rebalanced(kept, sum(fromEdge.slice(0, gone).map(s => balanceOf(s)))))
 
