@@ -305,28 +305,32 @@ fn resized(edit: Edit, fabric: Fabric, row: Row, number: number, firstId: number
   // 休む目の間に足す目は、休む目になる
   let isWorked = next.added.map(c => (row.waitsRight.isEmpty() || c >= next.right) && (row.waitsLeft.isEmpty() || c <= next.left + 1))
   let fresh = next.added.filter((c, i) => isWorked.at(i) == some(true))
-  let laid = fresh.isEmpty() ? kept.flat() : range(cells.length + 1).map(p => freshAt(cells, p, fresh.filter(c => c == row.start + p).length, fresh.includes(row.start + p) ? underAt(edit, fabric, row.start + p) : [], firstId).concat(kept.at(p) ?? [])).flat()
+  let laid = fresh.isEmpty() ? kept.flat() : range(cells.length + 1).map(p => freshAt(cells, p, fresh.filter(c => c == row.start + p).length, fresh.includes(row.start + p) ? underAt(edit, fabric, row, cells, row.start + p) : [], firstId).concat(kept.at(p) ?? [])).flat()
   let resting = next.added.filter((c, i) => isWorked.at(i) == some(false))
   let rest = spots.filter(c => c > 0 && !next.gone.includes(c)).concat(resting)
   let empty = row with { waitsRight: waitingFor(rest.filter(c => c < next.right).length), waitsLeft: waitingFor(rest.filter(c => c > next.left).length), gaps: next.gaps }
   next == unresized(row) ? [Turnout(row=row, changed=false)] : [Turnout(row=filled(empty, laid.map((c, p) => stitchFrom(laid, c, p, [c], firstId)).flat()), changed=true)]
-// p のマスの手前に足す目。右どなりと同じ表目か裏目か伏せ目にする。右どなりが増し目なら、左どなりを見る。
-// 空いた列を埋める時は、両どなりが下の段（under）と同じ表目か裏目なら、模様の続きとみなして、下の段のその列に合わせる
+// p のマスの手前に足す目。空いた列を埋める時に、まわりが下の段（under）の模様の続きなら、下の段のその列に合わせる。
+// ほかは、右どなりと同じ表目か裏目か伏せ目にする。右どなりが増し目なら、左どなりを見る
 fn freshAt(cells: Cell[], p: number, count: number, under: Cell[], firstId: number) -> Cell[]:
-  let isHere = count > 0
-  let right = isHere ? cells.slice(max(0, p - 1), p).filter(c => c.kind == "目" && loopsUsed(c.stitch.symbol) > 0) : []
-  let left = isHere ? cells.slice(p, p + 2).filter(c => c.kind == "目").slice(0, 1) : []
-  let model = right.concat(left).at(0)?.stitch
-  let goesOn = under.length == 3 && under.every(c => c.kind == "目" && isKnitOrPurl(c.stitch)) && isLike(right, under.slice(0, 1)) && isLike(left, under.slice(2))
-  let symbol = [Symbol.Purl, Symbol.BindOff, Symbol.PurlBindOff].find(s => (goesOn ? under.slice(1, 2) : right.concat(left).slice(0, 1)).some(c => c.stitch.symbol == s)) ?? Symbol.Knit
+  let near = count == 0 ? [] : cells.slice(max(0, p - 1), p).filter(c => c.kind == "目" && loopsUsed(c.stitch.symbol) > 0).concat(cells.slice(p, p + 2).filter(c => c.kind == "目")).slice(0, 1)
+  let model = near.at(0)?.stitch
+  let below = near.some(c => c.stitch.symbol == Symbol.BindOff || c.stitch.symbol == Symbol.PurlBindOff) ? [] : under
+  let symbol = below.map(c => likeAround(cells, p, faceOf(c))).at(0) ?? ([Symbol.Purl, Symbol.BindOff, Symbol.PurlBindOff].find(s => model?.symbol == some(s)) ?? Symbol.Knit)
   range(count).map(n => Cell(stitch=plain(firstId + 700 + p + n, symbol) with { yarn: model?.yarn ?? 1 }, nth=0, kind="目"))
-fn isKnitOrPurl(stitch: Stitch) -> bool = stitch.symbol == Symbol.Knit || stitch.symbol == Symbol.Purl
-fn isLike(beside: Cell[], under: Cell[]) -> bool = beside.some(c => under.some(u => u.stitch.symbol == c.stitch.symbol))
-// 埋める列と、その両どなりの、空く前の段のマス
-fn underAt(edit: Edit, fabric: Fabric, column: number) -> Cell[] = match edit {
-  case Gain(first, columns) => rowAt(fabric.rows, first - 1).some(r => r.gaps.includes(column)) ? rowAt(fabric.rows, first - 2).map(r => laidOut(r).slice(max(0, column - r.start - 1), column - r.start + 2)).flat() : [],
+// face と同じ、いちばん近い目の記号。まわりがねじり目なら、ねじり目にする
+fn likeAround(cells: Cell[], p: number, face: number) -> Symbol:
+  let near = range(8).map(i => i % 2 == 0 ? p - 1 - i / 2 : p + (i + 1) / 2).filter(n => n >= 0).map(n => cells.slice(n, n + 1)).flat().filter(c => faceOf(c) == face).map(c => c.stitch.symbol)
+  near.at(0) ?? (face == 2 ? Symbol.Purl : Symbol.Knit)
+// 表目なら1、裏目なら2。交差や減らし目など、どちらとも言えない目と空いたマスは0
+fn faceOf(cell: Cell) -> number = cell.kind != "目" ? 0 : cell.stitch.symbol == Symbol.Knit || cell.stitch.symbol == Symbol.TwistedKnit ? 1 : cell.stitch.symbol == Symbol.Purl || cell.stitch.symbol == Symbol.TwistedPurl ? 2 : 0
+// 埋める列にあった、空く前の段の目。まわりの4マスずつを比べて、表目と裏目が1つでも食い違えば、別の模様なので使わない
+fn underAt(edit: Edit, fabric: Fabric, row: Row, cells: Cell[], column: number) -> Cell[] = match edit {
+  case Gain(first, columns) => row.gaps.includes(column) ? rowAt(fabric.rows, first - 2).map(r => continued(facesAround(laidOut(r), column - r.start), facesAround(cells, column - row.start)) ? laidOut(r).slice(column - r.start, column - r.start + 1).filter(c => faceOf(c) > 0) : []).flat() : [],
   case _ => [],
 }
+fn facesAround(cells: Cell[], place: number) -> number[] = range(9).map(i => place + i - 4).map(n => n < 0 ? 0 : cells.slice(n, n + 1).map(c => faceOf(c)).at(0) ?? 0)
+fn continued(below: number[], here: number[]) -> bool = below.every((face, i) => face * (here.at(i) ?? 0) != 2)
 
 // === 段を差し込む、消す ===
 

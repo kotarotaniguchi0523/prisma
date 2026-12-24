@@ -77,8 +77,9 @@ fn lostBeside(chosen: Placed[], cells: Placed[], first: number, last: number, co
   let places = cells.map(c => c.column)
   let near = chosen.map(at => nearestTo(at, places.indexOf(at.column), cells, first, last))
   let picked = distinct(near.map((columns, i) => columns.slice(0, balanceOf(chosen.at(i)?.stitch ?? plain(0, Symbol.K2tog)))).flat())
-  let spare = picked.length >= count ? [] : distinct(near.map(columns => columns.slice(1, 4)).flat()).filter(c => !picked.includes(c))
-  distinct(picked.concat(spare.slice(0, max(0, count - picked.length))))
+  let crowded = near.filter((columns, i) => near.slice(0, i).some(e => e.at(0) == columns.at(0)))
+  let spare = picked.length >= count ? [] : crowded.map(columns => columns.slice(1, 4)).flat().filter(c => !picked.includes(c))
+  distinct(picked.concat(spare.filter((c, i) => spare.indexOf(c) == i).slice(0, max(0, count - picked.length))))
 fn nearestTo(at: Placed, place: number, cells: Placed[], first: number, last: number) -> number[]:
   let begin = max(0, place - 6)
   let around = cells.slice(begin, place + 7).map((c, i) => Neighbour(at=c, steps=begin + i - place)).filter(n => n.at.width == 1 && loopsUsed(n.at.stitch.symbol) == 1 && n.at.column >= first && n.at.column <= last)
