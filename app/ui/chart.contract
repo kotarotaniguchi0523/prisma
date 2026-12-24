@@ -57,7 +57,7 @@ component StitchNumbers(sheet: Sheet):
         text `${column}` position="absolute" left=leftOf(sheet, column, 1) top=6 width=sheet.wide text-align="center" font-size=12 color="ink.quiet" font-variant-numeric="tabular-nums"
 
 // 小さく見ている時は、5つごとに出す
-fn labelled(size: number, number: number) -> bool = size >= 16 || number % 5 == 0 || number == 1
+fn labelled(size: number, number: number) -> bool = size >= 20 || number % 5 == 0 || number == 1
 
 // 紙に印刷する段の数字。編集画面の数字は、押して段を選べる
 component PrintedRowNumbers(sheet: Sheet):

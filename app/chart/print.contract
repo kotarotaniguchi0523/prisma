@@ -130,7 +130,7 @@ fn tileEnded(printing: Printing, fabric: Fabric, tile: Tile) -> Printing:
   let bottom = chartTop() + tile.rows * sheet.tall
   let done = withLines(paper with { y: bottom + 30 }, framed.concat([`clip\t0\t0\t${paper.wide}\t${paper.tall}`, "at\t0\t0"]).concat(printing.included.numbers ? numbersOf(printing, tile, bottom) : []))
   let isLast = printing.tile + 1 >= printing.tiles.length
-  isLast ? printing with { tile: printing.tile + 1, paper: printing.included.legend ? withLegend(done, usedSymbols(fabric), fabric.rows.some(r => !r.torn.isEmpty())) : done } : tileBegun(printing with { paper: done }, printing.tile + 1)
+  isLast ? printing with { tile: printing.tile + 1, paper: printing.included.legend ? withLegend(done, usedSymbols(fabric).map(s => legendItem(s)).concat(fabric.rows.some(r => !r.torn.isEmpty()) ? [tornItem()] : []).concat(fabric.rows.some(r => waiting(r) > 0) ? [waitingItem()] : [])) : done } : tileBegun(printing with { paper: done }, printing.tile + 1)
 fn numbersOf(printing: Printing, tile: Tile, bottom: number) -> string[]:
   let sheet = printing.sheet
   let right = tileLeft(printing, tile) + tile.columns * sheet.wide
@@ -139,18 +139,18 @@ fn numbersOf(printing: Printing, tile: Tile, bottom: number) -> string[]:
   let columns = range(tile.columns).filter(i => isNumbered(hasRoom, tile.column + i)).map(i => `text\tmiddle\t${numberSize(sheet.wide - 4)}\t${right - (i + 0.5) * sheet.wide}\t${bottom + 10}\t${tile.column + i}`)
   columns.concat(range(tile.rows).filter(i => isNumbered(sheet.tall >= 7, tile.row + i)).map(i => `text\tstart\t${numberSize(sheet.tall)}\t${right + 5}\t${bottom - (i + 0.5) * sheet.tall + numberSize(sheet.tall) * 0.35}\t${tile.row + i}`))
 
-// 記号の形と名前を、3つずつ並べる
-fn withLegend(paper: Paper, symbols: Symbol[], hasTorn: bool) -> Paper:
+// 記号の形と名前などを、3つずつ並べる
+fn withLegend(paper: Paper, items: string[][]) -> Paper:
   let across = floor((paper.wide - edgeOfPaper() * 2) / 170)
-  let tall = ceil((symbols.length + (hasTorn ? 1 : 0)) / across) * 20
+  let tall = ceil(items.length / across) * 20
   let page = withRoom(paper, tall)
-  let items = symbols.map(s => legendItem(s)).concat(hasTorn ? [tornItem()] : [])
   withLines(page with { y: page.y + tall + 10 }, items.map((lines, i) => [`at\t${edgeOfPaper() + (i % across) * 170}\t${page.y + floor(i / across) * 20}`].concat(lines)).flat())
 fn legendItem(symbol: Symbol) -> string[]:
   let wide = min(16, 48 / cellsWide(symbol))
   let glyph = glyphOf(symbol, 48 - (cellsWide(symbol) - 0.5) * wide, 8, wide / 44)
   [`line\t#1b2024\t${max(0.5, wide / 22)}\t${glyph.line}`, `fill\t#1b2024\t${glyph.dot}`].filter(l => !l.endsWith("\t")).concat([`text\tstart\t9\t54\t11\t${nameOf(symbol)}`])
 fn tornItem() -> string[] = ["fill\t#a93f1b\tM36 2h8l-8 8z", "text\tstart\t9\t54\t11\t端で記号が切れた目"]
+fn waitingItem() -> string[] = ["line\t#8b959d\t0.4\tM32 2h16v12h-16zM32 14L48 2M32 8L40 2M40 14L48 8", "text\tstart\t9\t54\t11\t編まずに休ませる目"]
 // 紙の残りに tall が入らなければ、次の紙に移る
 fn withRoom(paper: Paper, tall: number) -> Paper = paper.y + tall > paper.tall - edgeOfPaper() ? turnedOver(paper) : paper
 

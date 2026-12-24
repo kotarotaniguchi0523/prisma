@@ -3,7 +3,7 @@ use { Canvas, Chart, Work, keptCharts, usedSymbols } from "../chart/work.contrac
 use { Included, Printed } from "../chart/print.contract"
 use { nameOf } from "../chart/symbol.contract"
 use { sheetOf, zoomToFit } from "../chart/draw.contract"
-use { noticesAt, sentenceOf } from "../chart/fabric.contract"
+use { noticesAt, sentenceOf, waiting } from "../chart/fabric.contract"
 use { ChartSheet, PrintedRowNumbers, StitchNumbers } from "../ui/chart.contract"
 use { Glyph } from "../ui/palette.contract"
 use { Dialog, Key, Problem, Quiet, Switch } from "../ui/controls.contract"
@@ -80,6 +80,11 @@ component Paper(work: Work, name: string, fabric: Fabric, numbers: bool, legend:
             row gap=8 align-items="center":
               Glyph(symbol=symbol, size=22)
               text nameOf(symbol) font-size=12 color="ink"
+          if fabric.rows.some(r => waiting(r) > 0):
+            row gap=8 align-items="center":
+              svg width=22 height=16:
+                path d="M1 1h20v14h-20zM1 15L21 1M1 8L11 1M11 15L21 8" fill="none" stroke="rule.strong" stroke-width=1
+              text "編まずに休ませる目" font-size=12 color="ink"
       if words:
         column gap=2 width="100%":
           for row, i in fabric.rows key=row.id:
