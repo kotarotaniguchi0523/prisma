@@ -40,15 +40,8 @@ tools/preview.sh shot /work/1 out.png                 # 画面を撮る
 DATA=/tmp/a tools/preview.sh shot /work/1/export out.png "mousemove 1098 83 click 1"   # /tmp/a/amizu-paper に紙が残る
 ```
 
-`tools/linux-preview.patch` は、Linux 版の Exact に「状態で変わる線」を描かせるための手直しです。確認にだけ使います。
+`tools/linux-preview.patch` は、Linux 版の Exact に「状態で変わる線」を描かせるための手直しです。確認にだけ使います。Exact は MIT ライセンスで、その文面は `tools/linux-preview.LICENSE` にあります。
 
 ## Mac で確かめること
 
-Exact の複製を隣に置いて、`app` で `exact dev ios` を実行します。Swift の部品が入るので、最初はコンパイルに時間がかかります。
-
-- ビルドが通るか。`Pen.swift`、`Store.swift`、`Paper.swift` は、まだ一度もコンパイルしていません
-- SwiftLint と swift-format
-- PencilKit の下書き、ペンと指の振り分け、2本指と3本指のタップ
-- 「PDFにする」「画像にする」「SVGにする」で共有の画面が出て、紙の見え方が Linux の SVG と同じか
-- 直してすぐアプリを離れ、アプリスイッチャーで終わらせてから開き直しても、直した所が残っているか
-- 本物の iPad と Apple Pencil での書き味、遅れ、手のひらの誤動作
+ビルド、Swift の点検、シミュレータ、本物の iPad の順に、[MAC.md](MAC.md) にまとめました。

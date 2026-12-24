@@ -119,7 +119,8 @@ private func svg(_ page: Page) -> String {
       drawn.origin = "\(parts[1]) \(parts[2])"
     case ("clip", 5):
       drawn.body += """
-        </g><clipPath id="c\(line.offset)"><rect x="\(parts[1])" y="\(parts[2])" width="\(parts[3])" height="\(parts[4])"/></clipPath>
+        </g><clipPath id="c\(line.offset)">
+        <rect x="\(parts[1])" y="\(parts[2])" width="\(parts[3])" height="\(parts[4])"/></clipPath>
         <g clip-path="url(#c\(line.offset))">
 
         """
@@ -152,7 +153,8 @@ private func svg(_ page: Page) -> String {
 
 private func fileNamed(_ name: String) -> URL {
   // 長すぎる名前では、ファイルを作れない
-  let safeName = String(name.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: " ").prefix(60))
+  let plainName = name.components(separatedBy: CharacterSet(charactersIn: "/:\\")).joined(separator: " ")
+  let safeName = String(plainName.prefix(60))
   return FileManager.default.temporaryDirectory.appendingPathComponent(safeName.isEmpty ? "編み図" : safeName)
 }
 
