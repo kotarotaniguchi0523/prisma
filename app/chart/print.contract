@@ -1,9 +1,9 @@
 use { Symbol, cellsWide, nameOf } from "./symbol.contract"
-use { Row, rowsPerFrame, sentenceOf } from "./fabric.contract"
+use { Row, filled, rowsPerFrame, sentenceOf } from "./fabric.contract"
 use { Fabric } from "./shape.contract"
-use { frameOf } from "./placement.contract"
+use { frameOf, placed } from "./placement.contract"
 use { Work, Yarn, usedSymbols } from "./work.contract"
-use { Sheet, blockBox, glyphOf, leftOf, outline, rowDots, rowDye, rowGrid, rowLines, rowMarks, rowTens, rowTorn, sheetOf, zoomToFit } from "./draw.contract"
+use { Sheet, blockBox, glyphOf, leftOf, outline, rowDots, rowDye, rowGrid, rowLines, rowMarks, rowTens, rowTorn, sheetOf, topOf, zoomToFit } from "./draw.contract"
 
 // 紙の割り付け。A4 の紙に何をどこへ描くかを、1行に1つずつの文字にする。PDF にするのは modules/paper。
 //
@@ -65,12 +65,14 @@ fn tileBegun(printing: Printing, index: number) -> Printing:
   let count = printing.tiles.length
   let name = `${printing.work.name}　${printing.charts.at(0)?.name ?? ""}${count > 1 ? `（${index + 1}／${count}枚）` : ""}`
   let next = printing with { tile: index, row: 0 }
-  let clip = tileIn(next).map(t => `clip\t${tileLeft(next, t)}\t${chartTop()}\t${t.columns * next.sheet.wide}\t${t.rows * next.sheet.tall}`)
+  let clip = tileIn(next).map(t => `clip\t${tileLeft(next, t) - 0.5}\t${chartTop() - 0.5}\t${t.columns * next.sheet.wide + 1}\t${t.rows * next.sheet.tall + 1}`)
   next with { paper: withLines(paper with { y: chartTop() }, [`text\tmiddle\t15\t${paper.wide / 2}\t${edgeOfPaper() + 14}\t${oneLine(name)}`].concat(count > 1 ? clip : [])) }
 fn tileIn(printing: Printing) -> Tile[] = printing.tiles.slice(printing.tile, printing.tile + 1)
 fn tileLeft(printing: Printing, tile: Tile) -> number = (printing.paper.wide - tile.columns * printing.sheet.wide) / 2
-// 編み図の紙の左上が、いまの紙のどこにあたるか。number 段めの上の端に合わせる
+// 原点。横は編み図の左の端に、縦はその段の上の端に合わせる
 fn atRow(printing: Printing, tile: Tile, number: number) -> string = `at\t${tileLeft(printing, tile) - leftOf(printing.sheet, tile.column + tile.columns - 1, 1)}\t${chartTop() + (tile.row + tile.rows - 1 - number) * printing.sheet.tall}`
+// 段ごとではない線のための原点。縦も編み図の上の端に合わせる
+fn atChart(printing: Printing, tile: Tile) -> string = `at\t${tileLeft(printing, tile) - leftOf(printing.sheet, tile.column + tile.columns - 1, 1)}\t${chartTop() - topOf(printing.sheet, tile.row + tile.rows - 1)}`
 fn turnedOver(paper: Paper) -> Paper = withLines(paper with { y: edgeOfPaper() }, [`page\t${paper.wide}\t${paper.tall}`])
 fn oneLine(text: string) -> string = text.replaceAll("\t", " ").replaceAll("\n", " ")
 
@@ -86,8 +88,12 @@ fn printedOn(printing: Printing, tries: number) -> Printing = match fabricIn(pri
 fn rowsPrinted(printing: Printing, fabric: Fabric, tile: Tile, tries: number) -> Printing:
   let first = tile.row + printing.row
   let rows = fabric.rows.slice(first - 1, min(tile.row + tile.rows, first + rowsPerFrame(500, fabric.columns, tries)) - 1)
-  let next = printing with { row: printing.row + rows.length, paper: withLines(printing.paper, rows.map((r, i) => rowPrinted(printing, r, tile, first + i)).flat()) }
+  let next = printing with { row: printing.row + rows.length, paper: withLines(printing.paper, rows.map((r, i) => rowPrinted(printing, printing.tiles.length == 1 ? r : partOf(r, tile), tile, first + i)).flat()) }
   next.row >= tile.rows ? tileEnded(next, fabric, tile) : next
+// 段のうち、この1枚に入る目。端の線と、2枚にまたがる記号のために、両がわに1目ずつ多く取る
+fn partOf(row: Row, tile: Tile) -> Row:
+  let cells = placed(row).filter(p => p.column <= tile.column + tile.columns && p.column + p.width >= tile.column)
+  filled(row, cells.map(p => p.stitch)) with { start: cells.at(0)?.column ?? tile.column }
 fn rowPrinted(printing: Printing, row: Row, tile: Tile, number: number) -> string[]:
   let sheet = printing.sheet
   let work = printing.work
@@ -96,8 +102,8 @@ fn rowPrinted(printing: Printing, row: Row, tile: Tile, number: number) -> strin
   let grid = [`line\t#c6ccd1\t0.4\t${rowGrid(sheet, row)}`, `line\t#8b959d\t0.6\t${rowTens(sheet, row, number)}`, `fill\t#a93f1b\t${rowTorn(sheet, row)}`]
   let ink = [`line\t#1b2024\t${max(0.4, sheet.wide / 22)}\t${rowLines(sheet, row, 0)}`, `fill\t#1b2024\t${rowDots(sheet, row, 0)}`]
   [atRow(printing, tile, number)].concat(dyed).concat(grid.concat(ink).filter(l => !l.endsWith("\t")))
-// 数字が重なる大きさなら、5つごとに出す
-fn isNumbered(size: number, number: number) -> bool = size >= 7 || number % 5 == 0 || number == 1
+// 数字がとなりと重なるなら、5つごとに出す
+fn isNumbered(hasRoom: bool, number: number) -> bool = hasRoom || number % 5 == 0 || number == 1
 fn numberSize(size: number) -> number = max(5, min(8, size))
 // 画面の明るい方の色（app.forma）と同じ
 fn colorOf(yarn: Yarn) -> string = match yarn.tint {
@@ -115,7 +121,7 @@ fn tileEnded(printing: Printing, fabric: Fabric, tile: Tile) -> Printing:
   let sheet = printing.sheet
   let paper = printing.paper
   let repeats = fabric.repeats.map(r => frameOf(fabric, r).map(b => `line\t#1f4e8c\t1\t${blockBox(sheet, b)}`)).flat()
-  let framed = [atRow(printing, tile, sheet.rows), `line\t#1b2024\t1\t${outline(sheet, fabric.rows)}`].concat(repeats)
+  let framed = [atChart(printing, tile), `line\t#1b2024\t1\t${outline(sheet, fabric.rows)}`].concat(repeats)
   let bottom = chartTop() + tile.rows * sheet.tall
   let done = withLines(paper with { y: bottom + 30 }, framed.concat([`clip\t0\t0\t${paper.wide}\t${paper.tall}`, "at\t0\t0"]).concat(printing.included.numbers ? numbersOf(printing, tile, bottom) : []))
   let isLast = printing.tile + 1 >= printing.tiles.length
@@ -123,8 +129,10 @@ fn tileEnded(printing: Printing, fabric: Fabric, tile: Tile) -> Printing:
 fn numbersOf(printing: Printing, tile: Tile, bottom: number) -> string[]:
   let sheet = printing.sheet
   let right = tileLeft(printing, tile) + tile.columns * sheet.wide
-  let columns = range(tile.columns).filter(i => isNumbered(sheet.wide - 4, tile.column + i)).map(i => `text\tmiddle\t${numberSize(sheet.wide - 4)}\t${right - (i + 0.5) * sheet.wide}\t${bottom + 10}\t${tile.column + i}`)
-  columns.concat(range(tile.rows).filter(i => isNumbered(sheet.tall, tile.row + i)).map(i => `text\tstart\t${numberSize(sheet.tall)}\t${right + 5}\t${bottom - (i + 0.5) * sheet.tall + numberSize(sheet.tall) * 0.35}\t${tile.row + i}`))
+  // 数字1つの幅は、大きさの6割ほど
+  let hasRoom = `${sheet.columns}`.length * numberSize(sheet.wide - 4) * 0.6 <= sheet.wide - 2
+  let columns = range(tile.columns).filter(i => isNumbered(hasRoom, tile.column + i)).map(i => `text\tmiddle\t${numberSize(sheet.wide - 4)}\t${right - (i + 0.5) * sheet.wide}\t${bottom + 10}\t${tile.column + i}`)
+  columns.concat(range(tile.rows).filter(i => isNumbered(sheet.tall >= 7, tile.row + i)).map(i => `text\tstart\t${numberSize(sheet.tall)}\t${right + 5}\t${bottom - (i + 0.5) * sheet.tall + numberSize(sheet.tall) * 0.35}\t${tile.row + i}`))
 
 // 記号の形と名前を、3つずつ並べる
 fn withLegend(paper: Paper, symbols: Symbol[], hasTorn: bool) -> Paper:
