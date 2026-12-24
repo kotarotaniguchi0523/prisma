@@ -95,3 +95,38 @@ test "書き出しで、図を全部にできる":
   expect enabled "this"
   tap "close"
   expect tree has "tool-symbols"
+
+test "取り消しても、選んだ道具は変わらない":
+  at "/work/2"
+  tap "row-4"
+  tap "row-insert"
+  clock +1000
+  tap "tool-sketch"
+  tap "undo"
+  expect tree has "sketch-pen"
+
+test "新しい作品では、地糸だけが選べる":
+  tap "new-work"
+  tap "done"
+  clock +1000
+  tap "tool-yarns"
+  expect tree has "yarn-1"
+  expect tree missing "yarn-2"
+
+test "消した図は、元に戻せる":
+  at "/work/1/settings"
+  tap "remove-chart"
+  expect tree missing "chart-1"
+  tap "settings"
+  tap "restore-chart-1"
+  tap "close"
+  expect tree has "chart-1"
+
+test "左右どちらかに数字があれば、形に切れる":
+  tap "new-work"
+  tap "done"
+  clock +1000
+  tap "tool-edge"
+  tap "step-narrow"
+  tap "side-left"
+  expect enabled "shape-decide"

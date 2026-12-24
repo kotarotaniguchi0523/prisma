@@ -103,7 +103,7 @@ component RowPanel(row: Row, number: number, stitch: number, insert: Edit, remov
         Key(label=(row.side == "表段" ? "裏を見て編む段にする" : "表を見て編む段にする"), on=turn, id="row-turn")
         Key(label="閉じる", on=go(Doing.Drawing), id="row-close")
 
-component ShapePanel(side: Side, steps: Step[], keep: number, every: number, count: number, times: number, locked: bool, pick: action(Side), setEvery: action(number), setCount: action(number), setTimes: action(number), setKeep: action(number), on: action(Step[]), decide: action(), skip: action(), problem: string):
+component ShapePanel(blank: bool, side: Side, steps: Step[], keep: number, every: number, count: number, times: number, locked: bool, pick: action(Side), setEvery: action(number), setCount: action(number), setTimes: action(number), setKeep: action(number), on: action(Step[]), decide: action(), skip: action(), problem: string):
   action put(step: Step):
     on(steps.concat([step]))
   action drop:
@@ -120,7 +120,7 @@ component ShapePanel(side: Side, steps: Step[], keep: number, every: number, cou
           text (steps.isEmpty() ? "数字はまだありません" : steps.map(s => stepLabel(s)).join("、")) font-size=17 font-weight=600 color=(steps.isEmpty() ? "ink.quiet" : "chosen") flex=1 testId="steps"
           Key(label="1つ戻す", on=drop, id="step-undo", off=steps.isEmpty())
           Key(label="飛ばす", on=skip, id="shape-skip")
-          MainKey(label="この形に切る", on=decide, id="shape-decide", off=problem != "" || steps.isEmpty())
+          MainKey(label="この形に切る", on=decide, id="shape-decide", off=(problem != "" || blank))
         row gap=12 align-items="center":
           Stepper(label="", value=every, unit="段ごと", least=1, most=40, on=setEvery, id="every")
           Stepper(label="", value=count, unit="目", least=1, most=20, on=setCount, id="count")

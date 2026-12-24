@@ -24,6 +24,7 @@ component NameField(label: string, name: string, on: action(string)):
 component NewWork:
   inject:
     addWork: action(string, number, number)
+    busy: bool
   state name = ""
   state stitches = 40
   state rows = 30
@@ -39,7 +40,7 @@ component NewWork:
     addWork(name == "" ? "名前のない作品" : name, stitches, rows)
   view:
     column navigationBar="none" navigationPresentation="modal" position="absolute" inset=0:
-      Sheet(title="新しい作品", done="作り始める", off=false, on=create, close=close):
+      Sheet(title="新しい作品", done="作り始める", off=busy, on=create, close=close):
         NameField(label="作品の名前", name=name, on=rename)
         column gap=12:
           Stepper(label="作り目", value=stitches, unit="目", least=1, most=200, on=setStitches, id="stitches")
@@ -52,6 +53,7 @@ component NewChart(id: string):
     chart: Chart
     addChart: action(string, number, number)
     flipChart: action()
+    busy: bool
   state name = ""
   state stitches = 40
   state rows = 30
@@ -71,9 +73,9 @@ component NewChart(id: string):
     nav = back(nav)
   view:
     column navigationBar="none" navigationPresentation="modal" position="absolute" inset=0:
-      Sheet(title="図を足す", done="足す", off=false, on=create, close=close):
+      Sheet(title="図を足す", done="足す", off=busy, on=create, close=close):
         column gap=8 align-items="flex-start":
-          Key(label=`「${chart.name}」を左右反転して足す`, on=flip, id="flip-chart")
+          Key(label=`「${chart.name}」を左右反転して足す`, on=flip, id="flip-chart", off=busy)
           Quiet(words="右前と左前、右袖と左袖のように、向きだけが違う図を作る時に使います。")
         NameField(label="図の名前", name=name, on=rename)
         column gap=12:

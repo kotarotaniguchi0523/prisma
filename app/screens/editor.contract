@@ -2,10 +2,10 @@ use { Symbol, nameOf } from "../chart/symbol.contract"
 use { Row, noticesAt, rowAt, noticeBetween } from "../chart/fabric.contract"
 use { At, Edge, Side, Step, edgeOf } from "../chart/shape.contract"
 use Edit, blockOf, drawOn, dyeOn, insertAbove, removeAt, refusalOf, shapeTo from "../chart/edit.contract"
-use { Chart, Work, nextYarn, edited, redone, undone, baseYarn } from "../chart/work.contract"
+use { Chart, Work, nextYarn, edited, keptCharts, redone, undone, baseYarn } from "../chart/work.contract"
 use { Sheet, blockBox, cellsAlong, cellsBox, rowBox, sheetOf, sheetTall, sheetWide, topOf, leftOf, cutAway } from "../chart/draw.contract"
-use { Doing, Draft, Remedy, Tool, draftSteps, emptyDraft, handleOf, remedies, rowOfStitch, stitchAt, toolOf, withSteps } from "../chart/tool.contract"
-use { ChartSheet } from "../ui/chart.contract"
+use { Doing, Draft, Remedy, Tool, afterUndo, draftSteps, emptyDraft, handleOf, remedies, rowOfStitch, stitchAt, toolOf, withSteps } from "../chart/tool.contract"
+use { ChartSheet, StitchNumbers, labelled } from "../ui/chart.contract"
 use { SymbolPalette, YarnPalette } from "../ui/palette.contract"
 use { BlockPanel, EnclosePanel, NoticePanel, PlacePanel, RowPanel, ShapePanel, SketchPanel, SymbolPanel, TornPanel, YarnPanel } from "../ui/panels.contract"
 use { Key } from "../ui/controls.contract"
@@ -27,7 +27,7 @@ component Editor(id: string):
     editFabric: action(Edit)
   state doing = Doing.Drawing
   state symbol = Symbol.Knit
-  state yarn = 2
+  state yarn = 1
   state erasing = false
   // まだ広げても縮めてもいない時は、図の全体が見える大きさにする
   state chosenZoom: number? = none
@@ -73,11 +73,13 @@ component Editor(id: string):
     chosenZoom = none
     putWork(work with { shown: chartId })
   action undo:
-    doing = Doing.Drawing
-    putChart(undone(chart))
+    if !busy:
+      doing = afterUndo(doing)
+      putChart(undone(chart))
   action redo:
-    doing = Doing.Drawing
-    putChart(redone(chart))
+    if !busy:
+      doing = afterUndo(doing)
+      putChart(redone(chart))
   action zoomBy(scale: number):
     chosenZoom = some(max(0.4, min(3, round(zoom * scale * 100) / 100)))
   action showWhole:
@@ -171,7 +173,7 @@ component Editor(id: string):
 
   view:
     column navigationBar="none" position="absolute" inset=0 background-color="desk":
-      TopBar(work=work, chart=chart, close=close, show=show, add=addChart, undo=undo, redo=redo, settings=openSettings, share=openExport)
+      TopBar(work=work, chart=chart, busy=busy, close=close, show=show, add=addChart, undo=undo, redo=redo, settings=openSettings, share=openExport)
       row flex=1 min-height=0:
         column width=72 flex-shrink=0 box-sizing="border-box" padding="12px 8px" gap=8 background-color="panel" border-right-style="solid" border-right-width=1 border-right-color="rule":
           ToolKey(label="記号", chosen=tool == Tool.Symbols, on=start(Doing.Drawing), id="tool-symbols", d="M6 6L18 18M18 6L12 12L6 18")
@@ -197,7 +199,7 @@ component Editor(id: string):
                     CutLine(sheet=sheet, right=cut.right, left=cut.left)
                   RowNumbers(sheet=sheet, rows=fabric.rows, on=pickRow)
                   StitchNumbers(sheet=sheet)
-                  pen-canvas position="absolute" left=0 top=0 width=sheetWide(sheet) height=sheetTall(sheet) mode=(doing == Doing.Sketching ? "sketch" : "trace") erasing=erasing sketch=chart.now.sketch magnification=zoom hovered=hovered tracing=tracing traced=traced cancelled=cancelled sketched=sketched zoomed=zoomBy undoing=undo redoing=redo
+                  pen-canvas position="absolute" left=0 top=0 width=sheetWide(sheet) height=sheetTall(sheet) mode=(doing == Doing.Sketching ? "sketch" : "trace") erasing=erasing sketch=chart.now.sketch originX=leftOf(sheet, 1, 0) originY=topOf(sheet, 0) cellWidth=sheet.wide cellHeight=sheet.tall hovered=hovered tracing=tracing traced=traced cancelled=cancelled sketched=sketched zoomed=zoomBy undoing=undo redoing=redo
             ZoomKeys(zoom=zoom, on=zoomBy, whole=showWhole)
           match doing:
             case Drawing
@@ -217,7 +219,7 @@ component Editor(id: string):
               for row in rowAt(fabric.rows, number - 1) key=stitch:
                 RowPanel(row=row, number=number, stitch=stitch, insert=insertAbove(fabric, number), remove=removeAt(fabric, number), go=start, apply=editThen)
             case Shaping(side)
-              ShapePanel(side=side, steps=draftSteps(draft, side), keep=draft.keep, every=every, count=count, times=times, locked=locked, pick=pickSide, setEvery=setEvery, setCount=setCount, setTimes=setTimes, setKeep=setKeep, on=setSteps(side), decide=decideShape, skip=start(Doing.Drawing), problem=problemOf(draft, cut.unfit))
+              ShapePanel(blank=(draft.right.isEmpty() && draft.left.isEmpty()), side=side, steps=draftSteps(draft, side), keep=draft.keep, every=every, count=count, times=times, locked=locked, pick=pickSide, setEvery=setEvery, setCount=setCount, setTimes=setTimes, setKeep=setKeep, on=setSteps(side), decide=decideShape, skip=start(Doing.Drawing), problem=problemOf(draft, cut.unfit))
             case TornPicked(row, column)
               TornPanel(name=nameOf(stitchAt(fabric, At(row=row, column=column))?.torn ?? Symbol.Knit), at=At(row=row, column=column), go=start, apply=editThen)
             case Noticed(stitch)
@@ -244,25 +246,17 @@ component RowNumbers(sheet: Sheet, rows: Row[], on: action(number)):
   view:
     box position="absolute" left=sheetWide(sheet) top=0 width=56 height=sheetTall(sheet):
       for row, i in rows key=i:
-        if labelled(sheet.tall, i + 1):
-          RowNumber(row=row, below=rows.slice(max(0, i - 1), i), number=i + 1, top=topOf(sheet, i + 1), tall=sheet.tall, on=on(i + 1))
+        RowNumber(row=row, below=rows.slice(max(0, i - 1), i), number=i + 1, top=topOf(sheet, i + 1), tall=sheet.tall, on=on(i + 1))
 
 component RowNumber(row: Row, below: Row[], number: number, top: number, tall: number, on: action()):
   derive wrong = below.some(b => !noticeBetween(b, row, number).isEmpty())
   view:
-    button aria-label=(wrong ? `${number}段め。目数が合っていません` : `${number}段め`) press=on testId=`row-${number}` position="absolute" left=0 top=top width=56 height=max(16, tall) flex-direction="row" display="flex" align-items="center" justify-content="flex-start" box-sizing="border-box" padding="0 6px" gap=4 border-radius=6 background-color=(wrong ? "alert.wash" : "transparent"):
-      text `${number}` font-size=12 color=(wrong ? "alert" : "ink.quiet") font-variant-numeric="tabular-nums"
-      if wrong:
-        text "!" font-size=13 font-weight=700 color="alert"
-
-component StitchNumbers(sheet: Sheet):
-  view:
-    box position="absolute" left=0 top=sheetTall(sheet) width=sheetWide(sheet) height=24:
-      for column in range(sheet.columns).map(i => i + 1).filter(c => labelled(sheet.wide, c)) key=column:
-        text `${column}` position="absolute" left=leftOf(sheet, column, 1) top=6 width=sheet.wide text-align="center" font-size=12 color="ink.quiet" font-variant-numeric="tabular-nums"
-
-// 小さく見ている時は、5つごとに出す
-fn labelled(size: number, number: number) -> bool = size >= 16 || number % 5 == 0 || number == 1
+    // 小さく見ている時も、注意のある段だけは必ず出す
+    if wrong || labelled(tall, number):
+      button aria-label=(wrong ? `${number}段め。目数が合っていません` : `${number}段め`) press=on testId=`row-${number}` position="absolute" left=0 top=top width=56 height=max(16, tall) flex-direction="row" display="flex" align-items="center" justify-content="flex-start" box-sizing="border-box" padding="0 6px" gap=4 border-radius=6 background-color=(wrong ? "alert.wash" : "transparent"):
+        text `${number}` font-size=12 color=(wrong ? "alert" : "ink.quiet") font-variant-numeric="tabular-nums"
+        if wrong:
+          text "!" font-size=13 font-weight=700 color="alert"
 
 component ToolKey(label: string, chosen: bool, on: action(), id: string, d: string):
   view:
@@ -271,18 +265,18 @@ component ToolKey(label: string, chosen: bool, on: action(), id: string, d: stri
         path d=d fill="none" stroke=(chosen ? "chosen" : "ink") stroke-width=1.8 stroke-linecap="round" stroke-linejoin="round"
       text label font-size=12 font-weight=(chosen ? 600 : 400) color=(chosen ? "chosen" : "ink")
 
-component TopBar(work: Work, chart: Chart, close: action(), show: action(number), add: action(), undo: action(), redo: action(), settings: action(), share: action()):
+component TopBar(work: Work, chart: Chart, busy: bool, close: action(), show: action(number), add: action(), undo: action(), redo: action(), settings: action(), share: action()):
   view:
     row height=56 flex-shrink=0 box-sizing="border-box" padding="0 16px" gap=8 align-items="center" background-color="panel" border-bottom-style="solid" border-bottom-width=1 border-bottom-color="rule":
       Key(label="一覧", on=close, id="back")
       text work.name role="heading" aria-level=1 font-size=17 font-weight=700 color="ink" padding="0 12px 0 8px" white-space="nowrap"
       scroll flex=1 min-width=0 overflow-x="auto" overflow-y="hidden":
         row gap=6 align-items="center" height=56:
-          for one in work.charts key=one.id:
+          for one in keptCharts(work) key=one.id:
             Key(label=one.name, on=show(one.id), id=`chart-${one.id}`, chosen=(one.id == chart.id))
           Key(label="図を足す", on=add, id="add-chart")
-      Key(label="取り消し", on=undo, id="undo", off=chart.past.isEmpty())
-      Key(label="やり直し", on=redo, id="redo", off=chart.future.isEmpty())
+      Key(label="取り消し", on=undo, id="undo", off=(busy || chart.past.isEmpty()))
+      Key(label="やり直し", on=redo, id="redo", off=(busy || chart.future.isEmpty()))
       Key(label="設定", on=settings, id="settings")
       Key(label="書き出し", on=share, id="export")
 

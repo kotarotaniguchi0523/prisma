@@ -1,6 +1,7 @@
 import ExactAppModules
 import PencilKit
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 // Exact のモジュールは、決められたクラスを継ぐ形でしか書けない。クラスには UIKit とのつなぎだけを置き、
 // 計算は、このファイルの下にある関数に分ける。
@@ -25,14 +26,14 @@ private final class PenCanvas: LocalPen_PenCanvas {
   }
 
   override func update(_ props: Props) {
-    let next = ShownSketch(text: props.sketch, zoom: props.magnification)
-    surface.zoom = props.magnification
+    let next = ShownSketch(text: props.sketch, corner: corner(of: props))
+    surface.corner = next.corner
     surface.isSketching = props.mode == "sketch"
     surface.isErasing = props.erasing
     // 自分が送った下書きが戻ってきただけなら、描き直さない
     guard next != shownSketch else { return }
     shownSketch = next
-    surface.show(drawing(from: props.sketch, zoom: props.magnification))
+    surface.show(drawing(from: next.text, corner: next.corner))
   }
 
   override func destroy() {
@@ -50,8 +51,8 @@ private final class PenCanvas: LocalPen_PenCanvas {
       case .undoing: try emitUndoing()
       case .redoing: try emitRedoing()
       case .sketched(let drawing):
-        let text = sketchText(drawing, zoom: surface.zoom)
-        shownSketch = ShownSketch(text: text, zoom: surface.zoom)
+        let text = sketchText(drawing, corner: surface.corner)
+        shownSketch = ShownSketch(text: text, corner: surface.corner)
         try emitSketched(text)
       }
     } catch {
@@ -62,7 +63,7 @@ private final class PenCanvas: LocalPen_PenCanvas {
 
 private struct ShownSketch: Equatable {
   let text: String
-  let zoom: Double
+  let corner: CGAffineTransform
 }
 
 private enum PenSignal {
@@ -81,7 +82,7 @@ private enum PenSignal {
 // ペンは線を引き、指は図を動かす。1本指で動かすのは、外側にある Exact の scroll に任せる
 private final class PenSurface: UIView, PKCanvasViewDelegate {
   var report: ((PenSignal) -> Void)?
-  var zoom = 1.0
+  var corner = CGAffineTransform.identity
   var isSketching = false { didSet { applyMode() } }
   var isErasing = false { didSet { applyMode() } }
 
@@ -236,17 +237,23 @@ private func rounded(_ value: CGFloat) -> Double {
   (Double(value) * 10).rounded() / 10
 }
 
-private func drawing(from text: String, zoom: Double) -> PKDrawing {
+// 下書きは、編み地の右下を原点にして、1マスを44×33とした大きさで残す。
+// 上に段が増えたり、拡大したり、マスの縦横の比を変えたりしても、描いた段の上から動かない
+private func corner(of props: PenCanvas.Props) -> CGAffineTransform {
+  CGAffineTransform(translationX: props.originX, y: props.originY)
+    .scaledBy(x: props.cellWidth / 44, y: props.cellHeight / 33)
+}
+
+private func drawing(from text: String, corner: CGAffineTransform) -> PKDrawing {
   guard let data = Data(base64Encoded: text), let saved = try? PKDrawing(data: data) else {
     return PKDrawing()
   }
-  return saved.transformed(using: CGAffineTransform(scaleX: zoom, y: zoom))
+  return saved.transformed(using: corner)
 }
 
-private func sketchText(_ drawing: PKDrawing, zoom: Double) -> String {
+private func sketchText(_ drawing: PKDrawing, corner: CGAffineTransform) -> String {
   guard !drawing.strokes.isEmpty else { return "" }
-  let atFullSize = drawing.transformed(using: CGAffineTransform(scaleX: 1 / zoom, y: 1 / zoom))
-  return atFullSize.dataRepresentation().base64EncodedString()
+  return drawing.transformed(using: corner.inverted()).dataRepresentation().base64EncodedString()
 }
 
 private func enclosingScrollView(of view: UIView) -> UIScrollView? {

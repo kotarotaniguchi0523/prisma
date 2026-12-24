@@ -5,8 +5,11 @@ module:
     // trace は、なぞった点を渡す。sketch は、下書きを描いて残す
     prop mode: string
     prop erasing: bool
-    // 編み図の倍率。下書きは100%の大きさで渡し、表示する時だけ拡大する
-    prop magnification: number
+    // 編み地の右下の角と、1マスの大きさ。下書きは、ここを原点にして残す
+    prop originX: number
+    prop originY: number
+    prop cellWidth: number
+    prop cellHeight: number
     // PencilKit の下書き（PKDrawing を base64 にしたもの）
     prop sketch: string
     event tracing(points: string)

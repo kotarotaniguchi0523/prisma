@@ -1,4 +1,4 @@
-use { Chart, Work } from "../chart/work.contract"
+use { Chart, Work, keptCharts } from "../chart/work.contract"
 use { Key, Stepper, Switch, Quiet } from "../ui/controls.contract"
 use { NameField, Sheet } from "./new.contract"
 
@@ -20,7 +20,7 @@ component Settings(id: string):
   action setMarks(on: bool):
     putWork(work with { marks: on })
   action removeChart:
-    putWork(work with { charts: work.charts.filter(c => c.id != chart.id) })
+    putChart(chart with { erased: true })
     nav = back(nav)
   action removeWork:
     putWork(work with { erased: true })
@@ -38,5 +38,10 @@ component Settings(id: string):
         column border-radius="radius.card" background-color="panel.raised" border-style="solid" border-width=1 border-color="rule":
           Switch(label="糸の色に印を重ねる", note="白黒で印刷しても、糸を見分けられます。", value=work.marks, on=setMarks, id="marks")
         row gap=12:
-          Key(label=`「${chart.name}」を消す`, on=removeChart, id="remove-chart", off=(work.charts.length < 2))
+          Key(label=`「${chart.name}」を消す`, on=removeChart, id="remove-chart", off=(keptCharts(work).length < 2))
           Key(label="この作品を消す", on=removeWork, id="remove-work")
+        if work.charts.some(c => c.erased):
+          column gap=8 align-items="flex-start":
+            Quiet(words="最近消した図。30日たつと、なくなります。")
+            for one in work.charts.filter(c => c.erased) key=one.id:
+              Key(label=`「${one.name}」を元に戻す`, on=putChart(one with { erased: false }), id=`restore-chart-${one.id}`)

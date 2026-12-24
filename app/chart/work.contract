@@ -14,12 +14,13 @@ type Yarn = { id: number, name: string, tint: Tint }
 type Version = { fabric: Fabric, sketch: string }
 
 // 取り消しは図ごとに持つ。past と future は、いまに近い順（仮決め6、16: 開くたびに数え直し、100回まで）
-type Chart = { id: number, name: string, now: Version, past: Version[], future: Version[] }
+type Chart = { id: number, name: string, now: Version, past: Version[], future: Version[], erased: bool }
 type Work = { id: number, name: string, technique: Technique, yarns: Yarn[], ratio: number, marks: bool, charts: Chart[], shown: number, sample: bool, erased: bool }
 
-fn chartOf(id: number, name: string, fabric: Fabric) -> Chart = Chart(id=id, name=name, now=Version(fabric=fabric, sketch=""), past=[], future=[])
+fn chartOf(id: number, name: string, fabric: Fabric) -> Chart = Chart(id=id, name=name, now=Version(fabric=fabric, sketch=""), past=[], future=[], erased=false)
 fn newWork(id: number, name: string, fabric: Fabric) -> Work = Work(id=id, name=name, technique=Technique.Needle, yarns=[baseYarn()], ratio=0.75, marks=false, charts=[chartOf(1, "図1", fabric)], shown=1, sample=false, erased=false)
-fn shownChart(work: Work) -> Chart = work.charts.filter(c => c.id == work.shown).concat(work.charts).at(0) ?? chartOf(0, "", fabricOf([], 1))
+fn keptCharts(work: Work) -> Chart[] = work.charts.filter(c => !c.erased)
+fn shownChart(work: Work) -> Chart = keptCharts(work).filter(c => c.id == work.shown).concat(keptCharts(work)).at(0) ?? chartOf(0, "", fabricOf([], 1))
 
 // まだない図なら、いちばん後ろに足す。どちらも、その図を見せる
 fn withChart(work: Work, changed: Chart) -> Work = work with { shown: changed.id, charts: work.charts.some(c => c.id == changed.id) ? work.charts.map(c => c.id == changed.id ? changed : c) : work.charts.concat([changed]) }

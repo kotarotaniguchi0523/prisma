@@ -19,10 +19,12 @@ routes nav:
 // fresh は、まだ誰も見ていない新しい図。途中の姿を、取り消しの履歴に残さない
 type Working = { job: Job, work: number, into: Chart, fresh: bool }
 
-fn delivered(works: Work[], done: Working) -> Work[]:
-  let version = done.into.now with { fabric: result(done.job) }
-  let chart = done.fresh ? done.into with { now: version } : edited(done.into, version)
-  works.map(w => w.id == done.work ? withChart(w, chart) : w)
+fn delivered(works: Work[], done: Working) -> Work[] = works.map(w => w.id == done.work ? receiving(w, done) : w)
+// 待っている間に、下書きや名前が変わっているかもしれないので、いまの図に入れる
+fn receiving(work: Work, done: Working) -> Work:
+  let current = work.charts.filter(c => c.id == done.into.id).concat([done.into]).at(0) ?? done.into
+  let version = current.now with { fabric: result(done.job) }
+  done.fresh ? withChart(work, current with { now: version }) : work with { charts: work.charts.map(c => c.id == current.id ? edited(current, version) : c) }
 
 component App:
   state works = samples()
@@ -42,11 +44,14 @@ component App:
       works = delivered(works, next)
     else:
       working = some(next)
+  // 前の直しが終わるまでは、次の直しを始めない
   action editFabric(edit: Edit):
-    begin(Working(job=started(edit, chart.now.fabric), work=work.id, into=chart, fresh=false))
-  // 反転した図は、同じ作品に新しい図として足す（仮決め60）
+    if !busy:
+      begin(Working(job=started(edit, chart.now.fabric), work=work.id, into=chart, fresh=false))
+  // 反転した図は、同じ作品に新しい図として足す（仮決め60）。下書きは、向きが合わなくなるので写さない
   action flipChart:
-    begin(Working(job=started(Edit.FlipAll, chart.now.fabric), work=work.id, into=chart with { id: nextChartId(work), name: `${chart.name}（反転）`, past: [], future: [] }, fresh=true))
+    if !busy:
+      begin(Working(job=started(Edit.FlipAll, chart.now.fabric), work=work.id, into=chartOf(nextChartId(work), `${chart.name}（反転）`, chart.now.fabric), fresh=true))
   action keepWorking:
     match working:
       case some(w)
@@ -60,12 +65,14 @@ component App:
         working = none
   // 編み地は、作り目の段だけを先に作り、残りの段を足していく
   action addWork(name: string, stitches: number, rows: number):
-    let added = newWork((sortBy(works.map(w => w.id), n => n).at(-1) ?? 0) + 1, name, castOnly(stitches))
-    works = [added].concat(works)
-    working = some(Working(job=started(Edit.Grow(rows), castOnly(stitches)), work=added.id, into=shownChart(added), fresh=true))
-    nav = replace(nav, path("work", `${added.id}`))
+    if !busy:
+      let added = newWork((sortBy(works.map(w => w.id), n => n).at(-1) ?? 0) + 1, name, castOnly(stitches))
+      works = [added].concat(works)
+      working = some(Working(job=started(Edit.Grow(rows), castOnly(stitches)), work=added.id, into=shownChart(added), fresh=true))
+      nav = replace(nav, path("work", `${added.id}`))
   action addChart(name: string, stitches: number, rows: number):
-    begin(Working(job=started(Edit.Grow(rows), castOnly(stitches)), work=work.id, into=chartOf(nextChartId(work), name, castOnly(stitches)), fresh=true))
+    if !busy:
+      begin(Working(job=started(Edit.Grow(rows), castOnly(stitches)), work=work.id, into=chartOf(nextChartId(work), name, castOnly(stitches)), fresh=true))
 
   task steps when working != none:
     every(frame, keepWorking)

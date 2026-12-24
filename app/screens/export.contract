@@ -1,9 +1,9 @@
-use { Chart, Work } from "../chart/work.contract"
+use { Chart, Work, keptCharts } from "../chart/work.contract"
 use { usedSymbols } from "../chart/work.contract"
 use { sheetOf } from "../chart/draw.contract"
 use { sentences } from "../chart/fabric.contract"
 use { nameOf } from "../chart/symbol.contract"
-use { ChartSheet } from "../ui/chart.contract"
+use { ChartSheet, PrintedRowNumbers, StitchNumbers } from "../ui/chart.contract"
 use { Key, Switch, Quiet } from "../ui/controls.contract"
 use { Sheet } from "./new.contract"
 
@@ -17,7 +17,7 @@ component Export(id: string):
   state numbers = true
   state legend = true
   state words = true
-  derive charts = all ? work.charts : [chart]
+  derive charts = all ? keptCharts(work) : [chart]
   action setAll(on: bool):
     all = on
   action setNumbers(on: bool):
@@ -49,7 +49,11 @@ component Paper(work: Work, chart: Chart, numbers: bool, legend: bool, words: bo
   view:
     column gap=16 padding=32 background-color="paper" border-style="solid" border-width=1 border-color="rule" align-items="center":
       text `${work.name}　${chart.name}` font-size=17 font-weight=600 color="ink"
-      ChartSheet(fabric=fabric, sheet=sheet, yarns=work.yarns, marks=work.marks)
+      box position="relative" padding=(numbers ? "0 0 28px" : "0"):
+        ChartSheet(fabric=fabric, sheet=sheet, yarns=work.yarns, marks=work.marks)
+        if numbers:
+          PrintedRowNumbers(sheet=sheet)
+          StitchNumbers(sheet=sheet)
       if legend:
         text usedSymbols(fabric).map(s => nameOf(s)).join("、") font-size=12 color="ink" line-height=1.6
       if words:

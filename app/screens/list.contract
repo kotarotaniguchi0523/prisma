@@ -1,4 +1,4 @@
-use { Work, shownChart } from "../chart/work.contract"
+use { Work, keptCharts, shownChart } from "../chart/work.contract"
 use { sheetOf } from "../chart/draw.contract"
 use { ChartSheet } from "../ui/chart.contract"
 use { Key, MainKey } from "../ui/controls.contract"
@@ -49,4 +49,4 @@ component WorkCard(work: Work, open: action()):
           text work.name font-size=17 font-weight=600 color="ink"
           if work.sample:
             text "見本" font-size=12 color="ink.quiet" padding="2px 6px" border-style="solid" border-width=1 border-color="rule" border-radius=4
-        text work.charts.map(c => c.name).join("、") font-size=13 color="ink.quiet"
+        text keptCharts(work).map(c => c.name).join("、") font-size=13 color="ink.quiet"

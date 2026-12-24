@@ -65,8 +65,8 @@ fn startsAt(rows: Row[], row: number, side: Side) -> bool:
 
 fn cutCells(edge: Edge, row: number) -> number = droppedBefore(edge, row) + (droppedAt(edge, row) == 1 ? edge.keep + 2 : droppedAt(edge, row))
 
-// 作り目の段、上にはみ出す段、減らす目が残っていない段。1つもなければ、その形に切れる
-fn unfit(made: number, height: number, right: Edge, left: Edge) -> number[] = right.drops.concat(left.drops).map(d => d.row).filter(row => row < 2 || row > height || cutCells(right, row) + cutCells(left, row) > made)
+// 作り目の段、上にはみ出す段、減らす目が残っていない段と、上に段があるのに目がなくなる段。1つもなければ、その形に切れる
+fn unfit(made: number, height: number, right: Edge, left: Edge) -> number[] = right.drops.concat(left.drops).map(d => d.row).filter(row => row < 2 || row > height || cutCells(right, row) + cutCells(left, row) > made || row < height && droppedBefore(right, row + 1) + droppedBefore(left, row + 1) >= made)
 
 // 1段を両端で切る。firstId から始まる名札を、編み直した目に付ける
 fn cutRow(row: Row, number: number, right: Edge, left: Edge, firstId: number) -> Row:

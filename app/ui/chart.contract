@@ -2,7 +2,7 @@ use { Row } from "../chart/fabric.contract"
 use { Fabric } from "../chart/shape.contract"
 use { startOf, frameOf } from "../chart/placement.contract"
 use { Yarn, Tint } from "../chart/work.contract"
-use { Sheet, rowInk, rowDye, rowMarks, outline, blockBox, sheetWide, sheetTall, topOf } from "../chart/draw.contract"
+use { Sheet, rowInk, rowDye, rowMarks, outline, blockBox, sheetWide, sheetTall, topOf, leftOf } from "../chart/draw.contract"
 
 // 編み図の紙。iPad の SVG の中では for と if が使えないので、段ごとに1枚の SVG を重ねる。
 
@@ -44,3 +44,19 @@ component ChartRow(sheet: Sheet, row: Row, number: number, start: number, yarns:
         path d=ink.torn fill="alert"
         path d=ink.lines fill="none" stroke="ink" stroke-width=max(1, sheet.wide / 22) stroke-linecap="round" stroke-linejoin="round"
         path d=ink.dots fill="ink"
+
+component StitchNumbers(sheet: Sheet):
+  view:
+    box position="absolute" left=0 top=sheetTall(sheet) width=sheetWide(sheet) height=24:
+      for column in range(sheet.columns).map(i => i + 1).filter(c => labelled(sheet.wide, c)) key=column:
+        text `${column}` position="absolute" left=leftOf(sheet, column, 1) top=6 width=sheet.wide text-align="center" font-size=12 color="ink.quiet" font-variant-numeric="tabular-nums"
+
+// 小さく見ている時は、5つごとに出す
+fn labelled(size: number, number: number) -> bool = size >= 16 || number % 5 == 0 || number == 1
+
+// 紙に印刷する段の数字。編集画面の数字は、押して段を選べる
+component PrintedRowNumbers(sheet: Sheet):
+  view:
+    box position="absolute" left=sheetWide(sheet) top=0 width=40 height=sheetTall(sheet):
+      for number in range(sheet.rows).map(i => i + 1).filter(n => labelled(sheet.tall, n)) key=number:
+        text `${number}` position="absolute" left=6 top=topOf(sheet, number) + sheet.tall / 2 - 8 font-size=12 color="ink" font-variant-numeric="tabular-nums"
