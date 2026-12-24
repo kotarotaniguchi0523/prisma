@@ -1,6 +1,4 @@
-use { Edit } from "../chart/edit.contract"
-use { Fabric, fabricOf } from "../chart/shape.contract"
-use Chart, Work, newWork, chartOf, plainFabric, nextChartId from "../chart/work.contract"
+use { Chart, Work, nextChartId } from "../chart/work.contract"
 use { Key, MainKey, Stepper, Quiet } from "../ui/controls.contract"
 
 // 新しい作品と、新しい図。作り目の数を決めたら、すぐ編集画面で形を作る
@@ -25,8 +23,7 @@ component NameField(label: string, name: string, on: action(string)):
 
 component NewWork:
   inject:
-    works: Work[]
-    addWork: action(Work)
+    addWork: action(string, number, number)
   state name = ""
   state stitches = 40
   state rows = 30
@@ -39,7 +36,7 @@ component NewWork:
   action close:
     nav = back(nav)
   action create:
-    addWork(newWork((sortBy(works.map(w => w.id), n => n).at(-1) ?? 0) + 1, name == "" ? "名前のない作品" : name, plainFabric(stitches, rows)))
+    addWork(name == "" ? "名前のない作品" : name, stitches, rows)
   view:
     column navigationBar="none" navigationPresentation="modal" width="100%" height="100%":
       Sheet(title="新しい作品", done="作り始める", off=false, on=create, close=close):
@@ -53,7 +50,7 @@ component NewChart(id: string):
   inject:
     work: Work
     chart: Chart
-    putChart: action(Chart)
+    addChart: action(string, number, number)
     flipChart: action()
   state name = ""
   state stitches = 40
@@ -67,7 +64,7 @@ component NewChart(id: string):
   action close:
     nav = back(nav)
   action create:
-    putChart(chartOf(nextChartId(work), name == "" ? `図${nextChartId(work)}` : name, plainFabric(stitches, rows)))
+    addChart(name == "" ? `図${nextChartId(work)}` : name, stitches, rows)
     nav = back(nav)
   action flip:
     flipChart()

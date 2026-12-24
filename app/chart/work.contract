@@ -1,7 +1,7 @@
 use { Symbol } from "./symbol.contract"
-use { Row, Loop, castOn, turned, plain, knitOver, loopsOf, rowAt, reconnected, notices, many, widthOf, sentences } from "./fabric.contract"
-use { At, Edge, Step, Side, Fabric, Repeat, Block, fabricOf, edgeOf, aligned, unfit, rowsOf } from "./shape.contract"
-use { Edit, Job, applied, started, advanced, finished, result, insertAbove, removeAt, drawOn } from "./edit.contract"
+use { castOn, turned, plain, reconnected, notices, many, widthOf, sentences, filled } from "./fabric.contract"
+use { At, Edge, Step, Fabric, Repeat, Block, fabricOf, edgeOf } from "./shape.contract"
+use Edit, Job, applied, started, advanced, finished, result, insertAbove, removeAt, drawOn, shapeTo from "./edit.contract"
 
 // 作品と図。app-state/screens.sou と foundation.sou にあたる。
 
@@ -40,38 +40,17 @@ fn distinctSymbols(symbols: Symbol[]) -> Symbol[]:
 // === 新しい編み地 ===
 
 // 表目だけの、往復編みの編み地
-fn plainFabric(stitches: number, rows: number) -> Fabric = fabricOf(plainRows(castOn(stitches, 1), stitches, rows - 1, 1000), rows * 1000)
-
-// bottom の上に、表目だけの段を count 段足す。n 段めの目の名札は、firstId から 1000 ずつ離す
-fn plainRows(bottom: Row, made: number, count: number, firstId: number) -> Row[]:
-  let first = range(min(count, 1)).map(i => knitOver(bottom, loopsOf(bottom), firstId))
-  let rest = range(max(count - 1, 0)).map(i => (i % 2 == 0 ? turned(turned(bottom)) : turned(bottom)) with { rightRest: 0, leftRest: 0, stitches: range(made).map(n => plain(firstId + (i + 1) * 1000 + n, Symbol.Knit) with { parents: [Loop(stitch=firstId + i * 1000 + n, nth=1)] }) })
-  [bottom].concat(first).concat(rest)
+fn plainFabric(stitches: number, rows: number) -> Fabric = applied(Edit.Grow(rows), castOnly(stitches))
+fn castOnly(stitches: number) -> Fabric = fabricOf([castOn(stitches, 1)], 1000)
 
 // 作り目の段の上に、1模様を across 回と up 回並べる。right と left は、模様の外側に置く表目
 fn tiled(pattern: Symbol[][], across: number, up: number, right: number, left: number) -> Fabric:
   let size = pattern.length
   let bodies = range(size * up).map(i => many(Symbol.Knit, right).concat(range(across).map(n => pattern.at(i % size) ?? []).flat()).concat(many(Symbol.Knit, left)))
   let first = castOn(right + left + across * widthOf((pattern.at(0) ?? []).map(s => plain(1, s))), 1)
-  let rows = [first].concat(bodies.map((symbols, i) => (i % 2 == 0 ? turned(first) : first) with { stitches: symbols.map((s, n) => plain((i + 1) * 1000 + n, s)) }))
+  let rows = [first].concat(bodies.map((symbols, i) => filled(i % 2 == 0 ? turned(first) : first, symbols.map((s, n) => plain((i + 1) * 1000 + n, s)))))
   let repeats = size * across > across && across * up > 1 ? [Repeat(block=Block(row=2, column=right + 1, rows=size, columns=widthOf((pattern.at(0) ?? []).map(s => plain(1, s)))), across=across, up=up)] : []
   fabricOf(range(rows.length).map(i => reconnected(rows, i)).flat(), (size * up + 2) * 1000) with { repeats: repeats }
-
-// === 端の形にする ===
-
-// 数字の段数に足りなければ、表目の段を上へ足す（仮決め61）
-fn grownTo(fabric: Fabric, count: number) -> Fabric:
-  let last = fabric.rows.at(-1) ?? castOn(1, 1)
-  let extra = max(0, count - fabric.rows.length)
-  fabric with { rows: fabric.rows.concat(plainRows(last, loopsOf(last).length, extra, fabric.nextId).slice(1)), nextId: fabric.nextId + extra * 1000 }
-
-// 四角い編み地を、左右の端の形に切る直し。段が足りなければ先に足す
-type Shaping = { square: Fabric, right: Edge, left: Edge, unfit: number[] }
-fn shaping(square: Fabric, right: Edge, left: Edge) -> Shaping:
-  let grown = grownTo(square, 1 + max(rowsOf(right.steps), rowsOf(left.steps)))
-  let onRight = aligned(right, Side.Right, grown.rows)
-  let onLeft = aligned(left, Side.Left, grown.rows)
-  Shaping(square=grown, right=onRight, left=onLeft, unfit=unfit(grown.rows, onRight, onLeft))
 
 // === 見本 ===
 
@@ -97,14 +76,12 @@ fn nextYarn(yarns: Yarn[]) -> Yarn[]:
   let all = [yarnOf(2, "藍", Tint.Ai), yarnOf(3, "からし", Tint.Karashi), yarnOf(4, "ふじ", Tint.Fuji), yarnOf(5, "もも", Tint.Momo), yarnOf(6, "若葉", Tint.Wakaba), yarnOf(7, "すみ", Tint.Sumi)]
   all.filter(y => !yarns.some(u => u.id == y.id)).slice(0, 1)
 
-fn cutTo(square: Fabric, right: Edge, left: Edge) -> Fabric:
-  let cut = shaping(square, right, left)
-  applied(Edit.Shape(cut.right, cut.left), cut.square)
+fn cutTo(square: Fabric, right: Edge, left: Edge) -> Fabric = applied(shapeTo(square, right, left).edit, square)
 
 fn samples() -> Work[]:
   let sleeve = cutTo(tiled(leafLace(), 3, 7, 1, 1), edgeOf([Step.Straight(4), Step.Narrow(4, 1, 2), Step.Narrow(2, 1, 6)], 1), edgeOf([Step.Straight(4), Step.Narrow(4, 1, 2), Step.Narrow(2, 1, 6)], 1))
-  let body = tiled(leafLace(), 4, 6, 2, 2)
-  let scarf = tiled(rope(), 4, 7, 2, 4)
+  let body = tiled(leafLace(), 4, 5, 2, 2)
+  let scarf = tiled(rope(), 4, 5, 2, 2)
   [
     Work(id=1, name="春のセーター", technique=Technique.Needle, yarns=sampleYarns(), ratio=0.75, marks=false, charts=[chartOf(1, "袖", sleeve), chartOf(2, "身頃", body)], shown=1, sample=true, erased=false),
     Work(id=2, name="なわ編みのマフラー", technique=Technique.Needle, yarns=sampleYarns(), ratio=0.75, marks=false, charts=[chartOf(1, "本体", scarf)], shown=1, sample=true, erased=false),
@@ -113,8 +90,8 @@ fn samples() -> Work[]:
 assert notices(tiled(leafLace(), 2, 2, 1, 1).rows) == []
 assert notices(tiled(rope(), 2, 2, 1, 1).rows) == []
 assert notices(cutTo(tiled(leafLace(), 3, 7, 1, 1), edgeOf([Step.Straight(4), Step.Narrow(4, 1, 2)], 1), edgeOf([Step.Straight(4), Step.Narrow(2, 1, 6)], 0)).rows) == []
-assert plainFabric(3, 4).rows.map((r, i) => reconnected(plainFabric(3, 4).rows, i)).flat() == plainFabric(3, 4).rows
-assert notices(grownTo(tiled(rope(), 2, 2, 1, 1), 20).rows) == []
+assert notices(applied(Edit.Grow(20), tiled(rope(), 2, 2, 1, 1)).rows) == []
+assert notices(plainFabric(3, 4).rows) == []
 
 // === 直しの確かめ ===
 

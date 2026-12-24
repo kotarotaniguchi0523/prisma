@@ -1,8 +1,8 @@
-use { Row, widthOf } from "../chart/fabric.contract"
+use { Row } from "../chart/fabric.contract"
 use { Fabric } from "../chart/shape.contract"
 use { startOf } from "../chart/placement.contract"
 use { Yarn, Tint } from "../chart/work.contract"
-use { Sheet, rowInk, rowDye, rowMarks, outline, blockBox, sheetWide, sheetTall, topOf, leftOf } from "../chart/draw.contract"
+use { Sheet, rowInk, rowDye, rowMarks, outline, blockBox, sheetWide, sheetTall, topOf } from "../chart/draw.contract"
 
 // 編み図の紙。iPad の SVG の中では for と if が使えないので、段ごとに1枚の SVG を重ねる。
 
@@ -34,7 +34,7 @@ component ChartRow(sheet: Sheet, row: Row, number: number, start: number, yarns:
   derive ink = rowInk(sheet, row, number, start)
   view:
     box position="absolute" left=0 top=topOf(sheet, number) width=sheetWide(sheet) height=sheet.tall:
-      for yarn in yarns.slice(1, 9) key=yarn.id:
+      for yarn in yarns.slice(1, 9).filter(y => row.stitches.some(s => s.yarn == y.id)) key=yarn.id:
         svg position="absolute" left=0 top=0 width=sheetWide(sheet) height=sheet.tall:
           path d=rowDye(sheet, row, start, yarn.id) fill=tintOf(yarn.tint)
           path d=(marks ? rowMarks(sheet, row, start, yarn.id) : "") fill="none" stroke="ink.quiet" stroke-width=1.5

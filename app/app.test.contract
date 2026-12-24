@@ -18,16 +18,16 @@ test "段を差し込むと段が増え、取り消すと戻る":
   expect disabled "undo"
   tap "row-4"
   expect enabled "row-remove"
-  // 4段の模様を7回くり返しているので、同じ位置の7段がまとめて増える
+  // 4段の模様を5回くり返しているので、同じ位置の5段がまとめて増える
   tap "row-insert"
   clock +1000
-  expect tree has "row-36"
-  expect tree missing "row-37"
+  expect tree has "row-26"
+  expect tree missing "row-27"
   tap "undo"
-  expect tree has "row-29"
-  expect tree missing "row-30"
+  expect tree has "row-21"
+  expect tree missing "row-22"
   tap "redo"
-  expect tree has "row-36"
+  expect tree has "row-26"
 
 test "作り目の段は消せない":
   at "/work/2"
@@ -40,6 +40,7 @@ test "新しい作品を作り、数字から形を作る":
   tap "stitches-more"
   expect text "stitches" == "41目"
   tap "done"
+  clock +1000
   tap "tool-edge"
   expect text "steps" == "数字はまだありません"
   expect disabled "shape-decide"

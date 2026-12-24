@@ -17,6 +17,8 @@ type Row = {
   rightRest: number,
   leftRest: number,
   stitches: Stitch[],
+  // stitches が占めるマスの数。毎回数え直すと、大きい編み地で上限を超える。filled だけが書く
+  width: number,
 }
 
 fn plain(id: number, symbol: Symbol) -> Stitch = Stitch(id=id, symbol=symbol, yarn=1, torn=none, parents=[])
@@ -25,14 +27,16 @@ fn reversed(stitches: Stitch[]) -> Stitch[] = stitches.map((s, i) => stitches.at
 fn rowAt(rows: Row[], i: number) -> Row[] = i < 0 ? [] : rows.slice(i, i + 1)
 fn stitchesAt(rows: Row[], i: number) -> Stitch[] = rowAt(rows, i).map(r => r.stitches).flat()
 fn widthOf(stitches: Stitch[]) -> number = sum(stitches.map(s => cellsWide(s.symbol)))
+// 段の目を入れ替える
+fn filled(row: Row, stitches: Stitch[]) -> Row = row with { stitches: stitches, width: widthOf(stitches) }
 fn restOf(row: Row) -> number = row.rightRest + row.leftRest
 
 // === 段を編み足す ===
 
-fn castOn(count: number, firstId: number) -> Row = Row(side="表段", direction="右から左", rightRest=0, leftRest=0, stitches=range(count).map(i => plain(firstId + i, Symbol.CastOn)))
+fn castOn(count: number, firstId: number) -> Row = Row(side="表段", direction="右から左", rightRest=0, leftRest=0, width=count, stitches=range(count).map(i => plain(firstId + i, Symbol.CastOn)))
 
 // すぐ下の段の輪を1本ずつ拾う、表目だけの段。count は輪の数で、loops の並びのまま拾う
-fn knitOver(below: Row, loops: Loop[], firstId: number) -> Row = turned(below) with { rightRest: 0, leftRest: 0, stitches: loops.map((l, i) => plain(firstId + i, Symbol.Knit) with { parents: [l] }) }
+fn knitOver(below: Row, loops: Loop[], firstId: number) -> Row = turned(below) with { rightRest: 0, leftRest: 0, width: loops.length, stitches: loops.map((l, i) => plain(firstId + i, Symbol.Knit) with { parents: [l] }) }
 
 // 往復編みでは、次の段の表裏と進む向きが入れ替わる
 fn turned(row: Row) -> Row = row with { side: row.side == "表段" ? "裏段" : "表段", direction: row.direction == "右から左" ? "左から右" : "右から左" }
@@ -40,13 +44,7 @@ fn turned(row: Row) -> Row = row with { side: row.side == "表段" ? "裏段" : 
 fn addRow(below: Row, symbols: Symbol[], firstId: number) -> Row = addShortRow(below, loopsOf(below), 0, 0, symbols, firstId)
 
 // needle は、下の段を編み終えたとき針にかかっている輪。引き返し編みで残した目の輪も入る
-fn addShortRow(below: Row, needle: Loop[], rightRest: number, leftRest: number, symbols: Symbol[], firstId: number) -> Row = turned(below) with {
-  rightRest: rightRest,
-  leftRest: leftRest,
-  stitches: connected(symbols.map((s, i) => plain(firstId + i, s)), needle.slice(rightRest, needle.length - leftRest)),
-}
-
-fn needleAfter(needle: Loop[], row: Row) -> Loop[] = needle.slice(0, row.rightRest).concat(loopsOf(row)).concat(needle.slice(needle.length - row.leftRest))
+fn addShortRow(below: Row, needle: Loop[], rightRest: number, leftRest: number, symbols: Symbol[], firstId: number) -> Row = filled(turned(below), connected(symbols.map((s, i) => plain(firstId + i, s)), needle.slice(rightRest, needle.length - leftRest))) with { rightRest: rightRest, leftRest: leftRest }
 
 fn loopsOf(row: Row) -> Loop[] = row.stitches.map(s => loopsFrom(s.id, loopsMade(s.symbol))).flat()
 fn loopsFrom(stitch: number, makes: number) -> Loop[] = makes == 1 ? [Loop(stitch=stitch, nth=1)] : range(makes).map(n => Loop(stitch=stitch, nth=n + 1))
@@ -70,10 +68,12 @@ fn reconnected(rows: Row[], i: number) -> Row[] = rowAt(rows, i).map(row => i ==
 
 type Notice = { row: number, made: number, used: number }
 
-fn noticesAt(rows: Row[], i: number) -> Notice[]:
-  let made = sum(rowAt(rows, i - 1).map(r => restOf(r))) + sum(stitchesAt(rows, i - 1).map(s => loopsMade(s.symbol)))
-  let used = sum(rowAt(rows, i).map(r => restOf(r))) + sum(stitchesAt(rows, i).map(s => loopsUsed(s.symbol)))
-  i < 1 || made == used ? [] : [Notice(row=i, made=made, used=used)]
+fn noticeBetween(below: Row, row: Row, number: number) -> Notice[]:
+  let made = restOf(below) + sum(below.stitches.map(s => loopsMade(s.symbol)))
+  let used = restOf(row) + sum(row.stitches.map(s => loopsUsed(s.symbol)))
+  made == used ? [] : [Notice(row=number, made=made, used=used)]
+// i は、0から数えた段。いちばん下の段には、比べる相手がない
+fn noticesAt(rows: Row[], i: number) -> Notice[] = rows.slice(max(0, i - 1), i).map(below => rowAt(rows, i).map(row => noticeBetween(below, row, i)).flat()).flat()
 fn notices(rows: Row[]) -> Notice[] = range(rows.length).map(i => noticesAt(rows, i)).flat()
 
 // === 文章 ===

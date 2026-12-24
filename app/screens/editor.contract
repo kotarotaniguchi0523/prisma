@@ -1,14 +1,14 @@
 use { Symbol, nameOf } from "../chart/symbol.contract"
-use Row, noticesAt, turned, rowAt from "../chart/fabric.contract"
-use { At, Block, Edge, Fabric, Side, Step, edgeOf } from "../chart/shape.contract"
-use Edit, Strip, blockOf, drawOn, dyeOn, insertAbove, removeAt, tornIn from "../chart/edit.contract"
-use Chart, Work, nextYarn, redone, shaping, undone, baseYarn from "../chart/work.contract"
-use Sheet, blockBox, cellsAlong, cellsBox, outline, rowBox, sheetOf, sheetTall, sheetWide, topOf, leftOf, cutAway from "../chart/draw.contract"
+use { Row, noticesAt, rowAt, noticeBetween } from "../chart/fabric.contract"
+use { At, Edge, Side, Step, edgeOf } from "../chart/shape.contract"
+use Edit, Strip, blockOf, drawOn, dyeOn, insertAbove, removeAt, tornIn, shapeTo from "../chart/edit.contract"
+use { Chart, Work, nextYarn, redone, undone, baseYarn } from "../chart/work.contract"
+use { Sheet, blockBox, cellsAlong, cellsBox, rowBox, sheetOf, sheetTall, sheetWide, topOf, leftOf, cutAway } from "../chart/draw.contract"
 use { Doing, Draft, Remedy, Tool, draftSteps, emptyDraft, handleOf, remedies, rowOfStitch, stitchAt, toolOf, withSteps } from "../chart/tool.contract"
 use { ChartSheet } from "../ui/chart.contract"
 use { SymbolPalette, YarnPalette } from "../ui/palette.contract"
 use { BlockPanel, EnclosePanel, NoticePanel, PlacePanel, RowPanel, ShapePanel, SketchPanel, SymbolPanel, TornPanel, YarnPanel } from "../ui/panels.contract"
-use { Key, Quiet } from "../ui/controls.contract"
+use { Key } from "../ui/controls.contract"
 use { pen-canvas } from "local/pen"
 
 // 編集画面。上に作品と図、左に道具、中央に編み図、下に選んだものの欄
@@ -20,7 +20,7 @@ component Editor(id: string):
     busy: bool
     putWork: action(Work)
     putChart: action(Chart)
-    editFabric: action(Edit, Fabric)
+    editFabric: action(Edit)
   state doing = Doing.Drawing
   state symbol = Symbol.Knit
   state yarn = 2
@@ -40,7 +40,7 @@ component Editor(id: string):
   derive tool = toolOf(doing)
   // いちど切った編み地は、もう一度は切れない
   derive locked = !(fabric.right.drops.isEmpty() && fabric.left.drops.isEmpty())
-  derive cut = shaping(fabric, edgeOf(draft.right, draft.keep), edgeOf(draft.left, draft.keep))
+  derive cut = shapeTo(fabric, edgeOf(draft.right, draft.keep), edgeOf(draft.left, draft.keep))
   derive selected = match doing {
     case Enclosed(block) => blockBox(sheet, block),
     case Placing(block, copying) => blockBox(sheet, block),
@@ -99,9 +99,9 @@ component Editor(id: string):
       match doing:
         case Placing(block, copying)
           doing = Doing.Enclosing
-          editFabric(copying ? Edit.Copy(block, at) : Edit.Move(block, at), fabric)
+          editFabric(copying ? Edit.Copy(block, at) : Edit.Move(block, at))
         case Dyeing(chosen)
-          editFabric(dyeOn(fabric, cells, chosen), fabric)
+          editFabric(dyeOn(fabric, cells, chosen))
         case Enclosing
           doing = Doing.Enclosed(blockOf(cells))
         case Enclosed(block)
@@ -116,7 +116,7 @@ component Editor(id: string):
             doing = Doing.TornPicked(at.row, at.column)
           else:
             doing = Doing.Drawing
-            editFabric(drawOn(fabric, cells, symbol), fabric)
+            editFabric(drawOn(fabric, cells, symbol))
   action setErasing(on: bool):
     erasing = on
   action setAcross(n: number):
@@ -124,9 +124,9 @@ component Editor(id: string):
   action setUp(n: number):
     up = n
   action editThen(edit: Edit, next: Doing):
-    doing = next
     if !busy:
-      editFabric(edit, fabric)
+      doing = next
+      editFabric(edit)
   action applyRemedy(remedy: Remedy):
     editThen(Edit.Draw([Strip(row=remedy.row, columns=remedy.columns)], remedy.symbol), Doing.Drawing)
 
@@ -144,10 +144,10 @@ component Editor(id: string):
     draft = withSteps(draft, side, steps)
   action decideShape:
     let decided = cut
-    doing = Doing.Drawing
-    draft = emptyDraft()
     if !busy:
-      editFabric(Edit.Shape(decided.right, decided.left), decided.square)
+      doing = Doing.Drawing
+      draft = emptyDraft()
+      editFabric(decided.edit)
   action sketched(drawing: string):
     putChart(chart with { now: chart.now with { sketch: drawing } })
 
@@ -227,9 +227,10 @@ component RowNumbers(sheet: Sheet, rows: Row[], on: action(number)):
     box position="absolute" left=sheetWide(sheet) top=0 width=56 height=sheetTall(sheet):
       for row, i in rows key=i:
         if labelled(sheet.tall, i + 1):
-          RowNumber(number=i + 1, top=topOf(sheet, i + 1), tall=sheet.tall, wrong=!noticesAt(rows, i).isEmpty(), on=on(i + 1))
+          RowNumber(row=row, below=rows.slice(max(0, i - 1), i), number=i + 1, top=topOf(sheet, i + 1), tall=sheet.tall, on=on(i + 1))
 
-component RowNumber(number: number, top: number, tall: number, wrong: bool, on: action()):
+component RowNumber(row: Row, below: Row[], number: number, top: number, tall: number, on: action()):
+  derive wrong = below.some(b => !noticeBetween(b, row, number).isEmpty())
   view:
     button aria-label=(wrong ? `${number}段め。目数が合っていません` : `${number}段め`) press=on testId=`row-${number}` position="absolute" left=0 top=top width=56 height=max(16, tall) flex-direction="row" display="flex" align-items="center" justify-content="flex-start" padding="0 6px" gap=4 border-radius=6 background-color=(wrong ? "alert.wash" : "desk"):
       text `${number}` font-size=12 color=(wrong ? "alert" : "ink.quiet") font-variant-numeric="tabular-nums"

@@ -1,10 +1,5 @@
-use { Symbol } from "./chart/symbol.contract"
-use { Row, Stitch, turned } from "./chart/fabric.contract"
-use { At, Block, Edge, Fabric, Side, Step, edgeOf } from "./chart/shape.contract"
-use { Edit, Job, Strip, started, advanced, finished, result, drawOn, dyeOn, insertAbove, removeAt, blockOf } from "./chart/edit.contract"
-use Technique, Tint, Yarn, Version, Chart, Work, shownChart, chartOf, edited, undone, redone, plainFabric, shaping, nextYarn, baseYarn, samples, newWork, withChart, nextChartId from "./chart/work.contract"
-use { Sheet, sheetOf, cellsAlong } from "./chart/draw.contract"
-use { Doing, Draft, Remedy, emptyDraft, draftSteps, withSteps, rowOfStitch, handleOf, stitchAt } from "./chart/tool.contract"
+use { Edit, Job, started, advanced, finished, result } from "./chart/edit.contract"
+use Chart, Work, shownChart, edited, samples, newWork, withChart, nextChartId, castOnly, chartOf from "./chart/work.contract"
 use { WorkList } from "./screens/list.contract"
 use { Editor } from "./screens/editor.contract"
 use { NewWork, NewChart } from "./screens/new.contract"
@@ -20,15 +15,21 @@ routes nav:
       export "/work/:id/export" Export
   notfound
 
-// 大きい編み地は、画面の1こまごとに何段かずつ直す。直し終わったら into の図に入れる
-type Working = { job: Job, into: Chart }
+// 大きい編み地は、画面の1こまごとに何段かずつ直す。直し終わったら、作品 work の図 into に入れる。
+// fresh は、まだ誰も見ていない新しい図。途中の姿を、取り消しの履歴に残さない
+type Working = { job: Job, work: number, into: Chart, fresh: bool }
+
+fn delivered(works: Work[], done: Working) -> Work[]:
+  let version = done.into.now with { fabric: result(done.job) }
+  let chart = done.fresh ? done.into with { now: version } : edited(done.into, version)
+  works.map(w => w.id == done.work ? withChart(w, chart) : w)
 
 component App:
   state works = samples()
   state working: Working? = none
 
   derive openId = parseNumber(params(nav, "id").at(0) ?? "") ?? 0
-  derive work = works.filter(w => w.id == openId).concat(works).at(0) ?? newWork(0, "", plainFabric(1, 1))
+  derive work = works.filter(w => w.id == openId).concat(works).at(0) ?? newWork(0, "", castOnly(1))
   derive chart = shownChart(work)
   derive busy = working != none
 
@@ -36,31 +37,35 @@ component App:
     works = works.map(w => w.id == changed.id ? changed : w)
   action putChart(changed: Chart):
     putWork(withChart(work, changed))
-  action begin(edit: Edit, fabric: Fabric, into: Chart):
-    let job = started(edit, fabric)
-    if finished(job):
-      putChart(edited(into, into.now with { fabric: result(job) }))
+  action begin(next: Working):
+    if finished(next.job):
+      works = delivered(works, next)
     else:
-      working = some(Working(job=job, into=into))
-  action editFabric(edit: Edit, fabric: Fabric):
-    begin(edit, fabric, chart)
+      working = some(next)
+  action editFabric(edit: Edit):
+    begin(Working(job=started(edit, chart.now.fabric), work=work.id, into=chart, fresh=false))
   // 反転した図は、同じ作品に新しい図として足す（仮決め60）
   action flipChart:
-    begin(Edit.FlipAll, chart.now.fabric, chart with { id: nextChartId(work), name: `${chart.name}（反転）`, past: [], future: [] })
+    begin(Working(job=started(Edit.FlipAll, chart.now.fabric), work=work.id, into=chart with { id: nextChartId(work), name: `${chart.name}（反転）`, past: [], future: [] }, fresh=true))
   action keepWorking:
     match working:
       case some(w)
-        let job = advanced(w.job)
-        if finished(job):
+        let next = w with { job: advanced(w.job) }
+        if finished(next.job):
           working = none
-          putChart(edited(w.into, w.into.now with { fabric: result(job) }))
+          works = delivered(works, next)
         else:
-          working = some(w with { job: job })
+          working = some(next)
       case none
         working = none
-  action addWork(added: Work):
+  // 編み地は、作り目の段だけを先に作り、残りの段を足していく
+  action addWork(name: string, stitches: number, rows: number):
+    let added = newWork((sortBy(works.map(w => w.id), n => n).at(-1) ?? 0) + 1, name, castOnly(stitches))
     works = [added].concat(works)
+    working = some(Working(job=started(Edit.Grow(rows), castOnly(stitches)), work=added.id, into=shownChart(added), fresh=true))
     nav = replace(nav, path("work", `${added.id}`))
+  action addChart(name: string, stitches: number, rows: number):
+    begin(Working(job=started(Edit.Grow(rows), castOnly(stitches)), work=work.id, into=chartOf(nextChartId(work), name, castOnly(stitches)), fresh=true))
 
   task steps when working != none:
     every(frame, keepWorking)
@@ -75,6 +80,7 @@ component App:
     flipChart
     editFabric
     addWork
+    addChart
 
   view:
     main navigationKey=`${top(nav).id}` width="100%" height="100%" background-color="desk":

@@ -1,5 +1,5 @@
-use { Symbol, cellsWide } from "./symbol.contract"
-use { Stitch, Row, widthOf } from "./fabric.contract"
+use { cellsWide } from "./symbol.contract"
+use { Stitch, Row } from "./fabric.contract"
 use { Edge, straightEdge, droppedBefore, droppedAt, Drop } from "./shape.contract"
 
 // 配置。段とマスは、編み地の右下を1として上と左へ数える。画面の座標は draw.contract が求める。

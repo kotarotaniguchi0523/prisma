@@ -1,5 +1,5 @@
 use { Symbol } from "./symbol.contract"
-use { Row, rowAt, widthOf } from "./fabric.contract"
+use { Row, rowAt } from "./fabric.contract"
 use { Edge, At } from "./shape.contract"
 use { Placed, placed, startOf } from "./placement.contract"
 use { Block } from "./shape.contract"
@@ -10,7 +10,7 @@ use { Block } from "./shape.contract"
 // columns と rows は、編み図全体のマスと段の数。wide と tall は、画面での1マスの幅と高さ
 type Sheet = { columns: number, rows: number, wide: number, tall: number }
 
-fn sheetOf(rows: Row[], right: Edge, ratio: number, zoom: number) -> Sheet = Sheet(columns=sortBy(rows.map((r, i) => startOf(right, i + 1) + widthOf(r.stitches) - 1), n => n).at(-1) ?? 1, rows=rows.length, wide=44 * zoom, tall=44 * ratio * zoom)
+fn sheetOf(rows: Row[], right: Edge, ratio: number, zoom: number) -> Sheet = Sheet(columns=sortBy(rows.map((r, i) => startOf(right, i + 1) + r.width - 1), n => n).at(-1) ?? 1, rows=rows.length, wide=44 * zoom, tall=44 * ratio * zoom)
 
 fn leftOf(sheet: Sheet, column: number, width: number) -> number = (sheet.columns - column + 1 - width) * sheet.wide
 fn topOf(sheet: Sheet, row: number) -> number = (sheet.rows - row) * sheet.tall
@@ -91,7 +91,7 @@ fn rowInk(sheet: Sheet, row: Row, number: number, start: number) -> RowInk:
   let glyphs = stitches.map(p => glyphOf(p.stitch.symbol, leftOf(sheet, p.column, p.width) + sheet.wide / 2, sheet.tall / 2, u))
   RowInk(
     grid=rowGrid(sheet, stitches),
-    tens=rowTens(sheet, number, start, start + widthOf(row.stitches)),
+    tens=rowTens(sheet, number, start, start + row.width),
     lines=glyphs.map(g => g.line).join(""),
     dots=glyphs.map(g => g.dot).join(""),
     torn=stitches.filter(p => p.stitch.torn != none).map(p => `M${n2(leftOf(sheet, p.column, p.width))} 0h${n2(14 * u)}l${n2(-14 * u)} ${n2(14 * u)}z`).join(""))
@@ -115,14 +115,14 @@ fn box(x: number, y: number, width: number, height: number) -> string = `M${n2(x
 type Span = { row: number, right: number, left: number }
 
 fn outline(sheet: Sheet, rows: Row[], right: Edge) -> string:
-  let spans = rows.map((r, i) => Span(row=i + 1, right=startOf(right, i + 1), left=startOf(right, i + 1) + widthOf(r.stitches) - 1))
+  let spans = rows.map((r, i) => Span(row=i + 1, right=startOf(right, i + 1), left=startOf(right, i + 1) + r.width - 1))
   let up = spans.map(e => `H${n2(leftOf(sheet, e.right, 0))}V${n2(topOf(sheet, e.row))}`).join("")
   let down = spans.map((e, i) => spans.at(-1 - i) ?? e).map(e => `H${n2(leftOf(sheet, e.left, 1))}V${n2(topOf(sheet, e.row) + sheet.tall)}`).join("")
   spans.isEmpty() ? "" : `M${n2(leftOf(sheet, spans.at(0)?.left ?? 1, 1))} ${n2(sheetTall(sheet))}${up}${down}z`
 
 // なぞったマスと、選んだ段
 fn cellsBox(sheet: Sheet, cells: At[]) -> string = cells.map(c => box(leftOf(sheet, c.column, 1), topOf(sheet, c.row), sheet.wide, sheet.tall)).join("")
-fn rowBox(sheet: Sheet, rows: Row[], right: Edge, number: number) -> string = rowAt(rows, number - 1).map(r => box(leftOf(sheet, startOf(right, number), widthOf(r.stitches)), topOf(sheet, number), widthOf(r.stitches) * sheet.wide, sheet.tall)).join("")
+fn rowBox(sheet: Sheet, rows: Row[], right: Edge, number: number) -> string = rowAt(rows, number - 1).map(r => box(leftOf(sheet, startOf(right, number), r.width), topOf(sheet, number), r.width * sheet.wide, sheet.tall)).join("")
 
 // 端を切ると無くなるマス
 fn cutAway(sheet: Sheet, right: Edge, left: Edge) -> string = range(sheet.rows).map(i => cutBoxes(sheet, i + 1, startOf(right, i + 1) - 1, startOf(left, i + 1) - 1)).join("")

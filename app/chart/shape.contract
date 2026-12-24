@@ -1,5 +1,5 @@
 use { Symbol, cellsWide, loopsUsed } from "./symbol.contract"
-use { Stitch, Row, plain, reversed, rowAt, widthOf } from "./fabric.contract"
+use { Stitch, Row, reversed, rowAt, filled } from "./fabric.contract"
 
 // 端の減らし目。domain/edges.sou を写したもの。「2-1-4」「4段平」の数字から減らす段を割り出し、編み地をその形に切る。
 
@@ -56,20 +56,22 @@ fn droppedBefore(edge: Edge, row: number) -> number = sum(edge.drops.filter(d =>
 fn droppedAt(edge: Edge, row: number) -> number = sum(edge.drops.filter(d => d.row == row).map(d => d.count))
 
 // 端で2目以上を伏せられるのは、その端から編み始める段だけ。編み終わりに来たら、1段上へずらす
-fn aligned(edge: Edge, side: Side, rows: Row[]) -> Edge = edge with { drops: edge.drops.map(d => d.count >= 2 && !startsAt(rows, d.row, side) && startsAt(rows, d.row + 1, side) ? d with { row: d.row + 1 } : d) }
-fn startsAt(rows: Row[], row: number, side: Side) -> bool = rowAt(rows, row - 1).some(r => r.direction == (side == Side.Right ? "右から左" : "左から右"))
+// height は、足す段も入れた段数。足す段は、いちばん上の段から交互に向きが変わる
+fn aligned(edge: Edge, side: Side, rows: Row[], height: number) -> Edge = edge with { drops: edge.drops.map(d => d.count >= 2 && !startsAt(rows, d.row, side) && d.row < height && startsAt(rows, d.row + 1, side) ? d with { row: d.row + 1 } : d) }
+fn startsAt(rows: Row[], row: number, side: Side) -> bool:
+  let above = max(0, row - rows.length)
+  let near = rowAt(rows, min(row, rows.length) - 1).some(r => r.direction == (side == Side.Right ? "右から左" : "左から右"))
+  above % 2 == 0 ? near : !near
 
 fn cutCells(edge: Edge, row: number) -> number = droppedBefore(edge, row) + (droppedAt(edge, row) == 1 ? edge.keep + 2 : droppedAt(edge, row))
 
 // 作り目の段、上にはみ出す段、減らす目が残っていない段。1つもなければ、その形に切れる
-fn unfit(rows: Row[], right: Edge, left: Edge) -> number[]:
-  let made = sum(rowAt(rows, 0).map(r => widthOf(r.stitches)))
-  right.drops.concat(left.drops).map(d => d.row).filter(row => row < 2 || row > rows.length || cutCells(right, row) + cutCells(left, row) > made)
+fn unfit(made: number, height: number, right: Edge, left: Edge) -> number[] = right.drops.concat(left.drops).map(d => d.row).filter(row => row < 2 || row > height || cutCells(right, row) + cutCells(left, row) > made)
 
 // 1段を両端で切る。firstId から始まる名札を、編み直した目に付ける
 fn cutRow(row: Row, number: number, right: Edge, left: Edge, firstId: number) -> Row:
   let trimmed = cutEdge(row.stitches, right, number, Side.Right, firstId)
-  row with { stitches: reversed(cutEdge(reversed(trimmed), left, number, Side.Left, firstId + 100)) }
+  filled(row, reversed(cutEdge(reversed(trimmed), left, number, Side.Left, firstId + 100)))
 
 fn cutEdge(fromEdge: Stitch[], edge: Edge, number: number, side: Side, firstId: number) -> Stitch[]:
   let now = droppedAt(edge, number)

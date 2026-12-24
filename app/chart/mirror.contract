@@ -1,6 +1,6 @@
 use { Symbol, loopsUsed, loopsMade, mirrorOf } from "./symbol.contract"
-use { Loop, Stitch, Row, plain, castOn, addRow, addShortRow, loopsOf, needleAfter, many, reversed, rowAt, stitchesAt, restOf, notices, sentences } from "./fabric.contract"
-use { Edge, Drop, stepsOf } from "./shape.contract"
+use { Loop, Stitch, Row, castOn, addRow, many, reversed, rowAt, stitchesAt, restOf, notices, sentences, filled } from "./fabric.contract"
+use { Edge, stepsOf } from "./shape.contract"
 
 // 編み地全体の左右反転。domain/mirror.sou を写したもの。
 // 端で2目以上減らす段と増やす段は、映すと編み始めと編み終わりが入れ替わるので、1段ずらして編み始めの側へ戻す。
@@ -10,7 +10,7 @@ fn mirrored(rows: Row[]) -> Row[]:
   range(flipped.length).map(i => increasesMoved(flipped, i)).flat()
 
 // i 段めの答えは、もとの図の i 段めと、その上下の段だけから決まる
-fn mirrorAt(rows: Row[], i: number) -> Row[] = rowAt(rows, i).map(row => row with { rightRest: row.leftRest, leftRest: row.rightRest, stitches: dropsMoved(rows, i, flip(row.stitches, stitchesAt(rows, i - 1))) })
+fn mirrorAt(rows: Row[], i: number) -> Row[] = rowAt(rows, i).map(row => filled(row, dropsMoved(rows, i, flip(row.stitches, stitchesAt(rows, i - 1)))) with { rightRest: row.leftRest, leftRest: row.rightRest })
 
 // 下の段で何本も渡すのは交差だけ。その輪につながる目は、右から何本目かも入れ替える
 fn flip(stitches: Stitch[], below: Stitch[]) -> Stitch[]:
@@ -51,7 +51,7 @@ fn increasesMoved(rows: Row[], i: number) -> Row[]:
   let rightLower = lowerEdge(stitchesAt(rows, first), stitchesAt(rows, first + 1))
   let rightUpper = upperEdge(stitchesAt(rows, first), stitchesAt(rows, first + 1))
   let placed = lower ? reversed(lowerEdge(reversed(rightLower), reversed(rightUpper))) : reversed(upperEdge(reversed(rightLower), reversed(rightUpper)))
-  rowAt(rows, i).map(row => lower || upper ? row with { stitches: placed } : row)
+  rowAt(rows, i).map(row => lower || upper ? filled(row, placed) : row)
 
 fn edgeIncreases(fromEdge: Stitch[]) -> number:
   let run = fromEdge.map(s => s.symbol == Symbol.BackwardLoop).indexOf(false)

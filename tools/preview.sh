@@ -14,6 +14,8 @@ case $1 in
   build)
     rm -rf "$work/app"; mkdir -p "$work/app"; cp -r "$here/app/." "$work/app/"
     sed -i 's/ navigationPresentation="modal"//' "$work"/app/screens/*.contract
+    # ペンの面のような自作の部品と、スイッチは、Linux では一緒に使えない。スイッチは絵だけにする
+    sed -i 's/input type="checkbox" switch checked=value change=on aria-label=label testId=id/box width=51 height=31 border-radius=16 background-color=(value ? "chosen" : "rule.strong")/' "$work/app/ui/controls.contract"
     cd "$work/app" && "$exact" dev linux --once | grep -o '/.*' | head -1 > "$work/program"
     cat "$work/program" ;;
   shot)

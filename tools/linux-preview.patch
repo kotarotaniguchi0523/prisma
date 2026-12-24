@@ -125,3 +125,27 @@ index 756eca60..4707318b 100644
  pub fn path_wire(d: &str) -> Option<Vec<u8>> {
      if d.len() > RUNTIME_MAX_WIRE_BYTES || d.contains(';') {
          return None;
+diff --git a/vector/src/record.rs b/vector/src/record.rs
+index e76a1c12..63096a3a 100644
+--- a/vector/src/record.rs
++++ b/vector/src/record.rs
+@@ -706,8 +706,17 @@ fn parse_runtime<const BUILD: bool>(bytes: &[u8]) -> Result<Option<Record>, &'st
+     let mut rows = Vec::with_capacity(usize::from(BUILD) * row_count);
+     for _ in 0..row_count {
+         let site = u32r(&mut at)?;
+-        const ROWS: [Dynamic; 3] = [Dynamic::Fill, Dynamic::Stroke, Dynamic::Color];
+-        let what = ROWS.get(usize::from(u8r(&mut at)?)).copied().ok_or("invalid runtime vector row")?;
++        // Preview only: a desktop record also carries bound outlines and metrics.
++        let what = match u8r(&mut at)? {
++            0 => Dynamic::Fill,
++            1 => Dynamic::Stroke,
++            2 => Dynamic::Color,
++            3 => Dynamic::Path(u16r(&mut at)?),
++            4 => Dynamic::Radius(u16r(&mut at)?),
++            5 => Dynamic::StrokeWidth(u16r(&mut at)?),
++            6 => Dynamic::StrokeOpacity(u16r(&mut at)?),
++            _ => return Err("invalid runtime vector row"),
++        };
+         if BUILD {
+             rows.push(Row { site, what });
+         }

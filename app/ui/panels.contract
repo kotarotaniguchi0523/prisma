@@ -1,12 +1,12 @@
 use { Symbol, nameOf, loopsUsed, loopsMade } from "../chart/symbol.contract"
 use { Row, Notice, sentenceOf } from "../chart/fabric.contract"
-use Block, Side, Step, stepLabel, At from "../chart/shape.contract"
+use { Block, Side, Step, stepLabel, At } from "../chart/shape.contract"
 use { Yarn } from "../chart/work.contract"
-use Remedy, noticeWords, Doing from "../chart/tool.contract"
+use { Remedy, noticeWords, Doing } from "../chart/tool.contract"
 use { tintOf } from "./chart.contract"
 use { Glyph } from "./palette.contract"
 use { Key, MainKey, Stepper, Quiet } from "./controls.contract"
-use Edit, Strip from "../chart/edit.contract"
+use { Edit, Strip } from "../chart/edit.contract"
 
 // 画面の下の欄。選んだものと、それにできることを出す
 
