@@ -11,6 +11,7 @@ use { ChartSheet, Over, StitchNumbers, labelled } from "../ui/chart.contract"
 use { SymbolPalette, YarnPalette } from "../ui/palette.contract"
 use { BlockPanel, EnclosePanel, NoticePanel, PlacePanel, RowPanel, ShapePanel, SketchPanel, SymbolPanel, TornPanel, YarnPanel } from "../ui/panels.contract"
 use { Key, barTall, paletteWide, panelTall, toolsWide } from "../ui/controls.contract"
+use { ShelfNotice } from "../ui/shelf.contract"
 use { pen-canvas } from "local/pen"
 
 // 編集画面。上に作品と図、左に道具、中央に編み図、下に選んだものの欄
@@ -174,6 +175,7 @@ component ChartEditor(symbol: Symbol, yarn: number, erasing: bool, setSymbol: ac
 
   view:
     column width="100%" height="100%":
+      ShelfNotice()
       TopBar(work=work, chart=chart, busy=busy, close=close, show=show, add=addChart, undo=undo, redo=redo, settings=openSettings, share=openExport)
       row flex=1 min-height=0:
         column width=toolsWide() flex-shrink=0 box-sizing="border-box" padding="12px 8px" gap=8 background-color="panel" border-right-style="solid" border-right-width=1 border-right-color="rule":

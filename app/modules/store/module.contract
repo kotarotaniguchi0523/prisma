@@ -1,0 +1,8 @@
+// 作品を、この iPad の中のファイルに残す。中身の書き方は chart/saved.contract が決め、ここは文字をそのまま残す。
+module:
+  // 残したファイルを全部つなげた文字。1つごとに「=== 名前」の行で始まる。まだ何もなければ、空の文字
+  async loadFiles() -> string
+  // 前の中身と入れ替える。書いている途中で止まっても、前の中身が残る
+  async saveFile(name: string, text: string) -> bool
+  // もうないファイルなら false
+  async removeFile(name: string) -> bool

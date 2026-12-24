@@ -10,6 +10,8 @@ component Settings:
     chart: Chart
     putWork: action(Work)
     putChart: action(Chart)
+    eraseWork: action()
+    eraseChart: action()
   action rename(typed: string):
     putWork(work with { name: typed })
   action renameChart(typed: string):
@@ -20,10 +22,10 @@ component Settings:
   action setMarks(on: bool):
     putWork(work with { marks: on })
   action removeChart:
-    putChart(chart with { erased: true })
+    eraseChart()
     nav = back(nav)
   action removeWork:
-    putWork(work with { erased: true })
+    eraseWork()
     nav = reset(nav, "/")
   action close:
     nav = back(nav)
@@ -39,8 +41,8 @@ component Settings:
       row gap=12:
         Key(label=`「${chart.name}」を消す`, on=removeChart, id="remove-chart", off=(keptCharts(work).length < 2))
         Key(label="この作品を消す", on=removeWork, id="remove-work")
-      if work.charts.some(c => c.erased):
+      if work.charts.some(c => c.erasedAt != none):
         column gap=8 align-items="flex-start":
           Quiet(words="最近消した図。30日たつと、なくなります。")
-          for one in work.charts.filter(c => c.erased) key=one.id:
-            Key(label=`「${one.name}」を元に戻す`, on=putChart(one with { erased: false }), id=`restore-chart-${one.id}`)
+          for one in work.charts.filter(c => c.erasedAt != none) key=one.id:
+            Key(label=`「${one.name}」を元に戻す`, on=putChart(one with { erasedAt: none }), id=`restore-chart-${one.id}`)

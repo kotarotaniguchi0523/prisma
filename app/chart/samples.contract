@@ -2,6 +2,7 @@ use { Symbol, cellsWide } from "./symbol.contract"
 use { Notice, Spot, Stitch, castOn, turned, plain, reconnected, notices, many, sentences, filled, markOf } from "./fabric.contract"
 use { At, Step, Fabric, Repeat, Block, fabricOf } from "./shape.contract"
 use { Edit, Job, applied, started, advanced, finished, result, insertAbove, removeAt, drawOn, shapeTo, refusalOf } from "./edit.contract"
+use { SavedFile, openedOn, openingOf, wroteOn, writingOf } from "./saved.contract"
 use { Chart, Version, Work, baseYarn, castOnly, chartOf, dyedYarns, edited, newWork } from "./work.contract"
 
 // 見本の作品と、見本を使った確かめ。編集画面は、ここの作品から始まる
@@ -115,3 +116,18 @@ assert sentenceAt(drawOn(taperedTiles(), [At(row=5, column=4), At(row=5, column=
 assert applied(Edit.FlipAll, applied(Edit.FlipAll, lace22())).rows == lace22().rows
 // 同じ記号を重ねて描いても、取り消しは増えない
 assert edited(chartOf(1, "", lace22()), Version(fabric=applied(drawOn(lace22(), [At(row=3, column=1)], Symbol.Knit), lace22()), sketch="")).past == []
+
+// === 保存の確かめ ===
+
+fn reopened(fabric: Fabric) -> Fabric:
+  let text = wroteOn(writingOf("chart-1-1", Version(fabric=fabric, sketch=""))).lines.join("\n")
+  openedOn(openingOf([SavedFile(name="chart-1-1", text=text)])).charts.map(c => c.version.fabric).at(0) ?? castOnly(1)
+// 書いて開き直しても、記号、糸、切れた印、くり返し、端の形が変わらない
+fn mixed() -> Fabric = cutTo(tiled([[Symbol.Purl, cross(2)], [Symbol.Purl, Symbol.K2tog, Symbol.YarnOver, Symbol.Knit, Symbol.Knit]], 3, 2, 1, 1), [Step.Narrow(2, 1, 1)], [Step.Narrow(2, 3, 1)], 1)
+assert sentences(reopened(mixed()).rows) == sentences(mixed().rows)
+assert reopened(mixed()).rows.map(r => r.stitches.map(s => s.spot)) == mixed().rows.map(r => r.stitches.map(s => s.spot))
+assert reopened(mixed()).rows.map(r => r.stitches.map(s => s.torn)) == mixed().rows.map(r => r.stitches.map(s => s.torn))
+assert reopened(mixed()).rows.map(r => r.start) == mixed().rows.map(r => r.start)
+assert reopened(mixed()).repeats == mixed().repeats
+assert reopened(mixed()).left == mixed().left
+assert notices(reopened(mixed()).rows) == notices(mixed().rows)

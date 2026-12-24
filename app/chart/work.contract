@@ -17,15 +17,16 @@ fn nextYarn(yarns: Yarn[]) -> Yarn[]:
 type Version = { fabric: Fabric, sketch: string }
 
 // 取り消しは図ごとに持つ。past と future は、いまに近い順（仮決め6、16: 開くたびに数え直し、100回まで）
-type Chart = { id: number, name: string, now: Version, past: Version[], future: Version[], erased: bool }
-type Work = { id: number, name: string, yarns: Yarn[], ratio: number, marks: bool, charts: Chart[], shown: number, sample: bool, erased: bool }
+// erasedAt は、消した時（1970年からのミリ秒）
+type Chart = { id: number, name: string, now: Version, past: Version[], future: Version[], erasedAt: number? }
+type Work = { id: number, name: string, yarns: Yarn[], ratio: number, marks: bool, charts: Chart[], shown: number, sample: bool, erasedAt: number? }
 
-fn chartOf(id: number, name: string, fabric: Fabric) -> Chart = Chart(id=id, name=name, now=Version(fabric=fabric, sketch=""), past=[], future=[], erased=false)
-fn newWork(id: number, name: string, fabric: Fabric) -> Work = Work(id=id, name=name, yarns=[baseYarn()], ratio=0.75, marks=false, charts=[chartOf(1, "図1", fabric)], shown=1, sample=false, erased=false)
+fn chartOf(id: number, name: string, fabric: Fabric) -> Chart = Chart(id=id, name=name, now=Version(fabric=fabric, sketch=""), past=[], future=[], erasedAt=none)
+fn newWork(id: number, name: string, fabric: Fabric) -> Work = Work(id=id, name=name, yarns=[baseYarn()], ratio=0.75, marks=false, charts=[chartOf(1, "図1", fabric)], shown=1, sample=false, erasedAt=none)
 // 一覧の1枚。shown は、見本として見せる図
 type Card = { work: Work, shown: Chart, charts: string }
 fn cardOf(work: Work) -> Card = Card(work=work, shown=shownChart(work), charts=keptCharts(work).map(c => c.name).join("、"))
-fn keptCharts(work: Work) -> Chart[] = work.charts.filter(c => !c.erased)
+fn keptCharts(work: Work) -> Chart[] = work.charts.filter(c => c.erasedAt == none)
 fn shownChart(work: Work) -> Chart = keptCharts(work).filter(c => c.id == work.shown).concat(keptCharts(work)).at(0) ?? chartOf(0, "", fabricOf([], 1))
 
 // まだない図なら、いちばん後ろに足す。どちらも、その図を見せる

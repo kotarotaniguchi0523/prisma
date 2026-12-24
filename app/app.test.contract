@@ -1,6 +1,9 @@
 size 1180x820
 
 test "一覧から作品を開いて、戻る":
+  answer call "loadFiles" with ""
+  answer call "saveFile" with true
+  clock +200
   tap "work-1"
   expect text "symbol-name" == "表目"
   expect tree has "row-29"
@@ -9,12 +12,18 @@ test "一覧から作品を開いて、戻る":
   expect tree missing "tool-symbols"
 
 test "記号を選ぶと、名前と使い方が出る":
+  answer call "loadFiles" with ""
+  answer call "saveFile" with true
   at "/work/1"
+  clock +200
   tap "symbol-左上2目一度"
   expect text "symbol-name" == "左上2目一度"
 
 test "段を差し込むと段が増え、取り消すと戻る":
+  answer call "loadFiles" with ""
+  answer call "saveFile" with true
   at "/work/2"
+  clock +200
   expect disabled "undo"
   tap "row-4"
   expect enabled "row-remove"
@@ -30,11 +39,17 @@ test "段を差し込むと段が増え、取り消すと戻る":
   expect tree has "row-26"
 
 test "作り目の段は消せない":
+  answer call "loadFiles" with ""
+  answer call "saveFile" with true
   at "/work/2"
+  clock +200
   tap "row-1"
   expect disabled "row-remove"
 
 test "新しい作品を作り、数字から形を作る":
+  answer call "loadFiles" with ""
+  answer call "saveFile" with true
+  clock +200
   tap "new-work"
   type "name" "帽子"
   tap "stitches-more"
@@ -57,7 +72,10 @@ test "新しい作品を作り、数字から形を作る":
   expect tree has "step-narrow"
 
 test "左右を反転した図を足すと、その図が開く":
+  answer call "loadFiles" with ""
+  answer call "saveFile" with true
   at "/work/1"
+  clock +200
   tap "add-chart"
   tap "flip-chart"
   clock +1000
@@ -65,13 +83,19 @@ test "左右を反転した図を足すと、その図が開く":
   expect tree has "row-29"
 
 test "糸を足せる":
+  answer call "loadFiles" with ""
+  answer call "saveFile" with true
   at "/work/1"
+  clock +200
   tap "tool-yarns"
   tap "add-yarn"
   expect tree has "yarn-5"
 
 test "開くと図の全体が見え、拡大は40%から300%まで":
+  answer call "loadFiles" with ""
+  answer call "saveFile" with true
   at "/work/1"
+  clock +200
   expect text "zoom" == "54%"
   tap "zoom-in"
   expect text "zoom" == "68%"
@@ -83,21 +107,30 @@ test "開くと図の全体が見え、拡大は40%から300%まで":
   expect text "zoom" == "54%"
 
 test "消した作品は、元に戻せる":
+  answer call "loadFiles" with ""
+  answer call "saveFile" with true
   at "/work/1/settings"
+  clock +200
   tap "remove-work"
   expect tree missing "work-1"
   tap "restore-1"
   expect tree has "work-1"
 
 test "書き出しで、図を全部にできる":
+  answer call "loadFiles" with ""
+  answer call "saveFile" with true
   at "/work/1/export"
+  clock +200
   tap "all"
   expect enabled "this"
   tap "close"
   expect tree has "tool-symbols"
 
 test "取り消しても、選んだ道具は変わらない":
+  answer call "loadFiles" with ""
+  answer call "saveFile" with true
   at "/work/2"
+  clock +200
   tap "row-4"
   tap "row-insert"
   clock +1000
@@ -106,6 +139,9 @@ test "取り消しても、選んだ道具は変わらない":
   expect tree has "sketch-pen"
 
 test "新しい作品では、地糸だけが選べる":
+  answer call "loadFiles" with ""
+  answer call "saveFile" with true
+  clock +200
   tap "new-work"
   tap "done"
   clock +1000
@@ -114,7 +150,10 @@ test "新しい作品では、地糸だけが選べる":
   expect tree missing "yarn-2"
 
 test "消した図は、元に戻せる":
+  answer call "loadFiles" with ""
+  answer call "saveFile" with true
   at "/work/1/settings"
+  clock +200
   tap "remove-chart"
   expect tree missing "chart-1"
   tap "settings"
@@ -123,6 +162,9 @@ test "消した図は、元に戻せる":
   expect tree has "chart-1"
 
 test "左右どちらかに数字があれば、形に切れる":
+  answer call "loadFiles" with ""
+  answer call "saveFile" with true
+  clock +200
   tap "new-work"
   tap "done"
   clock +1000
@@ -133,7 +175,10 @@ test "左右どちらかに数字があれば、形に切れる":
 
 
 test "図を足すと、前の図で囲んだ所や端の数字は残らない":
+  answer call "loadFiles" with ""
+  answer call "saveFile" with true
   at "/work/2"
+  clock +200
   tap "tool-edge"
   tap "step-narrow"
   expect text "steps" == "2-1-4"
@@ -145,7 +190,48 @@ test "図を足すと、前の図で囲んだ所や端の数字は残らない":
   expect text "steps" == "数字はまだありません"
 
 test "図を替えても、選んだ記号は変わらない":
+  answer call "loadFiles" with ""
+  answer call "saveFile" with true
   at "/work/1"
+  clock +200
   tap "symbol-裏目"
   tap "chart-2"
   expect text "symbol-name" == "裏目"
+
+test "直すと、図と作品のファイルだけを書き、開き直しても残っている":
+  answer call "loadFiles" with "=== chart-3-1\namizu 1\n1 3x1\n1\n\n\nfl co co co co\nbr k k k k\nfl k ssk k\n=== work-3\namizu 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t"
+  answer call "saveFile" with true
+  clock +200
+  expect tree missing "work-1"
+  tap "work-3"
+  expect name "chart-1" == "甲"
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 表目、右上2目一度、表目"
+  tap "row-insert"
+  clock +3000
+  expect sent saveFile times == 2
+
+test "読めないファイルがあれば、作品を作らず、何も書かない":
+  answer call "loadFiles" with "=== work-1\namizu 9\nwork"
+  clock +200
+  expect tree has "shelf-again"
+  expect tree missing "work-1"
+  clock +3000
+  expect sent saveFile times == 0
+
+test "保存できない時は知らせて、もう一度保存できる":
+  answer call "loadFiles" with ""
+  fail call "saveFile" as unavailable times 1
+  clock +2000
+  expect tree has "shelf-again"
+  answer call "saveFile" with true
+  tap "shelf-again"
+  clock +5000
+  expect tree missing "shelf-again"
+
+test "消して30日たった作品は、ファイルごと無くなる":
+  answer call "loadFiles" with "=== chart-3-1\namizu 1\n1\n1\n\n\nfl co co\n=== work-3\namizu 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t-9999999999\t1\nchart\t1\t甲\t"
+  answer call "removeFile" with true
+  clock +3000
+  expect tree missing "restore-3"
+  expect sent removeFile times == 2

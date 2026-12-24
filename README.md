@@ -11,6 +11,7 @@ iPad の中だけで使う、棒針の編み図を描くアプリです。画面
 | `app/chart/` | 編み地。目のつながり、形、直し、反転、線の計算。画面を知らない |
 | `app/ui/` | 部品。編み図の紙、記号の一覧、下の欄 |
 | `app/screens/` | 一覧、編集、新しい作品と図、設定、書き出し |
+| `app/modules/store/` | 作品をファイルに残す所。中身の書き方は `app/chart/saved.contract` |
 | `app/modules/pen/` | 編み図に重ねるペンの面。`ios` が本物、`linux` は画面を確かめるための代わり |
 | `tools/` | ここ（Linux）で確かめるための道具。アプリには入らない |
 
@@ -28,7 +29,7 @@ exact verify      # 行き止まりの画面がないか
 
 ```sh
 python3 tools/unused-uses.py                          # 使っていない名前
-node tools/swift-syntax.mjs app/modules/pen/ios/*.swift  # Swift の構文だけ
+node tools/swift-syntax.mjs app/modules/*/ios/*.swift   # Swift の構文だけ
 tools/preview.sh build                                # Linux の窓に映す準備
 tools/preview.sh shot /work/1 out.png                 # 画面を撮る
 ```
@@ -39,7 +40,8 @@ tools/preview.sh shot /work/1 out.png                 # 画面を撮る
 
 Exact の複製を隣に置いて、`app` で `exact dev ios` を実行します。Swift の部品が入るので、最初はコンパイルに時間がかかります。
 
-- ビルドが通るか。`Pen.swift` は、まだ一度もコンパイルしていません
+- ビルドが通るか。`Pen.swift` と `Store.swift` は、まだ一度もコンパイルしていません
 - SwiftLint と swift-format
 - PencilKit の下書き、ペンと指の振り分け、2本指と3本指のタップ
+- 直してすぐアプリを閉じ、開き直しても残っているか
 - 本物の iPad と Apple Pencil での書き味、遅れ、手のひらの誤動作

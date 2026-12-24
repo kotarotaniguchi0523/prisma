@@ -20,6 +20,7 @@
     }
   },
   "packages": [
-    "local/pen"
+    "local/pen",
+    "local/store"
   ]
 }

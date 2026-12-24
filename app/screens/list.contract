@@ -2,7 +2,8 @@ use { Card, Work } from "../chart/work.contract"
 use { Fabric } from "../chart/shape.contract"
 use { sheetOf, zoomToFit } from "../chart/draw.contract"
 use { ChartSheet } from "../ui/chart.contract"
-use { Key, MainKey } from "../ui/controls.contract"
+use { Shelf, ShelfNotice } from "../ui/shelf.contract"
+use { Key, MainKey, Quiet } from "../ui/controls.contract"
 
 // 作品の一覧
 
@@ -11,7 +12,8 @@ component WorkList:
     works: Work[]
     cards: Card[]
     putWork: action(Work)
-  derive erased = works.filter(w => w.erased)
+    shelf: Shelf
+  derive erased = works.filter(w => w.erasedAt != none)
   action open(id: number):
     nav = push(nav, path("work", `${id}`))
   action create:
@@ -21,6 +23,10 @@ component WorkList:
       row height=72 box-sizing="border-box" padding="0 32px" align-items="center" gap=16 flex-shrink=0:
         text "編み図" role="heading" aria-level=1 font-size=28 font-weight=700 color="ink" flex=1
         MainKey(label="新しい作品", on=create, id="new-work")
+      ShelfNotice()
+      if shelf == Shelf.Reading:
+        box padding="8px 32px":
+          Quiet(words="作品を読み込んでいます。")
       scroll flex=1 min-height=0:
         column padding="8px 32px 40px" gap=32:
           row flex-wrap="wrap" gap=24:
@@ -33,7 +39,7 @@ component WorkList:
               for work in erased key=work.id:
                 row gap=16 align-items="center" box-sizing="border-box" padding="8px 16px" border-radius="radius.card" background-color="panel" max-width=560:
                   text work.name flex=1 font-size=15 color="ink"
-                  Key(label="元に戻す", on=putWork(work with { erased: false }), id=`restore-${work.id}`)
+                  Key(label="元に戻す", on=putWork(work with { erasedAt: none }), id=`restore-${work.id}`)
 
 component WorkCard(work: Work, fabric: Fabric, charts: string, open: action()):
   derive sheet = sheetOf(fabric, work.ratio, min(0.6, zoomToFit(fabric, work.ratio, 272, 184)))
