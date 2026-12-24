@@ -271,7 +271,10 @@ fn resizingOf(edit: Edit, fabric: Fabric, row: Row, number: number, cells: Cell[
 fn lossOf(fabric: Fabric, row: Row, number: number, columns: number[], cells: Cell[]) -> Resizing:
   let first = workedFrom(row) + (droppedAt(fabric.right, number) > 0 ? fabric.right.keep : 0)
   let last = workedTo(row) - (droppedAt(fabric.left, number) > 0 ? fabric.left.keep : 0)
-  let free = cells.map((c, p) => c.kind == "休む目" || c.kind == "目" && row.start + p >= first && row.start + p <= last && cellsWide(c.stitch.symbol) == 1 && loopsUsed(c.stitch.symbol) == 1 ? row.start + p : 0).filter(c => c > 0)
+  let all = cells.map((c, p) => c.kind == "休む目" || c.kind == "目" && row.start + p >= first && row.start + p <= last && cellsWide(c.stitch.symbol) == 1 && loopsUsed(c.stitch.symbol) == 1 ? row.start + p : 0).filter(c => c > 0)
+  // 編む所の列をなくす時は、なるべく休む目を減らさない
+  let worked = all.filter(c => c >= first && c <= last)
+  let free = columns.every(c => c >= workedFrom(row) && c <= workedTo(row)) && worked.length >= columns.length ? worked : all
   // 右から順に1つずつ取る。前の目が取った所より左で、残りの分は左に空けておく
   let leads = columns.map((c, i) => free.filter(f => f < c).length - i)
   let gone = leads.map((n, i) => free.at(min(i + max(n, sortBy(leads.slice(0, i), m => m).at(-1) ?? n), free.length - columns.length + i)) ?? 0).filter(c => c > 0)
@@ -302,15 +305,23 @@ fn resized(edit: Edit, fabric: Fabric, row: Row, number: number, firstId: number
   // 休む目の間に足す目は、休む目になる
   let isWorked = next.added.map(c => (row.waitsRight.isEmpty() || c >= next.right) && (row.waitsLeft.isEmpty() || c <= next.left + 1))
   let fresh = next.added.filter((c, i) => isWorked.at(i) == some(true))
-  let laid = fresh.isEmpty() ? kept.flat() : range(cells.length + 1).map(p => freshAt(cells, p, fresh.filter(c => c == row.start + p).length, firstId).concat(kept.at(p) ?? [])).flat()
+  let laid = fresh.isEmpty() ? kept.flat() : range(cells.length + 1).map(p => freshAt(cells, p, fresh.filter(c => c == row.start + p).length, fresh.includes(row.start + p) ? wasAt(edit, fabric, row.start + p) : [], firstId).concat(kept.at(p) ?? [])).flat()
   let resting = next.added.filter((c, i) => isWorked.at(i) == some(false))
   let rest = spots.filter(c => c > 0 && !next.gone.includes(c)).concat(resting)
   let empty = row with { waitsRight: waitingFor(rest.filter(c => c < next.right).length), waitsLeft: waitingFor(rest.filter(c => c > next.left).length), gaps: next.gaps }
   next == unresized(row) ? [Turnout(row=row, changed=false)] : [Turnout(row=filled(empty, laid.map((c, p) => stitchFrom(laid, c, p, [c], firstId)).flat()), changed=true)]
-// p のマスの手前に足す目。右どなりが裏目か伏せ目なら同じ記号を、ほかは表目にする
-fn freshAt(cells: Cell[], p: number, count: number, firstId: number) -> Cell[]:
-  let beside = count == 0 ? none : cells.slice(max(0, p - 1), p).filter(c => c.kind == "目").map(c => c.stitch).at(0)
-  range(count).map(n => Cell(stitch=plain(firstId + 700 + p + n, [Symbol.Purl, Symbol.BindOff, Symbol.PurlBindOff].find(s => beside?.symbol == some(s)) ?? Symbol.Knit) with { yarn: beside?.yarn ?? 1 }, nth=0, kind="目"))
+// p のマスの手前に足す目。空いた列を埋めるなら、その下にあった表目か裏目（was）に合わせる。
+// ほかは、右どなりと同じ表目か裏目か伏せ目にする。右どなりが増し目なら、左どなりを見る
+fn freshAt(cells: Cell[], p: number, count: number, was: Stitch[], firstId: number) -> Cell[]:
+  let right = count == 0 ? [] : cells.slice(max(0, p - 1), p).filter(c => c.kind == "目" && loopsUsed(c.stitch.symbol) > 0)
+  let near = (right.isEmpty() && count > 0 ? cells.slice(p, p + 2).filter(c => c.kind == "目").slice(0, 1) : right).map(c => c.stitch)
+  let models = near.filter(s => s.symbol == Symbol.BindOff || s.symbol == Symbol.PurlBindOff).concat(was).concat(near)
+  let symbol = [Symbol.Purl, Symbol.BindOff, Symbol.PurlBindOff].find(s => models.at(0)?.symbol == some(s)) ?? Symbol.Knit
+  range(count).map(n => Cell(stitch=plain(firstId + 700 + p + n, symbol) with { yarn: near.at(0)?.yarn ?? 1 }, nth=0, kind="目"))
+fn wasAt(edit: Edit, fabric: Fabric, column: number) -> Stitch[] = match edit {
+  case Gain(first, columns) => rowAt(fabric.rows, first - 1).some(r => r.gaps.includes(column)) ? rowAt(fabric.rows, first - 2).map(r => laidOut(r).slice(column - r.start, column - r.start + 1).filter(c => c.kind == "目" && (c.stitch.symbol == Symbol.Knit || c.stitch.symbol == Symbol.Purl)).map(c => c.stitch)).flat() : [],
+  case _ => [],
+}
 
 // === 段を差し込む、消す ===
 

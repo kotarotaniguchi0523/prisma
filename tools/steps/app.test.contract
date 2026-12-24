@@ -256,3 +256,35 @@ test "端を減らした図でも、開き直した後と、段を消した後�
   tap "3段を消す"
   expect text "waits" == "   8,9,10,11 8,9,10,11"
   expect text "ledges" == "   8,9,10,11 "
+
+test "ゴム編みでは裏目の列を減らし、戻す時も同じ列に戻る":
+  tap "12目にする"
+  tap "2目ゴム編みにする"
+  expect text "fifth" == "||--||--||--"
+  tap "3段の裏目を2目一度"
+  tap "ここから3目減らす"
+  expect text "fifth" == "||-||-||-"
+  tap "3段の裏目に戻す"
+  tap "ここから3目増やす"
+  expect text "fifth" == "||--||--||--"
+  expect text "third" == "||--||--||--"
+  expect text "notices" == "0"
+
+test "裏目の編み地で増やすと、裏目が増える":
+  tap "12目にする"
+  tap "裏目だけにする"
+  tap "3段4目を掛け目"
+  tap "ここから1目増やす"
+  expect text "third" == "---o---------"
+  expect text "fifth" == "-------------"
+
+test "並んだ減らし目も、ねじり目の段の減らし目も、1度に直せる":
+  tap "12目にする"
+  tap "3段に並べて2目一度"
+  tap "ここから3目減らす"
+  expect text "notices" == "0"
+  tap "12目にする"
+  tap "3段をねじり目にする"
+  tap "3段4目を左上2目一度"
+  tap "ここから1目減らす"
+  expect text "notices" == "0"

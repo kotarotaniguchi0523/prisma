@@ -33,6 +33,7 @@ fn cases() -> Case[] = [
   draw("5段7目に1目の交差", 5, 7, Symbol.RightCross(1, 1, false, false)),
   Case(name="5段の右4目を残す", edit=Edit.Rest(block(5, 1, 2, 4))),
   draw("3段4目を掛け目", 3, 4, Symbol.YarnOver),
+  draw("3段4目を左上2目一度", 3, 4, Symbol.K2tog),
   draw("3段6目を左上2目一度", 3, 6, Symbol.K2tog),
   draw("5段6目を左上2目一度", 5, 6, Symbol.K2tog),
   draw("5段6目を表目", 5, 6, Symbol.Knit),
@@ -43,6 +44,12 @@ fn cases() -> Case[] = [
   Case(name="右端を3段と5段で減らす", edit=Edit.Shape(edgeOf([Step.Narrow(2, 1, 2)], 1), straightEdge(), 6)),
   Case(name="左端を3段と5段で減らす", edit=Edit.Shape(straightEdge(), edgeOf([Step.Narrow(2, 1, 2)], 1), 6)),
   Case(name="5段の左4目を残す", edit=Edit.Rest(block(5, 9, 1, 4))),
+  Case(name="2目ゴム編みにする", edit=Edit.Draw(range(5).map(r => [3, 4, 7, 8, 11, 12].map(c => At(row=r + 2, column=c))).flat(), Symbol.Purl)),
+  Case(name="裏目だけにする", edit=Edit.Draw(range(5).map(r => range(12).map(c => At(row=r + 2, column=c + 1))).flat(), Symbol.Purl)),
+  Case(name="3段の裏目を2目一度", edit=Edit.Draw([4, 8, 12].map(c => At(row=3, column=c)), Symbol.P2tog)),
+  Case(name="3段の裏目に戻す", edit=Edit.Draw([4, 8, 12].map(c => At(row=3, column=c)), Symbol.Purl)),
+  Case(name="3段に並べて2目一度", edit=Edit.Draw([3, 4, 5].map(c => At(row=3, column=c)), Symbol.K2tog)),
+  Case(name="3段をねじり目にする", edit=Edit.Draw(range(12).map(i => At(row=3, column=i + 1)), Symbol.TwistedKnit)),
   Case(name="3段を消す", edit=Edit.RemoveRow([3], [])),
   Case(name="4段の右5列を残す", edit=Edit.Rest(block(4, 1, 1, 5))),
   Case(name="空いた列から写す", edit=Edit.Copy(block(4, 4, 1, 3), At(row=6, column=1))),
@@ -85,6 +92,8 @@ component App:
       text `${fabric.columns}` testId="columns"
       text sentences(fabric.rows).slice(2, 4).join("／") testId="words"
       text refusal testId="refusal"
+      text fabric.rows.slice(4, 5).map(r => r.stitches.map(s => s.symbol == Symbol.Purl ? "-" : "|").join("")).join("") testId="fifth"
+      text fabric.rows.slice(2, 3).map(r => r.stitches.map(s => s.symbol == Symbol.Purl ? "-" : s.symbol == Symbol.Knit ? "|" : "o").join("")).join("") testId="third"
       text fabric.rows.slice(4, 5).map(r => r.stitches.map(s => s.parents.map(p => fabric.rows.map(b => b.stitches.some(e => e.id == p.stitch)).indexOf(true) + 1)).flat()).flat().join(" ") testId="parents"
       text fabric.rows.map(r => waitingCells(r).map(c => `${c}`).join(",")).join(" ") testId="waits"
       button "wide" press=start(16, 6) testId="16目にする"

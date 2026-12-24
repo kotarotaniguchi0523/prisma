@@ -1,5 +1,5 @@
 use { Symbol, cellsWide, loopsUsed, loopsMade } from "./symbol.contract"
-use { Notice, Stitch, distinct, noticesAt, rowAt } from "./fabric.contract"
+use { Notice, Stitch, distinct, noticesAt, rowAt, plain } from "./fabric.contract"
 use { Fabric, balanceOf, droppedAt, At } from "./shape.contract"
 use { Edit, refusalOf } from "./edit.contract"
 use { placedAt, workedFrom, workedTo, Placed, laidOut, Cell } from "./placement.contract"
@@ -35,7 +35,8 @@ fn remediesFor(fabric: Fabric, number: number, missing: number) -> Remedy[]:
   let first = sortBy(above.map(r => r.start), n => n).at(-1) ?? 1
   let last = sortBy(above.map(r => r.start + r.width - 1), n => n).at(0) ?? 1
   // 減らし目や増し目でない所は、下の段と空き方が違うだけなので、その列を直す
-  let columns = distinct(faults.map(f => chosen.filter(p => p.column == f.column).map(p => missing > 0 ? lostBeside(p, gaps, plains.filter(c => c >= first && c <= last)) : [gainedBeside(p, gaps, first, last)]).at(0) ?? [f.column]).flat()).slice(0, count)
+  let ownColumns = faults.filter(f => !chosen.some(p => p.column == f.column)).map(f => f.column)
+  let columns = distinct(ownColumns.concat(missing > 0 ? lostBeside(chosen, inner, first, last, count - ownColumns.length) : chosen.map(p => gainedBeside(p, gaps, first, last)))).slice(0, count)
   let resized = [missing > 0 ? Remedy(name=`ここから${columns.length}目減らす`, note="上の段は、その列を空けます", symbol=Symbol.K2tog, edit=Edit.Lose(number, columns)) : Remedy(name=`ここから${columns.length}目増やす`, note="下の段は、その列を空けます", symbol=Symbol.YarnOver, edit=Edit.Gain(number, columns))].filter(r => !columns.isEmpty() && refusalOf(fabric, r.edit) == "")
   kept.concat(resized).concat(undone ? [Remedy(name="表目に戻す", note=missing > 0 ? "減らし目をやめます" : "増し目をやめます", symbol=Symbol.Knit, edit=drawn(number, chosen.map(p => p.column), Symbol.Knit))] : [])
 
@@ -70,9 +71,19 @@ fn unsettled(changes: Change[], missing: number, stitches: number[]) -> Change[]
 fn loneliest(changes: Change[], others: Change[], stitches: number[]) -> Change[] = sortBy(changes, c => (stitches.includes(c.column) ? 0 : 1000000) - 1000 * (sortBy(others.map(o => max(o.column - c.column, c.column - o.column)), n => n).at(0) ?? 900) - c.column)
 fn gapsAt(fabric: Fabric, number: number) -> number[] = rowAt(fabric.rows, number - 1).map(r => r.gaps).flat()
 fn drawn(number: number, columns: number[], symbol: Symbol) -> Edit = Edit.Draw(columns.map(c => At(row=number, column=c)), symbol)
-// なくす目。空いたマスは数えずに、いちばん近い何もない目を選ぶ。同じ近さなら左。3目一度なら2つ
-fn lostBeside(at: Placed, gaps: number[], plains: number[]) -> number[] = sortBy(plains.filter(c => c != at.column), c => 2 * stepsBetween(at.column, c, gaps) + (c < at.column ? 1 : 0)).slice(0, balanceOf(at.stitch))
-fn stepsBetween(a: number, b: number, gaps: number[]) -> number = max(a - b, b - a) - gaps.filter(g => g > min(a, b) && g < max(a, b)).length
+// なくす目。cells は空いたマスを抜いて並べた目なので、いちばん近い目がとなりに来る。
+// 同じ近さなら、減らし目と同じ表目か裏目を選び、それも同じなら左。目が重なって足りない分は、次に近い目で補う
+fn lostBeside(chosen: Placed[], cells: Placed[], first: number, last: number, count: number) -> number[]:
+  let near = chosen.map(at => nearestTo(at, cells.map(c => c.column).indexOf(at.column), cells, first, last))
+  let picked = distinct(near.map((columns, i) => columns.slice(0, balanceOf(chosen.at(i)?.stitch ?? plain(0, Symbol.K2tog)))).flat())
+  let spare = near.map(columns => columns.slice(1)).flat().filter(c => !picked.includes(c))
+  distinct(picked.concat(spare.filter((c, i) => spare.indexOf(c) == i).slice(0, max(0, count - picked.length))))
+fn nearestTo(at: Placed, place: number, cells: Placed[], first: number, last: number) -> number[]:
+  let begin = max(0, place - 6)
+  let around = cells.slice(begin, place + 7).map((c, i) => Neighbour(at=c, steps=begin + i - place)).filter(n => n.at.width == 1 && loopsUsed(n.at.stitch.symbol) == 1 && n.at.column >= first && n.at.column <= last)
+  sortBy(around, n => 4 * max(n.steps, -1 * n.steps) + (isPurlish(n.at.stitch.symbol) == isPurlish(at.stitch.symbol) ? 0 : 2) + (n.steps < 0 ? 1 : 0)).map(n => n.at.column)
+type Neighbour = { at: Placed, steps: number }
+fn isPurlish(symbol: Symbol) -> bool = [Symbol.Purl, Symbol.TwistedPurl, Symbol.Ssp, Symbol.P2tog, Symbol.PurlSk2p, Symbol.PurlCdd, Symbol.PurlK3tog].some(s => s == symbol)
 // 目を足す所。となりの空いたマスを埋め、なければ左に足す。左の端なら、その目の右に足す
 fn gainedBeside(at: Placed, gaps: number[], first: number, last: number) -> number = [at.column + 1, at.column - 1].find(c => gaps.includes(c)) ?? max(first, min(at.column + 1, last))
 
