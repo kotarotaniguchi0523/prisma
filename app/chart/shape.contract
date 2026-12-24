@@ -1,5 +1,5 @@
 use { Symbol, cellsWide, loopsUsed } from "./symbol.contract"
-use { Stitch, Row, Spot, castOn, reversed, rowAt, filled, nowhere, totalsBefore } from "./fabric.contract"
+use { Stitch, Row, Spot, castOn, reversed, rowAt, filled, nowhere, totalsBefore, waiting } from "./fabric.contract"
 
 // 端の減らし目。domain/edges.sou を写したもの。「2-1-4」「4段平」の数字から減らす段を割り出し、編み地をその形に切る。
 
@@ -65,7 +65,7 @@ fn topDrop(edge: Edge) -> number = edge.drops.at(-1)?.row ?? 0
 fn unevenRows(rows: Row[], right: Edge, left: Edge, height: number) -> number[]:
   let made = rows.at(0)?.made ?? 0
   let isLast = height == rows.length && droppedAt(right, height) + droppedAt(left, height) == 0
-  range(rows.length).map(i => i + 1).filter(number => number > 1 && rowAt(rows, number - 1).some(r => r.width != made || r.used != made || r.made != made && !(isLast && number == height)))
+  range(rows.length).map(i => i + 1).filter(number => number > 1 && rowAt(rows, number - 1).some(r => r.width != made || waiting(r) > 0 || r.used != made || r.made != made && !(isLast && number == height)))
 
 fn cutCells(edge: Edge, row: number) -> number = droppedBefore(edge, row) + cellsReworked(droppedAt(edge, row), edge.keep)
 

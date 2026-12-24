@@ -1,11 +1,11 @@
 use { Symbol } from "./symbol.contract"
-use { Notice, Stitch, distinct, noticesAt } from "./fabric.contract"
-use { Fabric, balanceOf, droppedAt } from "./shape.contract"
-use { limitOf } from "./edit.contract"
-use { placedAt } from "./placement.contract"
+use { Notice, Stitch, distinct, noticesAt, rowAt } from "./fabric.contract"
+use { Fabric, balanceOf, droppedAt, At } from "./shape.contract"
+use { limitOf, Edit, refusalOf } from "./edit.contract"
+use { placedAt, workedFrom, workedTo } from "./placement.contract"
 
 // 目数が合わない段の、直し方の案。輪が足りなければ減らし目の相手に掛け目を、余れば掛け目の相手に2目一度を足す
-type Remedy = { name: string, note: string, row: number, columns: number[], symbol: Symbol }
+type Remedy = { name: string, note: string, symbol: Symbol, edit: Edit }
 
 fn remedies(fabric: Fabric, number: number) -> Remedy[]:
   let missing = sum(noticesAt(fabric.rows, number).map(n => missingIn(n)))
@@ -13,6 +13,7 @@ fn remedies(fabric: Fabric, number: number) -> Remedy[]:
 fn missingIn(notice: Notice) -> number = match notice {
   case CountOff(made, used) => used - made,
   case BoundAtEnd(count) => 0,
+  case StartsApart(below, here) => 0,
 }
 
 fn remediesFor(fabric: Fabric, number: number, missing: number) -> Remedy[]:
@@ -28,16 +29,21 @@ fn remediesFor(fabric: Fabric, number: number, missing: number) -> Remedy[]:
   // 3目一度には、両どなりに1つずつ
   let partners = [1, -1].map(side => chosen.map(p => balanceOf(p.stitch) == 2 ? [p.column + side, p.column - side] : [p.column + side]).flat()).filter(columns => columns.length == count && columns.every(c => plains.includes(c)) && distinct(columns).length == count).slice(0, 1)
   let undone = !chosen.isEmpty() && sum(chosen.map(p => balanceOf(p.stitch))) == missing
-  partners.map(columns => missing > 0 ? Remedy(name="掛け目を足す", note="減らした目のとなりで増やし、目数を保ちます", row=number, columns=columns, symbol=Symbol.YarnOver) : Remedy(name="2目一度を足す", note="増やした目のとなりで減らし、目数を保ちます", row=number, columns=columns, symbol=Symbol.K2tog)).concat(undone ? [Remedy(name="表目に戻す", note=missing > 0 ? "減らし目をやめます" : "増し目をやめます", row=number, columns=chosen.map(p => p.column), symbol=Symbol.Knit)] : [])
+  let kept = partners.map(columns => missing > 0 ? Remedy(name="掛け目を足す", note="減らした目のとなりで増やし、目数を保ちます", symbol=Symbol.YarnOver, edit=drawn(number, columns, Symbol.YarnOver)) : Remedy(name="2目一度を足す", note="増やした目のとなりで減らし、目数を保ちます", symbol=Symbol.K2tog, edit=drawn(number, columns, Symbol.K2tog)))
+  let changed = chosen.slice(0, 1).map(p => widthEdits(fabric, number, p.column, plains, missing)).flat().filter(e => refusalOf(fabric, e) == "").slice(0, 1)
+  let resized = changed.map(e => missing > 0 ? Remedy(name="ここから1目減らす", note="上の段のとなりの目をなくし、空けておきます", symbol=Symbol.K2tog, edit=e) : Remedy(name="ここから1目増やす", note="上の段にも1目足し、下の段はその列を空けます", symbol=Symbol.YarnOver, edit=e))
+  kept.concat(resized).concat(undone ? [Remedy(name="表目に戻す", note=missing > 0 ? "減らし目をやめます" : "増し目をやめます", symbol=Symbol.Knit, edit=drawn(number, chosen.map(p => p.column), Symbol.Knit))] : [])
+fn drawn(number: number, columns: number[], symbol: Symbol) -> Edit = Edit.Draw(columns.map(c => At(row=number, column=c)), symbol)
+// 減らすなら、となりの何もない目をなくす。増やすなら、となりの空いたマスを埋め、なければ左に足す
+fn widthEdits(fabric: Fabric, number: number, column: number, plains: number[], missing: number) -> Edit[] = missing > 0 ? [column + 1, column - 1].filter(c => plains.includes(c)).map(c => Edit.Lose(number, c)) : [column + 1, column - 1].filter(c => rowAt(fabric.rows, number - 1).some(r => r.gaps.includes(c))).concat([column + 1]).map(c => Edit.Gain(number, c))
 
 // 足りない時は減らし目を、余る時は増し目を直す
 fn isUneven(stitch: Stitch, missing: number) -> bool = balanceOf(stitch) * missing > 0
 
-fn atEdge(fabric: Fabric, number: number, column: number) -> bool:
-  let row = limitOf(fabric, number)
-  droppedAt(fabric.right, number) > 0 && column - row.first <= fabric.right.keep || droppedAt(fabric.left, number) > 0 && row.last - column <= fabric.left.keep
+fn atEdge(fabric: Fabric, number: number, column: number) -> bool = rowAt(fabric.rows, number - 1).some(row => droppedAt(fabric.right, number) > 0 && column - workedFrom(row) <= fabric.right.keep || droppedAt(fabric.left, number) > 0 && workedTo(row) - column <= fabric.left.keep)
 
 fn noticeWords(notice: Notice) -> string = match notice {
   case CountOff(made, used) => used > made ? `下の段の目は${made}目ですが、この段は${used}目を使います。${used - made}目足りません。` : `下の段の目は${made}目ですが、この段は${used}目しか使いません。${made - used}目余ります。`,
   case BoundAtEnd(count) => `編み終わりの端で${count}目伏せています。続けて伏せられるのは、編み始めの端だけです。`,
+  case StartsApart(below, here) => below == 0 ? `編み始めに${here}目を残しています。残せるのは、下の段が引き返した所だけです。` : `下の段は${below}目を残して返しています。この段も、同じ${below}目を残して編み始めます。`,
 }

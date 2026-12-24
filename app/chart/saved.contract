@@ -1,5 +1,5 @@
 use { Symbol, codeOf, symbolsIn } from "./symbol.contract"
-use { Row, Spot, Stitch, plain, reconnected, rowOf, unique } from "./fabric.contract"
+use { Row, Spot, Stitch, plain, reconnected, rowOf, unique, waiting, filled, waitingFor } from "./fabric.contract"
 use { Drop, Edge, Repeat, fabricOf } from "./shape.contract"
 use { arranged } from "./placement.contract"
 use { Dye, Picture } from "./draw.contract"
@@ -49,17 +49,18 @@ fn chartIn(text: string) -> Version?:
 fn headLines() -> number = 4
 fn headOf(version: Version) -> string[] = [edgeText(version.fabric.right), edgeText(version.fabric.left), repeatsText(version.fabric.repeats), version.sketch]
 
-// f は表段、b は裏段。l は右から左へ、r は左から右へ編む
-fn rowText(row: Row) -> string = `${row.side == "表段" ? "f" : "b"}${row.direction == "右から左" ? "l" : "r"} ${row.stitches.map(s => stitchText(s)).join(" ")}`
+// f は表段、b は裏段。l は右から左へ、r は左から右へ編む。あれば「:」の後に、右と左で休む目の数と、目のないマス
+fn rowText(row: Row) -> string = `${row.side == "表段" ? "f" : "b"}${row.direction == "右から左" ? "l" : "r"}${waiting(row) + row.gaps.length == 0 ? "" : `:${row.waitsRight.length}:${row.waitsLeft.length}:${row.gaps.map(g => `${g}`).join(".")}`} ${row.stitches.map(s => stitchText(s)).join(" ")}`
 // 知らない記号があれば空。目のつながりは、下の段が分かってから作る
 fn rowIn(line: string, number: number) -> Row[]:
   let turns = line.slice(0, 2)
-  let cells = listIn(line.slice(3), " ").map(w => w.split("/"))
+  let layout = line.slice(0, line.indexOf(" ")).split(":").slice(1)
+  let cells = listIn(line.slice(line.indexOf(" ") + 1), " ").map(w => w.split("/"))
   // 記号の名前を読むのは、出てくる種類ごとに1回だけ
   let codes = unique(cells.map(c => c.at(0) ?? "").concat(cells.map(c => c.at(2) ?? "").filter(c => c != "")))
   let symbols = codes.map(c => symbolsIn(c)).flat()
   let id = number * 1000
-  symbols.length < codes.length ? [] : [rowOf(id, turns.startsWith("f") ? "表段" : "裏段", turns.endsWith("l") ? "右から左" : "左から右", cells.map((c, i) => stitchIn(c, id + i, codes, symbols)))]
+  symbols.length < codes.length ? [] : [rowOf(id, turns.startsWith("f") ? "表段" : "裏段", turns.endsWith("l") ? "右から左" : "左から右", cells.map((c, i) => stitchIn(c, id + i, codes, symbols)))].map(row => layout.isEmpty() ? row : filled(row with { waitsRight: waitingFor(numberIn(layout, 0)), waitsLeft: waitingFor(numberIn(layout, 1)), gaps: listIn(layout.at(2) ?? "", ".").map(g => parseNumber(g) ?? 0) }, row.stitches))
 
 // 地糸で、切れてもいず、模様の中でもない目は、記号だけを書く
 fn stitchText(s: Stitch) -> string = s.yarn == 1 && s.torn == none && s.spot.mark == 0 ? codeOf(s.symbol) : `${codeOf(s.symbol)}/${s.yarn}/${tornText(s.torn)}/${s.spot.mark}/${s.spot.column}`

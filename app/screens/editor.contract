@@ -190,7 +190,7 @@ component ChartEditor:
       doing = next
       editFabric(edit)
   action applyRemedy(remedy: Remedy):
-    editThen(Edit.Draw(remedy.columns.map(c => At(row=remedy.row, column=c)), remedy.symbol), Doing.Drawing)
+    editThen(remedy.edit, Doing.Drawing)
 
   action pickSide(side: Side):
     doing = Doing.Shaping(side)

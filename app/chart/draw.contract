@@ -1,7 +1,7 @@
 use { Symbol, loopsMade } from "./symbol.contract"
-use { Row, distinct } from "./fabric.contract"
+use { Row, distinct, waiting } from "./fabric.contract"
 use { At, Block, Edge, Fabric } from "./shape.contract"
-use { Placed, placed, startsOf } from "./placement.contract"
+use { Placed, placed, startsOf, workedFrom, workedTo } from "./placement.contract"
 
 // 記号と編み図の線。SVG の path の文字列を作る。左上が原点になるのは、ここから先だけ。
 // iPad の SVG は viewBox を後から変えられないので、拡大の倍率も、ここで座標に掛ける。
@@ -93,7 +93,16 @@ fn inkOf(sheet: Sheet, at: Placed, top: number) -> Glyph = glyphOf(at.stitch.sym
 // 切れた記号の印
 fn rowTorn(sheet: Sheet, row: Row) -> string = row.torn.map(p => `M${n2(leftOf(sheet, row.start + p, 1))} 0h${n2(sheet.wide * 0.32)}l${n2(sheet.wide * -0.32)} ${n2(sheet.wide * 0.32)}z`).join("")
 
-fn rowGrid(sheet: Sheet, row: Row) -> string = `M${n2(leftOf(sheet, row.start, row.width))} 0H${n2(leftOf(sheet, row.start, 0))}${placed(row).map(p => `M${n2(leftOf(sheet, p.column, p.width))} 0v${n2(sheet.tall)}`).join("")}`
+fn rowGrid(sheet: Sheet, row: Row) -> string = `${edgeOver(sheet, row)}${waitingCells(row).map(c => `M${n2(leftOf(sheet, c, 1))} 0v${n2(sheet.tall)}`).join("")}${placed(row).map(p => `M${n2(leftOf(sheet, p.column, p.width))} 0v${n2(sheet.tall)}`).join("")}`
+
+// マスの上の線。目のないマスには引かない
+fn edgeOver(sheet: Sheet, row: Row) -> string:
+  let starts = [row.start].concat(row.gaps.map(g => g + 1))
+  let ends = row.gaps.concat([row.start + row.width])
+  starts.map((from, i) => ends.at(i) == some(from) ? "" : `M${n2(leftOf(sheet, ends.at(i) ?? from, 0))} 0H${n2(leftOf(sheet, from, 0))}`).join("")
+// 引き返し編みで休む目のマスと、そこに入れる薄い斜線（仮決め10）
+fn waitingCells(row: Row) -> number[] = waiting(row) == 0 ? [] : range(workedFrom(row) - row.start).map(i => row.start + i).concat(range(row.start + row.width - 1 - workedTo(row)).map(i => workedTo(row) + 1 + i)).filter(c => !row.gaps.includes(c))
+fn rowRest(sheet: Sheet, row: Row) -> string = waitingCells(row).map(c => `M${n2(leftOf(sheet, c, 1))} ${n2(sheet.tall)}L${n2(leftOf(sheet, c, 0))} 0M${n2(leftOf(sheet, c, 1))} ${n2(sheet.tall / 2)}L${n2(leftOf(sheet, c, 1) + sheet.wide / 2)} 0M${n2(leftOf(sheet, c, 1) + sheet.wide / 2)} ${n2(sheet.tall)}L${n2(leftOf(sheet, c, 0))} ${n2(sheet.tall / 2)}`).join("")
 
 // 10目と10段ごとの、少し濃い線
 fn rowTens(sheet: Sheet, row: Row, number: number) -> string:
@@ -123,7 +132,21 @@ fn outline(sheet: Sheet, rows: Row[]) -> string:
   let spans = rows.map((r, i) => Span(row=i + 1, right=r.start, left=r.start + r.width - 1))
   let up = spans.map(e => `H${n2(leftOf(sheet, e.right, 0))}V${n2(topOf(sheet, e.row))}`).join("")
   let down = spans.map((e, i) => spans.at(-1 - i) ?? e).map(e => `H${n2(leftOf(sheet, e.left, 1))}V${n2(topOf(sheet, e.row) + sheet.tall)}`).join("")
-  spans.isEmpty() ? "" : `M${n2(leftOf(sheet, spans.at(0)?.left ?? 1, 1))} ${n2(topOf(sheet, 0))}${up}${down}z`
+  spans.isEmpty() ? "" : `M${n2(leftOf(sheet, spans.at(0)?.left ?? 1, 1))} ${n2(topOf(sheet, 0))}${up}${down}z${rows.map((r, i) => waiting(r) + r.gaps.length == 0 ? "" : innerEdges(sheet, rows, r, i)).join("")}`
+// 編み地の内側の輪郭。引き返した所の階段と、目のないマスのまわり
+fn innerEdges(sheet: Sheet, rows: Row[], row: Row, i: number) -> string:
+  let top = topOf(sheet, i + 1)
+  let above = rows.at(i + 1)
+  let below = rows.slice(max(0, i - 1), i).at(0)
+  let idle = waitingCells(row).concat(row.gaps)
+  let turns = [workedFrom(row), workedTo(row) + 1].filter(c => c > row.start && c < row.start + row.width).concat(row.gaps.filter(g => !idle.includes(g - 1))).concat(row.gaps.map(g => g + 1).filter(c => !idle.includes(c)))
+  let over = above == none ? [] : idle.filter(c => !isIdle(above, c))
+  let under = below == none ? [] : idle.filter(c => !isIdle(below, c))
+  `${distinct(turns).map(c => `M${n2(leftOf(sheet, c, 0))} ${n2(top)}v${n2(sheet.tall)}`).join("")}${over.map(c => `M${n2(leftOf(sheet, c, 1))} ${n2(top)}h${n2(sheet.wide)}`).join("")}${under.map(c => `M${n2(leftOf(sheet, c, 1))} ${n2(top + sheet.tall)}h${n2(sheet.wide)}`).join("")}`
+fn isIdle(row: Row?, column: number) -> bool = match row {
+  case some(r) => column < workedFrom(r) || column > workedTo(r) || r.gaps.includes(column),
+  case none => true,
+}
 
 // なぞったマスと、選んだ段
 fn rowPart(sheet: Sheet, row: number, column: number, columns: number) -> string = blockBox(sheet, Block(row=row, column=column, rows=1, columns=columns))

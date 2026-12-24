@@ -25,8 +25,13 @@ type Row = {
   side: enum<"表段", "裏段">,
   direction: enum<"右から左", "左から右">,
   stitches: Stitch[],
+  // 引き返し編みで、この段では編まずに針へ残す輪。右から順に並べる
+  waitsRight: Loop[],
+  waitsLeft: Loop[],
+  // 内側で目が増減してできた、目のないマス。編み地の右から数えて、右から順に並べる
+  gaps: number[],
   // ここから下は、stitches から分かる数。毎回数え直すと、大きい編み地で上限を超える。filled だけが書く。
-  // 占めるマスの数、中にある模様の段、下の段の輪を使う数、上の段へ渡す数
+  // 休む目と目のないマスも入れたマスの数、中にある模様の段、休む目も入れて下の段の輪を使う数、上の段へ渡す数
   width: number,
   marks: number[],
   used: number,
@@ -46,7 +51,10 @@ fn rowAt(rows: Row[], i: number) -> Row[] = i < 0 ? [] : rows.slice(i, i + 1)
 fn stitchesAt(rows: Row[], i: number) -> Stitch[] = rowAt(rows, i).map(r => r.stitches).flat()
 fn widthOf(stitches: Stitch[]) -> number = sum(stitches.map(s => cellsWide(s.symbol)))
 // 段の目を入れ替える
-fn filled(row: Row, stitches: Stitch[]) -> Row = row with { stitches: stitches, width: widthOf(stitches), marks: marksIn(stitches), used: sum(stitches.map(s => loopsUsed(s.symbol))), made: sum(stitches.map(s => loopsMade(s.symbol))), kinds: kindsIn(stitches), torn: tornIn(stitches) }
+fn filled(row: Row, stitches: Stitch[]) -> Row = row with { stitches: stitches, width: widthOf(stitches) + waiting(row) + row.gaps.length, marks: marksIn(stitches), used: sum(stitches.map(s => loopsUsed(s.symbol))) + waiting(row), made: sum(stitches.map(s => loopsMade(s.symbol))) + waiting(row), kinds: kindsIn(stitches), torn: tornIn(stitches) }
+fn waiting(row: Row) -> number = row.waitsRight.length + row.waitsLeft.length
+// 休む目の数だけを決める。どの輪かは、下の段につないだ時に決まる
+fn waitingFor(count: number) -> Loop[] = range(count).map(i => Loop(stitch=0, nth=1, of=1))
 fn tornIn(stitches: Stitch[]) -> number[]:
   let torn = stitches.map((s, i) => s.torn == none ? -1 : i).filter(i => i >= 0)
   let starts = torn.isEmpty() ? [] : totalsBefore(stitches.map(s => cellsWide(s.symbol)))
@@ -78,7 +86,7 @@ fn isStuck(tries: number) -> bool = tries > 6
 
 // === 段を編み足す ===
 
-fn rowOf(id: number, side: enum<"表段", "裏段">, direction: enum<"右から左", "左から右">, stitches: Stitch[]) -> Row = filled(Row(id=id, side=side, direction=direction, stitches=[], width=0, marks=[], used=0, made=0, kinds=[], torn=[], start=1), stitches)
+fn rowOf(id: number, side: enum<"表段", "裏段">, direction: enum<"右から左", "左から右">, stitches: Stitch[]) -> Row = filled(Row(id=id, side=side, direction=direction, stitches=[], waitsRight=[], waitsLeft=[], gaps=[], width=0, marks=[], used=0, made=0, kinds=[], torn=[], start=1), stitches)
 fn castOn(count: number, firstId: number) -> Row = rowOf(firstId, "表段", "右から左", range(count).map(i => plain(firstId + i, Symbol.CastOn)))
 
 // すぐ下の段の輪を1本ずつ拾う、表目だけの段。模様の上なら、同じ模様の1つ上の段の目になる
@@ -91,7 +99,9 @@ fn turned(row: Row) -> Row = row with { side: row.side == "表段" ? "裏段" : 
 
 fn addRow(below: Row, symbols: Symbol[], firstId: number) -> Row = filled(above(below, firstId), connected(symbols.map((s, i) => plain(firstId + i, s)), loopsOf(below)))
 
-fn loopsOf(row: Row) -> Loop[] = row.stitches.map(s => loopsFrom(s.id, loopsMade(s.symbol))).flat()
+// 休む目の輪は、そのまま次の段へ持ち越す
+fn loopsOf(row: Row) -> Loop[] = waiting(row) == 0 ? loopsWorked(row) : row.waitsRight.concat(loopsWorked(row)).concat(row.waitsLeft)
+fn loopsWorked(row: Row) -> Loop[] = row.stitches.map(s => loopsFrom(s.id, loopsMade(s.symbol))).flat()
 fn loopsFrom(stitch: number, makes: number) -> Loop[] = makes == 1 ? [Loop(stitch=stitch, nth=1, of=1)] : range(makes).map(n => Loop(stitch=stitch, nth=n + 1, of=makes))
 
 fn connected(stitches: Stitch[], loops: Loop[]) -> Stitch[]:
@@ -105,17 +115,31 @@ fn connectedBy(stitches: Stitch[], loops: Loop[], uses: number[]) -> Stitch[]:
 fn joined(stitch: Stitch, loops: Loop[], start: number, uses: number) -> Stitch = stitch with { parents: loops.slice(start, start + uses) }
 
 // 直した段と、その上の段のつながりを作り直す
-fn reconnected(rows: Row[], i: number) -> Row[] = rowAt(rows, i).map(row => i == 0 ? row : row with { stitches: connected(row.stitches, rowAt(rows, i - 1).map(below => loopsOf(below)).flat()) })
+fn reconnected(rows: Row[], i: number) -> Row[] = rowAt(rows, i).map(row => i == 0 ? row : connectedTo(row, loopsAt(rows, i - 1)))
+// i 番めの段を編んだ後の輪。下から続けて休んでいる目は、最後に編んだ段までさかのぼる
+fn loopsAt(rows: Row[], i: number) -> Loop[] = rowAt(rows, i).map(row => i == 0 || waiting(row) == 0 ? loopsOf(row) : row.waitsRight.map((l, n) => workedLoop(rows, i, n)).concat(loopsWorked(row)).concat(row.waitsLeft.map((l, n) => workedLoop(rows, i, n - row.waitsLeft.length)))).flat()
+// at は、右端から0、1、…、左端から-1、-2、…と数える
+fn workedLoop(rows: Row[], i: number, at: number) -> Loop:
+  let from = range(i).map(n => i - 1 - n).find(n => rowAt(rows, n).every(r => n == 0 || (at < 0 ? r.waitsLeft.length < -1 * at : r.waitsRight.length <= at))) ?? 0
+  rowAt(rows, from).map(r => loopsOf(r)).flat().at(at) ?? Loop(stitch=0, nth=1, of=1)
+fn connectedTo(row: Row, loops: Loop[]) -> Row:
+  let right = row.waitsRight.length
+  let left = row.waitsLeft.length
+  let worked = right + left == 0 ? loops : loops.slice(right, max(right, loops.length - left))
+  row with { stitches: connected(row.stitches, worked), waitsRight: row.waitsRight.map((l, i) => loops.at(i) ?? l), waitsLeft: row.waitsLeft.map((l, i) => loops.at(i - left) ?? l) }
 
 // === 注意 ===
 
-// CountOff は、下の段が渡す目の数と、この段が使う目の数が違う。BoundAtEnd は、編み終わりの端で伏せている
-enum Notice = CountOff(made: number, used: number) | BoundAtEnd(count: number)
+// CountOff は、下の段が渡す目の数と、この段が使う目の数が違う。BoundAtEnd は、編み終わりの端で伏せている。
+// StartsApart は、下の段が引き返した所と、この段の編み始めが違う
+enum Notice = CountOff(made: number, used: number) | BoundAtEnd(count: number) | StartsApart(below: number, here: number)
 
 // below は、下の段。作り目の段では空
 fn noticesOf(below: Row[], row: Row) -> Notice[]:
   let late = isBoundAtEnd(row) ? edgeBindOffs(endEdge(row)) : 0
-  below.filter(b => b.made != row.used).map(b => Notice.CountOff(b.made, row.used)).concat(late > 0 ? [Notice.BoundAtEnd(late)] : [])
+  below.filter(b => b.made != row.used).map(b => Notice.CountOff(b.made, row.used)).concat(late > 0 ? [Notice.BoundAtEnd(late)] : []).concat(below.filter(b => startWaits(b, row) != startWaits(row, row)).map(b => Notice.StartsApart(startWaits(b, row), startWaits(row, row))))
+// next を編み始める側で、row が残した目の数
+fn startWaits(row: Row, next: Row) -> number = next.direction == "右から左" ? row.waitsRight.length : row.waitsLeft.length
 fn noticesAt(rows: Row[], number: number) -> Notice[] = rowAt(rows, number - 1).map(row => noticesOf(rowAt(rows, number - 2), row)).flat()
 fn notices(rows: Row[]) -> Notice[] = range(rows.length).map(i => noticesAt(rows, i + 1)).flat()
 
@@ -138,7 +162,10 @@ fn sentenceOf(row: Row, number: number) -> string:
   let worked = ordered.map(s => row.side == "表段" ? nameOf(s.symbol) : nameOf(backOf(s.symbol)))
   let starts = range(worked.length).filter(i => i == 0 || worked.at(i) != worked.at(i - 1))
   let steps = starts.map((start, k) => stepName(worked.at(start) ?? "", (starts.at(k + 1) ?? worked.length) - start))
-  `${number}段め（${row.side == "表段" ? "表を見て" : "裏を見て"}）: ${steps.join("、")}`
+  let before = startWaits(row, row)
+  let after = waiting(row) - before
+  let whole = (before > 0 ? [`${before}目を休ませたまま`] : []).concat(steps).concat(after > 0 ? [`残りの${after}目は編まずに返す`] : [])
+  `${number}段め（${row.side == "表段" ? "表を見て" : "裏を見て"}）: ${whole.join("、")}`
 fn stepName(name: string, count: number) -> string = count == 1 ? name : `${name}×${count}`
 fn sentences(rows: Row[]) -> string[] = rows.map((r, i) => sentenceOf(r, i + 1))
 

@@ -1,10 +1,10 @@
 use { cellsWide } from "./symbol.contract"
-use { Stitch, Row, markOf, rowAt, totalsBefore } from "./fabric.contract"
+use { Stitch, Row, markOf, rowAt, totalsBefore, waiting, plain } from "./fabric.contract"
 use { At, Block, Drop, Edge, Fabric, Repeat, straightEdge } from "./shape.contract"
 
 // 配置。段とマスは、編み地の右下を1として上と左へ数える。画面の座標は draw.contract が求める。
 // 右端で減らした分だけ、上の段の始まりが左へ寄る。
-// 編み地の内側で目が増減した時の「目なし」は、まだ写していない（domain/placement.sou にある）。
+// 編み地の内側で目が増減した時は、列がずれないように、段が「目なし」のマスを挟む。目ではないので、つながりには出てこない。
 
 // 減らし目と減らし目の間の段は、始まりが同じ
 fn startsOf(edge: Edge, rows: number) -> number[]:
@@ -24,12 +24,23 @@ fn arranged(fabric: Fabric) -> Fabric:
   fabric with { rows: rows, columns: sortBy(rows.map(r => r.start + r.width - 1), n => n).at(-1) ?? 1 }
 
 // 1段をマスの順に並べたもの。nth は、何マスも跨ぐ記号の右から何マスめか
-type Cell = { stitch: Stitch, nth: number }
+type Cell = { stitch: Stitch, nth: number, kind: enum<"目", "休む目", "目なし"> }
 fn cellsOf(stitches: Stitch[]) -> Cell[] = stitches.map(s => cellsIn(s, cellsWide(s.symbol))).flat()
-fn cellsIn(stitch: Stitch, width: number) -> Cell[] = width == 1 ? [Cell(stitch=stitch, nth=0)] : range(width).map(n => Cell(stitch=stitch, nth=n))
+fn cellsIn(stitch: Stitch, width: number) -> Cell[] = width == 1 ? [Cell(stitch=stitch, nth=0, kind="目")] : range(width).map(n => Cell(stitch=stitch, nth=n, kind="目"))
+// 段の全部のマス。start のマスから左へ並ぶ
+fn laidOut(row: Row) -> Cell[]:
+  let cells = waiting(row) == 0 ? cellsOf(row.stitches) : row.waitsRight.map(l => restCell()).concat(cellsOf(row.stitches)).concat(row.waitsLeft.map(l => restCell()))
+  // 目のないマスを、右から1つずつ数えた分だけ手前で挟む
+  let cuts = row.gaps.map((column, i) => column - row.start - i)
+  cuts.isEmpty() ? cells : range(cuts.length + 1).map(i => (i > 0 ? [gapCell()] : []).concat(cells.slice(i == 0 ? 0 : cuts.at(i - 1) ?? 0, cuts.at(i) ?? cells.length))).flat()
+fn restCell() -> Cell = Cell(stitch=plain(0, Symbol.Knit), nth=0, kind="休む目")
+fn gapCell() -> Cell = Cell(stitch=plain(0, Symbol.Knit), nth=0, kind="目なし")
+// 編む目があるマスの、右端と左端
+fn workedFrom(row: Row) -> number = row.start + row.waitsRight.length
+fn workedTo(row: Row) -> number = row.start + row.width - 1 - row.waitsLeft.length
 
 type Placed = { stitch: Stitch, column: number, width: number }
-fn placed(row: Row) -> Placed[] = cellsOf(row.stitches).map((c, p) => Placed(stitch=c.stitch, column=row.start + p, width=c.nth == 0 ? cellsWide(c.stitch.symbol) : 0)).filter(p => p.width > 0)
+fn placed(row: Row) -> Placed[] = laidOut(row).map((c, p) => Placed(stitch=c.stitch, column=row.start + p, width=c.nth == 0 && c.kind == "目" ? cellsWide(c.stitch.symbol) : 0)).filter(p => p.width > 0)
 
 fn stitchAt(fabric: Fabric, at: At) -> Stitch? = placedAt(fabric, at.row).filter(p => at.column >= p.column && at.column < p.column + p.width).map(p => p.stitch).at(0)
 fn placedAt(fabric: Fabric, number: number) -> Placed[] = rowAt(fabric.rows, number - 1).map(r => placed(r)).flat()

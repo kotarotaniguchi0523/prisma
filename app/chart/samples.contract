@@ -1,7 +1,8 @@
 use { Symbol, cellsWide } from "./symbol.contract"
-use { Notice, Spot, Stitch, castOn, turned, plain, reconnected, notices, many, sentences, filled, markOf } from "./fabric.contract"
+use { Notice, Spot, Stitch, castOn, turned, plain, reconnected, notices, many, sentences, filled, markOf, stitchesAt } from "./fabric.contract"
 use { At, Step, Fabric, Repeat, Block, fabricOf } from "./shape.contract"
 use { Edit, Job, applied, started, planned, worked, result, insertAbove, removeAt, shapeTo, shapeRefusal, refusalOf } from "./edit.contract"
+use { remedies } from "./remedy.contract"
 use { chartText, chartIn, rowIn, rowText } from "./saved.contract"
 use { Canvas, Version, Work, baseYarn, canvasOf, castOnly, chartOf, dyedYarns, edited, newWork, redone, undone } from "./work.contract"
 

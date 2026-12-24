@@ -1,0 +1,59 @@
+use { Symbol } from "./chart/symbol.contract"
+use { Row, notices, sentences } from "./chart/fabric.contract"
+use { At, Block, Edge, Fabric } from "./chart/shape.contract"
+use { Edit, applied, refusalOf } from "./chart/edit.contract"
+use { remedies } from "./chart/remedy.contract"
+use { plainFabric, reopened } from "./chart/samples.contract"
+
+// 段の途中で目数が変わる図と、引き返し編みを、1つずつ直しながら確かめる画面。アプリには入らない。
+// 何度も直した後の編み地は、assert 1つでは大きすぎて計算できないので、状態に置いて進める。
+
+type Case = { name: string, edit: Edit }
+fn draw(name: string, row: number, column: number, symbol: Symbol) -> Case = Case(name=name, edit=Edit.Draw([At(row=row, column=column)], symbol))
+fn block(row: number, column: number, rows: number, columns: number) -> Block = Block(row=row, column=column, rows=rows, columns=columns)
+fn cases() -> Case[] = [
+  draw("3段3目を左上2目一度", 3, 3, Symbol.K2tog),
+  draw("5段3目を掛け目", 5, 3, Symbol.YarnOver),
+  draw("3段2目を掛け目", 3, 2, Symbol.YarnOver),
+  draw("4段4目を裏目", 4, 4, Symbol.Purl),
+  draw("4段2目を交差", 4, 2, Symbol.RightCross(1, 1, false, false)),
+  draw("4段3目を交差", 4, 3, Symbol.RightCross(1, 1, false, false)),
+  Case(name="3段の左3目を残す", edit=Edit.Rest(block(3, 6, 1, 3))),
+  Case(name="5段の左5目を残す", edit=Edit.Rest(block(5, 4, 1, 5))),
+  Case(name="4段の右2目を残す", edit=Edit.Rest(block(4, 1, 1, 2))),
+  Case(name="3段の途中を残す", edit=Edit.Rest(block(3, 4, 1, 2))),
+  Case(name="3段の全部を残す", edit=Edit.Rest(block(3, 1, 1, 8))),
+  Case(name="3段から編む", edit=Edit.Unrest(block(3, 6, 2, 3))),
+  Case(name="空いた所を写す", edit=Edit.Copy(block(3, 3, 1, 3), At(row=5, column=1))),
+  Case(name="4段に差し込む", edit=Edit.InsertRow([4], [])),
+  Case(name="4段を消す", edit=Edit.RemoveRow([4], [])),
+  Case(name="上に2段足す", edit=Edit.Grow(8)),
+  Case(name="反転", edit=Edit.FlipAll),
+]
+// 編む目の数と、「.」の後に目のないマス、「<」と「>」に右と左で休む目の数
+fn look(row: Row) -> string = `${row.waitsRight.length > 0 ? `${row.waitsRight.length}<` : ""}${row.stitches.length}${row.waitsLeft.length > 0 ? `>${row.waitsLeft.length}` : ""}${row.gaps.map(g => `.${g}`).join("")}`
+
+component App:
+  state fabric = plainFabric(8, 6)
+  state refusal = ""
+  derive found = range(fabric.rows.length).map(i => remedies(fabric, i + 1)).flat()
+  action go(edit: Edit):
+    let why = refusalOf(fabric, edit)
+    refusal = why
+    if why == "":
+      fabric = applied(edit, fabric)
+  action reopen:
+    fabric = reopened(fabric)
+  view:
+    column:
+      text fabric.rows.map(r => look(r)).join(" ") testId="rows"
+      text `${notices(fabric.rows).length}` testId="notices"
+      text `${fabric.columns}` testId="columns"
+      text sentences(fabric.rows).slice(2, 4).join("／") testId="words"
+      text refusal testId="refusal"
+      text fabric.rows.slice(4, 5).map(r => r.stitches.map(s => s.parents.map(p => fabric.rows.map(b => b.stitches.some(e => e.id == p.stitch)).indexOf(true) + 1)).flat()).flat().join(" ") testId="parents"
+      button "reopen" press=reopen testId="開き直す"
+      for c in cases() key=c.name:
+        button c.name press=go(c.edit) testId=c.name
+      for remedy in found key=remedy.name:
+        button remedy.name press=go(remedy.edit) testId=remedy.name
