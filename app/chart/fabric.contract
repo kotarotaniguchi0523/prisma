@@ -4,8 +4,8 @@ use { Symbol, cellsWide, loopsUsed, loopsMade, backOf, nameOf } from "./symbol.c
 // 目が下の段のどの輪につながるかを持ち、図の上の位置は持たない。位置は placement.contract が求める。
 // 1回の計算でたどれるのは 65,536 個までなので、どの関数も1段か、その上下の段だけを見る。
 
-// nth は、1つの記号が何本も渡す輪の、右から何本目か
-type Loop = { stitch: number, nth: number }
+// 1つの記号が渡す of 本の輪の、右から nth 本目
+type Loop = { stitch: number, nth: number, of: number }
 
 // くり返した模様の、どこから来た目か。column は、その目の右端のマスが、1模様の右から何マスめか。
 // 端で編み直した目と、模様の外の目は、mark が 0
@@ -33,6 +33,8 @@ type Row = {
   made: number,
   // 出てくる記号の名前を、1つずつ
   names: string[],
+  // 切れた記号のある所。段の右端のマスを0として数える
+  torn: number[],
   // いちばん右の目のマス。端の形から分かる数で、placement.contract の arranged だけが書く
   start: number,
 }
@@ -44,23 +46,38 @@ fn rowAt(rows: Row[], i: number) -> Row[] = i < 0 ? [] : rows.slice(i, i + 1)
 fn stitchesAt(rows: Row[], i: number) -> Stitch[] = rowAt(rows, i).map(r => r.stitches).flat()
 fn widthOf(stitches: Stitch[]) -> number = sum(stitches.map(s => cellsWide(s.symbol)))
 // 段の目を入れ替える
-fn filled(row: Row, stitches: Stitch[]) -> Row = row with { stitches: stitches, width: widthOf(stitches), marks: marksIn(stitches), used: sum(stitches.map(s => loopsUsed(s.symbol))), made: sum(stitches.map(s => loopsMade(s.symbol))), names: namesIn(stitches) }
+fn filled(row: Row, stitches: Stitch[]) -> Row = row with { stitches: stitches, width: widthOf(stitches), marks: marksIn(stitches), used: sum(stitches.map(s => loopsUsed(s.symbol))), made: sum(stitches.map(s => loopsMade(s.symbol))), names: namesIn(stitches), torn: tornIn(stitches) }
+fn tornIn(stitches: Stitch[]) -> number[]:
+  let torn = stitches.map((s, i) => s.torn == none ? -1 : i).filter(i => i >= 0)
+  let starts = torn.isEmpty() ? [] : totalsBefore(stitches.map(s => cellsWide(s.symbol)))
+  torn.map(i => starts.at(i) ?? 0)
 fn namesIn(stitches: Stitch[]) -> string[] = unique(stitches.map(s => nameOf(s.symbol)))
-// 同じ文字が続く所を1つにまとめてから探す。まとめないと、長い段では1文字ごとに段の頭から探し直すことになる
+fn marksIn(stitches: Stitch[]) -> number[] = distinct(stitches.map(s => s.spot.mark).filter(m => m > 0))
+// となりと同じ物を抜いてから並べ替えて、もう一度抜く。1つずつ探すと、長い段では段の頭から探し直すことになる
 fn unique(texts: string[]) -> string[]:
-  let changes = texts.filter((t, i) => i == 0 || texts.at(i - 1) != some(t))
-  changes.filter((t, i) => changes.indexOf(t) == i)
-fn marksIn(stitches: Stitch[]) -> number[]:
-  let marks = stitches.map(s => s.spot.mark)
-  let changes = marks.filter((m, i) => m > 0 && (i == 0 || marks.at(i - 1) != some(m)))
-  changes.filter((m, i) => changes.indexOf(m) == i)
+  let sorted = sortBy(texts.filter((t, i) => i == 0 || texts.at(i - 1) != some(t)), t => t)
+  sorted.filter((t, i) => i == 0 || sorted.at(i - 1) != some(t))
+fn distinct(numbers: number[]) -> number[]:
+  let sorted = sortBy(numbers.filter((n, i) => i == 0 || numbers.at(i - 1) != some(n)), n => n)
+  sorted.filter((n, i) => i == 0 || sorted.at(i - 1) != some(n))
 
-// 1回の計算でたどれる数に上限があるので、画面の1こまごとに、stitches 目ぶんずつ進める
-fn rowsPerFrame(stitches: number, width: number) -> number = max(1, floor(stitches / max(1, width)))
+// それぞれの、手前までの合計。1つずつ足し直すと、長い段で上限を超えるので、8つごとの小計を先に作る
+fn totalsBefore(numbers: number[]) -> number[]:
+  let blocks = range(ceil(numbers.length / 8)).map(b => sum(numbers.slice(b * 8, b * 8 + 8)))
+  let starts = blocks.map((n, b) => sum(blocks.slice(0, b)))
+  numbers.map((n, i) => (starts.at(floor(i / 8)) ?? 0) + sum(numbers.slice(floor(i / 8) * 8, i)))
+
+// 1回の計算でたどれる数に上限があるので、画面の1こまごとに、stitches 目ぶんずつ進める。
+// tries は、いまの所を何回やってみたか。上限を超えた計算は無かったことになるので、2回めからは半分ずつに減らす
+fn rowsPerFrame(stitches: number, width: number, tries: number) -> number = max(1, floor(stitches / ([1, 1, 2, 4, 8].at(tries) ?? 16) / max(1, width)))
+// 進めた後も、うまくいった少なさのまま続ける
+fn settledTries(tries: number) -> number = max(0, tries - 1)
+// いちばん少なくしても進まない
+fn isStuck(tries: number) -> bool = tries > 6
 
 // === 段を編み足す ===
 
-fn rowOf(id: number, side: enum<"表段", "裏段">, direction: enum<"右から左", "左から右">, stitches: Stitch[]) -> Row = filled(Row(id=id, side=side, direction=direction, stitches=[], width=0, marks=[], used=0, made=0, names=[], start=1), stitches)
+fn rowOf(id: number, side: enum<"表段", "裏段">, direction: enum<"右から左", "左から右">, stitches: Stitch[]) -> Row = filled(Row(id=id, side=side, direction=direction, stitches=[], width=0, marks=[], used=0, made=0, names=[], torn=[], start=1), stitches)
 fn castOn(count: number, firstId: number) -> Row = rowOf(firstId, "表段", "右から左", range(count).map(i => plain(firstId + i, Symbol.CastOn)))
 
 // すぐ下の段の輪を1本ずつ拾う、表目だけの段。模様の上なら、同じ模様の1つ上の段の目になる
@@ -74,17 +91,15 @@ fn turned(row: Row) -> Row = row with { side: row.side == "表段" ? "裏段" : 
 fn addRow(below: Row, symbols: Symbol[], firstId: number) -> Row = filled(above(below, firstId), connected(symbols.map((s, i) => plain(firstId + i, s)), loopsOf(below)))
 
 fn loopsOf(row: Row) -> Loop[] = row.stitches.map(s => loopsFrom(s.id, loopsMade(s.symbol))).flat()
-fn loopsFrom(stitch: number, makes: number) -> Loop[] = makes == 1 ? [Loop(stitch=stitch, nth=1)] : range(makes).map(n => Loop(stitch=stitch, nth=n + 1))
+fn loopsFrom(stitch: number, makes: number) -> Loop[] = makes == 1 ? [Loop(stitch=stitch, nth=1, of=1)] : range(makes).map(n => Loop(stitch=stitch, nth=n + 1, of=makes))
 
 fn connected(stitches: Stitch[], loops: Loop[]) -> Stitch[]:
   let uses = stitches.map(s => loopsUsed(s.symbol))
   uses.every(n => n == 1) ? stitches.map((s, i) => joined(s, loops, i, 1)) : connectedBy(stitches, loops, uses)
 
-// 「ここまでに使った輪の数」を1目ずつ足し直すと、長い段で上限を超える。8目ごとの小計を先に作る
 fn connectedBy(stitches: Stitch[], loops: Loop[], uses: number[]) -> Stitch[]:
-  let blocks = range(ceil(stitches.length / 8)).map(b => sum(uses.slice(b * 8, b * 8 + 8)))
-  let starts = blocks.map((n, b) => sum(blocks.slice(0, b)))
-  stitches.map((s, i) => joined(s, loops, (starts.at(floor(i / 8)) ?? 0) + sum(uses.slice(floor(i / 8) * 8, i)), uses.at(i) ?? 0))
+  let starts = totalsBefore(uses)
+  stitches.map((s, i) => joined(s, loops, starts.at(i) ?? 0, uses.at(i) ?? 0))
 
 fn joined(stitch: Stitch, loops: Loop[], start: number, uses: number) -> Stitch = stitch with { parents: loops.slice(start, start + uses) }
 

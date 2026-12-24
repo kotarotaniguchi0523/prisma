@@ -1,6 +1,6 @@
 use { Picture, Work, Yarn, keptCharts, shownChart } from "../chart/work.contract"
 use { tintOf } from "../ui/chart.contract"
-use { Shelf, ShelfNotice } from "../ui/shelf.contract"
+use { Shelf, Troubles } from "../ui/shelf.contract"
 use { Key, MainKey, Quiet } from "../ui/controls.contract"
 
 // 作品の一覧
@@ -20,7 +20,7 @@ component WorkList:
       row height=72 box-sizing="border-box" padding="0 32px" align-items="center" gap=16 flex-shrink=0:
         text "編み図" role="heading" aria-level=1 font-size=28 font-weight=700 color="ink" flex=1
         MainKey(label="新しい作品", on=create, id="new-work")
-      ShelfNotice()
+      Troubles()
       if shelf == Shelf.Reading:
         box padding="8px 32px":
           Quiet(words="作品を読み込んでいます。")

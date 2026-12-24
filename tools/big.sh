@@ -1,6 +1,8 @@
 #!/bin/bash
 # 大きい編み地で、直す、書く、読むが Exact の上限（1回の計算で 65,536 個）に当たらないか、何ミリ秒かかるかを見る。
 #   tools/big.sh 目 段 'Edit の式'…    式の中では、編み地を f と書く。例: tools/big.sh 200 201 'Edit.FlipAll' 'insertAbove(f, 3)'
+# KINDS で編み地を選ぶ。plain は8目8段のくり返しだけ、mix は6色と20種類の記号、mesh は1段おきに2目一度と掛け目、
+# lace はそれを全部の段に、cross は全部の段に1目の交差、gather は全部が2目一度。例: KINDS="lace cross" tools/big.sh 100 60 'Edit.FlipAll'
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 columns=$1; rows=$2; shift 2
@@ -11,23 +13,30 @@ sed -i '/^assert .*[^[]$/d' chart/*.contract
 press() { exact press "$1" 2>&1 | grep -o 'refused because.*' | cut -c1-110 | sed "s/^/  $1: /" || true; }
 # 終わったと出るまで押し続ける
 repeat() {
-  local from=$(date +%s%N) count=0
+  local from=$(date +%s%N) count=0 over=0
   while [ $count -lt 400 ]; do
     refused=$(press "$1"); count=$((count + 1))
-    [ -n "$refused" ] && { echo "$refused"; break; }
+    # アプリと同じに、上限を超えたら少なくしてやり直す
+    if [ -n "$refused" ]; then over=$((over + 1)); press again; [ $over -gt 6 ] && { echo "$refused"; break; }; continue; fi
     exact show --json 2>/dev/null | grep -q "→$1 done" && break
   done
-  echo "  $1: $count 回、$((($(date +%s%N) - from) / 1000000)) ms"
+  echo "  $1: $count 回（やり直し $over 回）、$((($(date +%s%N) - from) / 1000000)) ms"
 }
 for edit in "$@"; do
-  echo "$columns 目 $rows 段 $edit"
+for kind in ${KINDS:-plain mix lace cross}; do
+  echo "$columns 目 $rows 段 $kind $edit"
   cat > app.contract <<P
 use { Symbol, simpleSymbols } from "./chart/symbol.contract"
-use { filled, many } from "./chart/fabric.contract"
-use { At, Block, Drop, Edge, Fabric, Step, edgeOf } from "./chart/shape.contract"
-use { Edit, Job, advanced, drawOn, dyeOn, finished, insertAbove, removeAt, result, started } from "./chart/edit.contract"
+use { addRow, castOn, filled, many } from "./chart/fabric.contract"
+use { At, Block, Drop, Edge, Fabric, Step, edgeOf, fabricOf } from "./chart/shape.contract"
+use { Edit, Job, advanced, drawOn, dyeOn, finished, insertAbove, refusalOf, removeAt, result, shapeRefusal, shapeTo, started } from "./chart/edit.contract"
+use { remedies } from "./chart/remedy.contract"
 use { Reading, canvasRead, hasRead, hasWritten, readOn, readingOf, withWritten, writingOf, wroteOn } from "./chart/library.contract"
 use { Canvas, Version, canvasOf, castOnly, edited, newWork, shownChart } from "./chart/work.contract"
+fn patternOf(kind: string, number: number) -> Symbol[]:
+  let half = range(floor($columns / 2))
+  let isLace = kind == "lace" || number % 2 == 1
+  kind == "gather" ? many(Symbol.Ssk, $columns) : kind == "cross" ? half.map(i => Symbol.RightCross(1, 1, false, false)) : kind == "mix" ? range($columns).map(i => simpleSymbols().slice(3, 23).at((i + number) % 20) ?? Symbol.Knit) : isLace ? half.map(i => [Symbol.K2tog, Symbol.YarnOver]).flat() : many(Symbol.Knit, $columns)
 component App:
   state f = castOnly($columns)
   state job = started(Edit.Grow($rows), castOnly($columns))
@@ -36,12 +45,25 @@ component App:
   state reading = readingOf(newWork(1, ""), shownChart(newWork(1, "")))
   state canvas = canvasOf(1, 1, castOnly(1))
   state number = 2
+  state refusal = ""
+  derive steep = [Step.Narrow(1, 1, min(f.rows.length, floor($columns / 2)) - 2)]
   action edit:
     job = advanced(job)
   action take:
     f = result(job)
   action tile:
     job = started(Edit.RepeatBlock(Block(row=2, column=1, rows=min(8, $rows - 1), columns=min(8, $columns)), max(1, floor($columns / 8)), max(1, floor(($rows - 1) / 8))), f)
+  // 模様の編み地を、下から1段ずつ編む
+  action weave:
+    let below = f.rows.at(-1) ?? castOn($columns, 1)
+    let next = addRow(below, patternOf("$kind", f.rows.length + 1), f.rows.length * 1000)
+    f = fabricOf(f.rows.concat(["$kind" == "mix" ? filled(next, next.stitches.map((s, i) => s with { yarn: 2 + i % 6 })) : next]), 1000000)
+  action again:
+    job = job with { tries: job.tries + 1 }
+    writing = writing with { tries: writing.tries + 1 }
+    reading = reading with { tries: reading.tries + 1 }
+  action check:
+    refusal = \`\${refusalOf(f, $edit)} \${shapeRefusal(f, shapeTo(f, steep, steep, 1))} \${remedies(f, 3).length}\`
   action ask:
     job = started($edit, f)
   action hand:
@@ -49,9 +71,6 @@ component App:
     canvas = canvasOf(1, 1, f)
   action write:
     writing = wroteOn(writing)
-  // 6色と20種類の記号が1目ずつ替わる編み地
-  action mix:
-    f = f with { rows: f.rows.map(r => filled(r, r.stitches.map((s, i) => s with { yarn: 2 + i % 6, symbol: simpleSymbols().slice(3, 23).at(i % 20) ?? Symbol.Knit }))) }
   action put:
     work = withWritten(work, writing)
   action open:
@@ -65,25 +84,29 @@ component App:
   view:
     column:
       text (finished(job) ? "→edit done" : "")
+      text (f.rows.length >= $rows ? "→weave done" : "")
       text (hasWritten(writing) ? "→write done" : "")
       text (hasRead(reading) ? "→read done" : "")
       text (canvas.past.length >= 30 ? "→edits done" : "")
+      text refusal
       button "edit" press=edit testId="edit"
       button "take" press=take testId="take"
       button "tile" press=tile testId="tile"
+      button "weave" press=weave testId="weave"
+      button "again" press=again testId="again"
+      button "check" press=check testId="check"
       button "ask" press=ask testId="ask"
       button "hand" press=hand testId="hand"
       button "write" press=write testId="write"
       button "open" press=open testId="open"
-      button "mix" press=mix testId="mix"
       button "put" press=put testId="put"
       button "edits" press=edits testId="edits"
       button "read" press=read testId="read"
 P
   exact open / 2>&1 | sed -n '/^error/,+2p'
-  { repeat edit; press take; press tile; repeat edit; press take; } > /dev/null
-  press ask; repeat edit; press take; press hand; repeat write; press put; press open; repeat read; repeat edits
-  # 1回で全部を塗り替えられる大きさの時だけ
-  if [ $((columns * rows)) -le 1300 ]; then echo "  色と記号を混ぜる"; press mix; press ask; repeat edit; press hand; repeat write; press put; press open; repeat read; fi
+  if [ $kind = plain ]; then { repeat edit; press take; press tile; repeat edit; press take; } > /dev/null; else repeat weave | grep refused || true; fi
+  press check; press ask; repeat edit; press take; press hand; repeat write; press put; press open; repeat read
+  [ $kind = plain ] && repeat edits
   exact close >/dev/null 2>&1 || true
+done
 done

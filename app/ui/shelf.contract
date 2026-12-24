@@ -4,20 +4,24 @@ use { Key, Problem } from "./controls.contract"
 enum Shelf = Reading | Unreadable | Saved | NotSaved
 
 // 困った時だけ出す帯。いつもの保存は、だまって済ませる
-component ShelfNotice:
+component Troubles:
   inject:
     shelf: Shelf
     readAgain: action()
     saveAgain: action()
+    gaveUp: bool
+    closeGaveUp: action()
   view:
+    if gaveUp:
+      Trouble(words="この直しは、計算が重すぎてできませんでした。編み図は、直す前のままです。", label="閉じる", on=closeGaveUp, id="gave-up")
     if shelf == Shelf.Unreadable:
-      ShelfTrouble(words="前に作った作品を読めませんでした。作品のファイルは、そのまま残してあります。", label="もう一度読む", on=readAgain)
+      Trouble(words="前に作った作品を読めませんでした。作品のファイルは、そのまま残してあります。", label="もう一度読む", on=readAgain, id="shelf-again")
     if shelf == Shelf.NotSaved:
-      ShelfTrouble(words="直した所を保存できていません。iPad の空き容量を確かめてください。", label="もう一度保存する", on=saveAgain)
+      Trouble(words="直した所を保存できていません。iPad の空き容量を確かめてください。", label="もう一度保存する", on=saveAgain, id="shelf-again")
 
-component ShelfTrouble(words: string, label: string, on: action()):
+component Trouble(words: string, label: string, on: action(), id: string):
   view:
     row flex-shrink=0 box-sizing="border-box" padding="8px 32px" gap=16 align-items="center" background-color="alert.wash":
       box flex=1:
         Problem(words=words)
-      Key(label=label, on=on, id="shelf-again")
+      Key(label=label, on=on, id=id)

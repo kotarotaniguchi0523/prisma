@@ -1,7 +1,7 @@
 use { Symbol, cellsWide } from "./symbol.contract"
-use { Stitch, Row, Spot, plain, rowsPerFrame, reversed, rowAt, stitchesAt, knitOver, loopsOf, reconnected, turned, filled, castOn, many, markOf, repeatIn } from "./fabric.contract"
+use { Stitch, Row, Spot, distinct, plain, rowsPerFrame, settledTries, reversed, rowAt, stitchesAt, knitOver, loopsOf, reconnected, turned, filled, castOn, many, markOf, repeatIn } from "./fabric.contract"
 use { Edge, Step, edgeOf, At, Block, Repeat, Fabric, cutRow, cutCells, aligned, topDrop, unevenRows, unfit, rowsOf, spotWithin } from "./shape.contract"
-use { Cell, cellsOf, startOf, arranged, placed } from "./placement.contract"
+use { Cell, cellsOf, startOf, arranged } from "./placement.contract"
 use { mirroredPart, mirroredStitch, mirroredLeft, mirroredRight } from "./mirror.contract"
 
 // 編み地の直し。domain の ranges.sou、rows.sou、repeat.sou、mirror.sou、edges.sou にあたる。
@@ -101,10 +101,6 @@ fn dyedRow(row: Row, targets: Target[], number: number, yarn: number) -> Row:
 
 type Run = { mark: number, first: number, last: number }
 
-fn distinct(numbers: number[]) -> number[]:
-  let sorted = sortBy(numbers, n => n)
-  sorted.filter((n, i) => i == 0 || sorted.at(i - 1) != some(n))
-
 // なぞったマスを、模様の中のマスか、編み地のマスに読み替えて、隣り合うものをまとめる
 fn runsOf(fabric: Fabric, cells: At[]) -> Run[]:
   let sorted = distinct(cells.map(c => c.row * 1000 + c.column))
@@ -196,7 +192,7 @@ fn nextRepeat(fabric: Fabric) -> number = (sortBy(fabric.repeats.map(r => r.id),
 fn refusalOf(fabric: Fabric, edit: Edit) -> string = match edit {
   case Move(block, to) => stampRefusal(fabric, block, to),
   case Copy(block, to) => stampRefusal(fabric, block, to),
-  case FlipBlock(block) => tornIn(fabric, block) ? "切れた記号が入っています。反転する前に、その目をどうするか決めてください。" : stampRefusal(fabric, block, cornerOf(block)),
+  case FlipBlock(block) => hasTorn(fabric, block) ? "切れた記号が入っています。反転する前に、その目をどうするか決めてください。" : stampRefusal(fabric, block, cornerOf(block)),
   case RepeatBlock(block, across, up) => fits(fabric, block, cornerOf(block), across, up) ? "" : "この回数では、編み地からはみ出します。",
   case _ => "",
 }
@@ -207,8 +203,9 @@ fn fitsRow(fabric: Fabric, number: number, first: number, last: number) -> bool 
 fn overlapping(fabric: Fabric, block: Block, to: At) -> bool:
   let marks = fabric.rows.slice(to.row - 1, to.row - 1 + block.rows).map(r => r.marks)
   let all = marks.flat()
-  range(marks.length).filter(v => !marks.slice(0, v).some(m => some(m) == marks.at(v))).some(v => twiceIn(runsAt(fabric, to.row + v, to.column, block.columns).filter(r => r.mark >= 10000), all))
-fn twiceIn(runs: Run[], marks: number[]) -> bool = runs.some((r, i) => marks.filter(m => m == r.mark).length > 1 || runs.slice(0, i).some(e => e.mark == r.mark && e.first <= r.last && e.last >= r.first))
+  let kinds = marks.map(m => m.join(" "))
+  range(kinds.length).filter(v => kinds.at(v) != some("") && kinds.indexOf(kinds.at(v) ?? "") == v).some(v => twiceIn(runsAt(fabric, to.row + v, to.column, block.columns).filter(r => r.mark >= 10000), all))
+fn twiceIn(runs: Run[], marks: number[]) -> bool = distinct(runs.map(r => r.mark)).some(mark => marks.filter(m => m == mark).length > 1) || runs.some((r, i) => runs.slice(0, i).some(e => e.mark == r.mark && e.first <= r.last && e.last >= r.first))
 
 // === 段を差し込む、消す ===
 
@@ -250,13 +247,13 @@ fn shapeRefusal(square: Fabric, cut: Shaping) -> string:
 // === 何段かずつ進める ===
 
 // done は、first から next の手前までの答え
-type Job = { edit: Edit, source: Fabric, done: Row[], next: number, last: number, first: number }
+type Job = { edit: Edit, source: Fabric, done: Row[], next: number, last: number, first: number, tries: number }
 
 fn started(edit: Edit, fabric: Fabric) -> Job:
   let height = heightOf(edit, fabric.rows.length)
   let rows = rowsTouched(edit, fabric)
   let first = max(1, rows.at(0) ?? 1)
-  advanced(Job(edit=edit, source=fabric, done=[], first=first, next=first, last=min(height, (rows.at(-1) ?? 0) + 1)))
+  Job(edit=edit, source=fabric, done=[], first=first, next=first, last=min(height, (rows.at(-1) ?? 0) + 1), tries=0)
 
 // 直した後の段数。段を足すのは、数字が今の段数より高い所まである時と、段数を決めて編み地を作る時だけ
 fn heightOf(edit: Edit, count: number) -> number = match edit {
@@ -290,11 +287,11 @@ fn rowsOver(fabric: Fabric, first: number, count: number) -> number[] = rowsWith
 
 fn finished(job: Job) -> bool = job.next > job.last
 
-// いちばん重い直しは1目に60回ほど要素をたどるので、700目ぶんずつ進める
+// いちばん重い直しは1目に60回ほど要素をたどるので、900目ぶんずつ進める。つながりを見るために、下の2段も一緒に作る
 fn advanced(job: Job) -> Job:
   let widest = max(20, (job.source.rows.at(0)?.stitches ?? []).length)
-  let count = min(rowsPerFrame(700, widest), job.last - job.next + 1)
-  job with { done: job.done.concat(workedRows(job.edit, job.source, job.next, count)), next: job.next + max(1, count) }
+  let count = min(max(1, rowsPerFrame(900, widest, job.tries) - 2), job.last - job.next + 1)
+  job with { done: job.done.concat(workedRows(job.edit, job.source, job.next, count)), next: job.next + max(1, count), tries: settledTries(job.tries) }
 
 fn workedRows(edit: Edit, fabric: Fabric, first: number, count: number) -> Row[] = edit == Edit.FlipAll ? mirroredPart(fabric.rows, first, count, fabric.repeats, fabric.nextId) : linkedRows(edit, fabric, first, count)
 // すぐ下の段も一緒に作り、つながりを合わせてから捨てる
@@ -333,11 +330,10 @@ fn shifted(edge: Edge, rows: number[], delta: number) -> Edge:
 
 // 小さい編み地を、1回で直す。見本とテストで使う
 fn applied(edit: Edit, fabric: Fabric) -> Fabric:
-  let job = Job(edit=edit, source=fabric, done=[], first=1, next=1, last=heightOf(edit, fabric.rows.length))
+  let job = Job(edit=edit, source=fabric, done=[], first=1, next=1, last=heightOf(edit, fabric.rows.length), tries=0)
   result(job with { done: workedRows(edit, fabric, 1, job.last) })
 
-// 切れた記号のある段だけを、マスまで調べる
-fn tornIn(fabric: Fabric, block: Block) -> bool = fabric.rows.slice(block.row - 1, block.row - 1 + block.rows).filter(r => r.stitches.some(s => s.torn != none)).some(r => placed(r).some(p => p.stitch.torn != none && p.column >= block.column && p.column < block.column + block.columns))
+fn hasTorn(fabric: Fabric, block: Block) -> bool = fabric.rows.slice(block.row - 1, block.row - 1 + block.rows).some(r => r.torn.some(p => r.start + p >= block.column && r.start + p < block.column + block.columns))
 
 // 切れた記号を、いまの表目のままに決める。そのマスだけに、表目を描き直すのと同じ
 fn settle(at: At) -> Edit = Edit.Draw([Target(mark=at.row, first=at.column, last=at.column, content=contentOf(Symbol.Knit, 0))])

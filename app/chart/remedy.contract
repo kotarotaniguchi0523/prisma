@@ -1,7 +1,7 @@
 use { Symbol } from "./symbol.contract"
-use { Notice, noticesAt } from "./fabric.contract"
+use { Notice, Stitch, distinct, noticesAt } from "./fabric.contract"
 use { Fabric, balanceOf, droppedAt } from "./shape.contract"
-use { distinct, limitOf } from "./edit.contract"
+use { limitOf } from "./edit.contract"
 use { placedAt } from "./placement.contract"
 
 // 目数が合わない段の、直し方の案。輪が足りなければ減らし目の相手に掛け目を、余れば掛け目の相手に2目一度を足す
@@ -20,15 +20,18 @@ fn remediesFor(fabric: Fabric, number: number, missing: number) -> Remedy[]:
   let count = max(missing, -1 * missing)
   // 端の減らし目は、編み地の形なので直さない
   let inner = cells.filter(p => !atEdge(fabric, number, p.column))
-  let uneven = inner.filter(p => missing > 0 ? balanceOf(p.stitch) > 0 : balanceOf(p.stitch) < 0)
   // 相手のいる組は後回しにして、注意の数だけ右から直す
-  let paired = uneven.map(p => inner.some(q => balanceOf(q.stitch) * balanceOf(p.stitch) < 0 && (q.column == p.column + 1 || q.column == p.column - 1)))
-  let chosen = uneven.filter((p, i) => paired.at(i) == some(false)).concat(uneven.filter((p, i) => paired.at(i) == some(true))).slice(0, count)
+  let isPaired = inner.map((p, i) => inner.slice(max(0, i - 1), i + 2).some(q => balanceOf(q.stitch) * balanceOf(p.stitch) < 0))
+  let alone = inner.filter((p, i) => isPaired.at(i) == some(false) && isUneven(p.stitch, missing))
+  let chosen = alone.concat(inner.filter((p, i) => isPaired.at(i) == some(true) && isUneven(p.stitch, missing))).slice(0, count)
   let plains = inner.filter(p => p.stitch.symbol == Symbol.Knit || p.stitch.symbol == Symbol.Purl).map(p => p.column)
   // 3目一度には、両どなりに1つずつ
   let partners = [1, -1].map(side => chosen.map(p => balanceOf(p.stitch) == 2 ? [p.column + side, p.column - side] : [p.column + side]).flat()).filter(columns => columns.length == count && columns.every(c => plains.includes(c)) && distinct(columns).length == count).slice(0, 1)
   let undone = !chosen.isEmpty() && sum(chosen.map(p => balanceOf(p.stitch))) == missing
   partners.map(columns => missing > 0 ? Remedy(name="掛け目を足す", note="減らした目のとなりで増やし、目数を保ちます", row=number, columns=columns, symbol=Symbol.YarnOver) : Remedy(name="2目一度を足す", note="増やした目のとなりで減らし、目数を保ちます", row=number, columns=columns, symbol=Symbol.K2tog)).concat(undone ? [Remedy(name="表目に戻す", note=missing > 0 ? "減らし目をやめます" : "増し目をやめます", row=number, columns=chosen.map(p => p.column), symbol=Symbol.Knit)] : [])
+
+// 足りない時は減らし目を、余る時は増し目を直す
+fn isUneven(stitch: Stitch, missing: number) -> bool = balanceOf(stitch) * missing > 0
 
 fn atEdge(fabric: Fabric, number: number, column: number) -> bool:
   let row = limitOf(fabric, number)

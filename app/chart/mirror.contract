@@ -11,16 +11,14 @@ fn mirrored(rows: Row[], repeats: Repeat[], fresh: number) -> Row[]:
   range(flipped.length).map(i => increasesMoved(flipped, i, fresh * 2)).flat()
 
 // i 段めの答えは、もとの図の i 段めと、その上下の段だけから決まる
-fn mirrorAt(rows: Row[], i: number, repeats: Repeat[], fresh: number) -> Row[] = rowAt(rows, i).map(row => filled(row, dropsMoved(rows, i, flip(row.stitches, stitchesAt(rows, i - 1), repeats), fresh)))
+fn mirrorAt(rows: Row[], i: number, repeats: Repeat[], fresh: number) -> Row[] = rowAt(rows, i).map(row => filled(row, dropsMoved(rows, i, flip(row.stitches, repeats), fresh)))
 
-// 下の段で何本も渡すのは交差だけ。その輪につながる目は、右から何本目かも入れ替える
-fn flip(stitches: Stitch[], below: Stitch[], repeats: Repeat[]) -> Stitch[]:
-  let crosses = below.filter(s => loopsMade(s.symbol) >= 2)
-  reversed(stitches).map(s => mirroredStitch(s) with { spot: flipSpot(s, repeats), parents: s.parents.map((p, n) => flipLoop(s.parents.at(-1 - n) ?? p, crosses)) })
+fn flip(stitches: Stitch[], repeats: Repeat[]) -> Stitch[] = reversed(stitches).map(s => mirroredStitch(s) with { spot: flipSpot(s, repeats), parents: s.parents.map((p, n) => flipLoop(s.parents.at(-1 - n) ?? p)) })
 fn mirroredStitch(stitch: Stitch) -> Stitch = stitch with { symbol: mirrorOf(stitch.symbol), torn: stitch.torn == none ? none : some(mirrorOf(stitch.torn ?? Symbol.Knit)) }
 // 位置は右端のマスで数えるので、もとの左端のマスを数え直す
 fn flipSpot(stitch: Stitch, repeats: Repeat[]) -> Spot = stitch.spot.mark == 0 ? stitch.spot : stitch.spot with { column: sum(repeats.filter(r => r.id == repeatIn(stitch.spot.mark)).map(r => r.columns)) + 2 - stitch.spot.column - cellsWide(stitch.symbol) }
-fn flipLoop(loop: Loop, crosses: Stitch[]) -> Loop = loop with { nth: sum(crosses.filter(c => c.id == loop.stitch).map(c => loopsMade(c.symbol) - 1)) + 2 - loop.nth }
+// 交差の輪につながる目は、右から何本目かも入れ替える
+fn flipLoop(loop: Loop) -> Loop = loop with { nth: loop.of + 1 - loop.nth }
 
 fn isPlain(stitch: Stitch) -> bool = loopsUsed(stitch.symbol) == 1 && loopsMade(stitch.symbol) == 1
 
@@ -43,7 +41,7 @@ fn dropsMoved(rows: Row[], i: number, flipped: Stitch[], fresh: number) -> Stitc
   let downIn = downFrom(rows, i + 1)
   let changed = flipped.map((s, n) => n < downIn ? s with { symbol: boundOff(s.symbol) } : n >= flipped.length - upOut ? s with { symbol: unbound(s.symbol) } : s)
   let lifted = reversed(rightEnd(stitchesAt(rows, i - 1)).slice(0, upIn))
-  changed.slice(downOut).concat(upIn == 0 ? [] : lifted.map(s => s with { id: s.id + fresh, spot: nowhere(), parents: [Loop(stitch=s.id, nth=1)] }))
+  changed.slice(downOut).concat(upIn == 0 ? [] : lifted.map(s => s with { id: s.id + fresh, spot: nowhere(), parents: [Loop(stitch=s.id, nth=1, of=1)] }))
 
 // 端で2目以上を巻き目で増やす段も、組になる段へ移して元の側に戻す
 fn increasesMoved(rows: Row[], i: number, fresh: number) -> Row[]:
@@ -70,7 +68,7 @@ fn upperEdge(lower: Stitch[], upper: Stitch[], fresh: number) -> Stitch[]:
   let up = raised(lower, upper)
   let down = lowered(lower, upper)
   let beside = upper.slice(down, down + 1).some(s => s.symbol == Symbol.Purl) ? Symbol.Purl : Symbol.Knit
-  upper.map((s, n) => n < up ? s with { symbol: Symbol.BackwardLoop, parents: [] } : n < down ? s with { symbol: beside, parents: [Loop(stitch=s.id + fresh, nth=1)] } : s)
+  upper.map((s, n) => n < up ? s with { symbol: Symbol.BackwardLoop, parents: [] } : n < down ? s with { symbol: beside, parents: [Loop(stitch=s.id + fresh, nth=1, of=1)] } : s)
 
 // first 段めから count 段の答え。上下2段だけを見れば決まるので、大きい編み地は何段かずつ分けて計算できる
 fn mirroredPart(rows: Row[], first: number, count: number, repeats: Repeat[], fresh: number) -> Row[]:

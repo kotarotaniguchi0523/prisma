@@ -1,16 +1,19 @@
 use { cellsWide } from "./symbol.contract"
-use { Stitch, Row, markOf, rowAt } from "./fabric.contract"
-use { At, Block, Drop, Edge, Fabric, Repeat, straightEdge, Drop } from "./shape.contract"
+use { Stitch, Row, markOf, rowAt, totalsBefore } from "./fabric.contract"
+use { At, Block, Drop, Edge, Fabric, Repeat, straightEdge } from "./shape.contract"
 
 // 配置。段とマスは、編み地の右下を1として上と左へ数える。画面の座標は draw.contract が求める。
 // 右端で減らした分だけ、上の段の始まりが左へ寄る。
 // 編み地の内側で目が増減した時の「目なし」は、まだ写していない（domain/placement.sou にある）。
 
+// 減らし目と減らし目の間の段は、始まりが同じ
 fn startsOf(edge: Edge, rows: number) -> number[]:
-  let totals = edge.drops.map((d, i) => sum(edge.drops.slice(0, i + 1).map(e => e.count)))
-  range(rows).map(i => startAfter(edge.drops, totals, i + 1, edge.drops.filter(d => d.row <= i).length))
+  let before = totalsBefore(edge.drops.map(d => d.count))
+  let totals = edge.drops.map((d, i) => d.count + (before.at(i) ?? 0))
+  range(edge.drops.length + 1).map(done => rowsBetween(done == 0 ? 0 : edge.drops.at(done - 1)?.row ?? 0, min(rows, edge.drops.at(done)?.row ?? rows)).map(row => startAfter(edge.drops, totals, row, done))).flat()
+fn rowsBetween(below: number, last: number) -> number[] = range(max(0, last - below)).map(i => below + i + 1)
 // 1目だけ減らす段は、減らした目のぶん、その段から1マス寄る。2目以上を伏せる段は、伏せ目のマスが残る
-fn startAfter(drops: Drop[], totals: number[], row: number, done: number) -> number = 1 + (done == 0 ? 0 : totals.at(done - 1) ?? 0) + (drops.at(done) == some(Drop(row=row, count=1)) ? 1 : 0)
+fn startAfter(drops: Drop[], totals: number[], row: number, done: number) -> number = 1 + (done == 0 ? 0 : totals.at(done - 1) ?? 0) + (drops.slice(done, done + 2).filter(d => d.row == row) == [Drop(row=row, count=1)] ? 1 : 0)
 
 fn startOf(fabric: Fabric, number: number) -> number = fabric.rows.at(number - 1)?.start ?? 1
 

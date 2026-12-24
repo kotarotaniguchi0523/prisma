@@ -1,5 +1,5 @@
 use { Symbol, cellsWide, loopsUsed } from "./symbol.contract"
-use { Stitch, Row, Spot, reversed, rowAt, filled, nowhere } from "./fabric.contract"
+use { Stitch, Row, Spot, castOn, reversed, rowAt, filled, nowhere, totalsBefore } from "./fabric.contract"
 
 // 端の減らし目。domain/edges.sou を写したもの。「2-1-4」「4段平」の数字から減らす段を割り出し、編み地をその形に切る。
 
@@ -49,7 +49,10 @@ fn droppedAt(edge: Edge, row: number) -> number = sum(edge.drops.filter(d => d.r
 
 // 端で2目以上を伏せられるのは、その端から編み始める段だけ。編み終わりに来たら、1段上へずらす
 // 足す段は、いちばん上の段から交互に向きが変わる
-fn aligned(edge: Edge, side: Side, rows: Row[]) -> Edge = edge with { drops: edge.drops.map(d => d.count >= 2 && !startsAt(rows, d.row, side) && startsAt(rows, d.row + 1, side) ? d with { row: d.row + 1 } : d) }
+fn aligned(edge: Edge, side: Side, rows: Row[]) -> Edge:
+  let moved = edge.drops.map(d => d.count >= 2 && !startsAt(rows, d.row, side) && startsAt(rows, d.row + 1, side) ? d with { row: d.row + 1 } : d)
+  // ずらした先にも減らし目があれば、1つにまとめる
+  edge with { drops: moved.map((d, i) => i > 0 && moved.at(i - 1)?.row == some(d.row) ? [] : [d with { count: sum(moved.slice(i, i + 2).filter(e => e.row == d.row).map(e => e.count)) }]).flat() }
 fn startsAt(rows: Row[], row: number, side: Side) -> bool:
   let above = max(0, row - rows.length)
   let near = rowAt(rows, min(row, rows.length) - 1).some(r => r.direction == (side == Side.Right ? "右から左" : "左から右"))
@@ -64,10 +67,19 @@ fn unevenRows(rows: Row[], right: Edge, left: Edge, height: number) -> number[]:
   let isLast = height == rows.length && droppedAt(right, height) + droppedAt(left, height) == 0
   range(rows.length).map(i => i + 1).filter(number => number > 1 && rowAt(rows, number - 1).some(r => r.width != made || r.used != made || r.made != made && !(isLast && number == height)))
 
-fn cutCells(edge: Edge, row: number) -> number = droppedBefore(edge, row) + (droppedAt(edge, row) == 1 ? edge.keep + 2 : droppedAt(edge, row))
+fn cutCells(edge: Edge, row: number) -> number = droppedBefore(edge, row) + cellsReworked(droppedAt(edge, row), edge.keep)
 
-// 作り目の段、上にはみ出す段、減らす目が残っていない段と、上に段があるのに目がなくなる段。1つもなければ、その形に切れる
-fn unfit(made: number, height: number, right: Edge, left: Edge) -> number[] = right.drops.concat(left.drops).map(d => d.row).filter(row => row < 2 || row > height || cutCells(right, row) + cutCells(left, row) > made || row < height && droppedBefore(right, row + 1) + droppedBefore(left, row + 1) >= made)
+// 作り目の段、上にはみ出す段、減らす目が残っていない段と、上に段があるのに目がなくなる段。1つもなければ、その形に切れる。
+// 両端の減らし目を下の段から並べて、それまでに減らした数を1度だけ足していく
+fn unfit(made: number, height: number, right: Edge, left: Edge) -> number[]:
+  let cuts = sortBy(cutsOf(right).concat(cutsOf(left)), c => c.row)
+  let before = totalsBefore(cuts.map(c => c.count))
+  cuts.filter((c, i) => (i == 0 || cuts.at(i - 1)?.row != some(c.row)) && !fitsAt(cuts.slice(i, i + 2).filter(e => e.row == c.row), before.at(i) ?? 0, made, height)).map(c => c.row)
+// cells は、その段で編み直すマスの数
+type Cut = { row: number, count: number, cells: number }
+fn cutsOf(edge: Edge) -> Cut[] = edge.drops.map(d => Cut(row=d.row, count=d.count, cells=cellsReworked(d.count, edge.keep)))
+fn cellsReworked(count: number, keep: number) -> number = count == 1 ? keep + 2 : count
+fn fitsAt(here: Cut[], before: number, made: number, height: number) -> bool = here.every(c => c.row >= 2 && c.row <= height) && before + sum(here.map(c => c.cells)) <= made && (here.some(c => c.row == height) || before + sum(here.map(c => c.count)) < made)
 
 // 1段を両端で切る。firstId から始まる名札を、編み直した目に付ける
 fn cutRow(row: Row, number: number, right: Edge, left: Edge, firstId: number) -> Row:
@@ -100,8 +112,8 @@ fn balanceOf(stitch: Stitch) -> number = loopsUsed(stitch.symbol) - cellsWide(st
 // 残った側の片割れも表目にする。どちらも、もとの記号を印として残す
 fn mended(fromEdge: Stitch[], cut: number, side: Side, firstId: number) -> Stitch[]:
   let widths = fromEdge.slice(0, cut + 1).map(s => cellsWide(s.symbol))
-  // 端の近くだけを切るので、切れ目までの足し算は短い
-  let ends = widths.slice(0, cut).map((w, i) => sum(widths.slice(0, i + 1)))
+  let starts = totalsBefore(widths)
+  let ends = widths.slice(0, cut).map((w, i) => w + (starts.at(i) ?? 0))
   let gone = ends.filter(end => end <= cut).length
   let torn = fromEdge.slice(gone, gone + 1).filter(s => (ends.at(gone) ?? cut) > cut && sum(widths.slice(0, gone)) < cut)
   let left = sum(widths.slice(0, gone + 1)) - cut
@@ -109,12 +121,17 @@ fn mended(fromEdge: Stitch[], cut: number, side: Side, firstId: number) -> Stitc
   let kept = fromEdge.slice(gone + torn.length)
   remains.concat(rebalanced(kept, sum(fromEdge.slice(0, gone).map(s => balanceOf(s)))))
 
-fn rebalanced(kept: Stitch[], owed: number) -> Stitch[] = owed == 0 ? kept : rebalancedBy(kept, kept.filter(s => balanceOf(s) != 0), owed)
-fn rebalancedBy(kept: Stitch[], uneven: Stitch[], owed: number) -> Stitch[]:
-  let left = uneven.map((s, j) => owed + sum(uneven.slice(0, j).map(u => balanceOf(u))))
-  let settled = left.indexOf(0)
-  let halves = (settled < 0 ? uneven : uneven.slice(0, settled)).map(s => s.id)
-  kept.map(s => halves.includes(s.id) ? s with { symbol: Symbol.Knit, torn: some(s.symbol) } : s)
+fn rebalanced(kept: Stitch[], owed: number) -> Stitch[] = owed == 0 ? kept : rebalancedBy(kept, kept.map(s => balanceOf(s)), owed)
+// 釣り合う所まで
+fn rebalancedBy(kept: Stitch[], balances: number[], owed: number) -> Stitch[]:
+  let settled = totalsBefore(balances).indexOf(-1 * owed)
+  kept.map((s, i) => balances.at(i) != some(0) && (settled < 0 || i < settled) ? s with { symbol: Symbol.Knit, torn: some(s.symbol) } : s)
 
 assert dropsOf([Step.Straight(2), Step.Narrow(2, 1, 2)]) == [Drop(row=5, count=1), Drop(row=7, count=1)]
 assert stepLabel(Step.Narrow(2, 1, 4)) == "2-1-4"
+// 同じ段に両端の減らし目が重なっても、足りなくなる段だけを返す
+assert unfit(10, 9, edgeOf([Step.Narrow(2, 1, 4)], 1), edgeOf([Step.Narrow(2, 1, 4)], 1)) == [9]
+assert unfit(20, 9, edgeOf([Step.Narrow(2, 1, 4)], 1), edgeOf([Step.Narrow(2, 1, 4)], 1)).length == 0
+assert unfit(20, 8, edgeOf([Step.Narrow(2, 1, 4)], 1), straightEdge()) == [9]
+// 右端の伏せ目を4段めから5段めへずらすと、5段めの減らし目と重なる
+assert aligned(edgeOf([Step.Straight(1), Step.Narrow(2, 2, 1), Step.Narrow(1, 1, 2)], 1), Side.Right, [castOn(4, 1)]).drops == [Drop(row=5, count=3), Drop(row=6, count=1)]

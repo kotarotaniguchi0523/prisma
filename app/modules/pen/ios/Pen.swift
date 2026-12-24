@@ -95,12 +95,14 @@ private final class PenSurface: UIView, PKCanvasViewDelegate {
   var report: ((PenSignal) -> Void)?
   var corner = CGAffineTransform.identity
   var cell = CGSize.zero
-  var isSketching = false { didSet { applyMode() } }
-  var isErasing = false { didSet { applyMode() } }
+  // 描いている途中に道具を入れ替えると、線が切れるかもしれない。変わった時だけ入れ替える
+  var isSketching = false { didSet { if isSketching != oldValue { applyMode() } } }
+  var isErasing = false { didSet { if isErasing != oldValue { applyMode() } } }
 
   private let sketch = PKCanvasView()
   private let stroke = StrokeRecognizer()
   private var isShowing = false
+  private var scrolling: [NSKeyValueObservation] = []
   private var hoveredCell: Cell?
 
   init() {
@@ -111,6 +113,7 @@ private final class PenSurface: UIView, PKCanvasViewDelegate {
     sketch.backgroundColor = .clear
     sketch.isOpaque = false
     sketch.isScrollEnabled = false
+    sketch.contentInsetAdjustmentBehavior = .never
     sketch.drawingPolicy = penOnlyPolicy
     sketch.delegate = self
     addSubview(sketch)
@@ -140,19 +143,41 @@ private final class PenSurface: UIView, PKCanvasViewDelegate {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    sketch.frame = bounds
+    placeSketch()
   }
 
-  // 外側の scroll がペンの線を取らないようにする
   override func didMoveToWindow() {
     super.didMoveToWindow()
-    enclosingScrollView(of: self)?.panGestureRecognizer.allowedTouchTypes = fingerTouchTypes
+    let outside = enclosingScrollView(of: self)
+    // 外側の scroll がペンの線を取らないようにする
+    outside?.panGestureRecognizer.allowedTouchTypes = fingerTouchTypes
+    scrolling = outside.map { scroll in
+      [
+        scroll.observe(\.contentOffset) { [weak self] _, _ in self?.placeSketchNow() },
+        scroll.observe(\.bounds) { [weak self] _, _ in self?.placeSketchNow() },
+      ]
+    } ?? []
+    placeSketch()
+  }
+
+  // 動いた知らせは、いつも画面のスレッドで届く
+  private nonisolated func placeSketchNow() {
+    MainActor.assumeIsolated { placeSketch() }
+  }
+
+  // 広げた編み図は、画面の何倍もの大きさになる。下書きの紙は、見えている所にだけ置く
+  private func placeSketch() {
+    let visible = visiblePart(of: self)
+    sketch.contentSize = bounds.size
+    sketch.frame = visible
+    sketch.contentOffset = visible.origin
   }
 
   func show(_ drawing: PKDrawing) {
     isShowing = true
     sketch.drawing = drawing
     isShowing = false
+    hideBlankSketch()
   }
 
   func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
@@ -165,7 +190,13 @@ private final class PenSurface: UIView, PKCanvasViewDelegate {
     sketch.isUserInteractionEnabled = isSketching
     // 描いていない時は薄くして、編み図の記号を読みやすくする
     sketch.alpha = isSketching ? 1 : 0.5
-    sketch.tool = isErasing ? PKEraserTool(.vector) : PKInkingTool(.pencil, color: .label, width: 3)
+    hideBlankSketch()
+    // 黒で描いておけば、暗い画面では PencilKit が明るい色に変えて見せる
+    sketch.tool = isErasing ? PKEraserTool(.vector) : PKInkingTool(.pencil, color: .black, width: 3)
+  }
+
+  private func hideBlankSketch() {
+    sketch.isHidden = !isSketching && sketch.drawing.strokes.isEmpty
   }
 
   private func fingerTap(count: Int, action: Selector) -> UITapGestureRecognizer {
@@ -295,6 +326,12 @@ private func drawing(from text: String, corner: CGAffineTransform) -> PKDrawing 
 private func sketchText(_ drawing: PKDrawing, corner: CGAffineTransform) -> String {
   guard !drawing.strokes.isEmpty else { return "" }
   return drawing.transformed(using: corner.inverted()).dataRepresentation().base64EncodedString()
+}
+
+private func visiblePart(of view: UIView) -> CGRect {
+  guard let outside = enclosingScrollView(of: view) else { return view.bounds }
+  let visible = view.convert(outside.bounds, from: outside).intersection(view.bounds)
+  return visible.isNull ? .zero : visible
 }
 
 private func enclosingScrollView(of view: UIView) -> UIScrollView? {
