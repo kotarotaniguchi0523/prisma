@@ -10,10 +10,10 @@ enum Side = Right | Left
 // row は1から数える段番号
 type Drop = { row: number, count: number }
 // keep は、1目減らす時に端へ残す目の数。1なら端1目立て
-type Edge = { steps: Step[], drops: Drop[], keep: number }
+type Edge = { drops: Drop[], keep: number }
 
-fn straightEdge() -> Edge = Edge(steps=[], drops=[], keep=0)
-fn edgeOf(steps: Step[], keep: number) -> Edge = Edge(steps=steps, drops=dropsOf(steps), keep=keep)
+fn straightEdge() -> Edge = Edge(drops=[], keep=0)
+fn edgeOf(steps: Step[], keep: number) -> Edge = Edge(drops=dropsOf(steps), keep=keep)
 
 // 1から数える段とマス
 type At = { row: number, column: number }
@@ -43,14 +43,6 @@ fn dropsFrom(step: Step, base: number) -> Drop[] = match step {
   case Narrow(every, count, times) => range(times).map(n => Drop(row=base + every * (n + 1), count=count)),
   case Straight(rows) => [],
 }
-
-// 減らす段が動いた後の数字。続く同じ減らし方は1つにまとめる（仮決め58: 数字のほうを直す）
-fn stepsOf(drops: Drop[], lastRow: number) -> Step[]:
-  let gaps = drops.map((d, i) => d.row - (i == 0 ? 1 : drops.at(i - 1)?.row ?? 1))
-  let starts = range(drops.length).filter(i => i == 0 || gaps.at(i) != gaps.at(i - 1) || drops.at(i)?.count != drops.at(i - 1)?.count)
-  let narrows = starts.map((start, k) => Step.Narrow(gaps.at(start) ?? 1, drops.at(start)?.count ?? 1, (starts.at(k + 1) ?? drops.length) - start))
-  let left = lastRow - (drops.at(-1)?.row ?? 1)
-  narrows.concat(left > 0 ? [Step.Straight(left)] : [])
 
 fn droppedBefore(edge: Edge, row: number) -> number = sum(edge.drops.filter(d => d.row < row).map(d => d.count))
 fn droppedAt(edge: Edge, row: number) -> number = sum(edge.drops.filter(d => d.row == row).map(d => d.count))
@@ -116,5 +108,4 @@ fn rebalancedBy(kept: Stitch[], uneven: Stitch[], owed: number) -> Stitch[]:
   kept.map(s => halves.includes(s.id) ? s with { symbol: Symbol.Knit, torn: some(s.symbol) } : s)
 
 assert dropsOf([Step.Straight(2), Step.Narrow(2, 1, 2)]) == [Drop(row=5, count=1), Drop(row=7, count=1)]
-assert stepsOf(dropsOf([Step.Straight(2), Step.Narrow(2, 1, 2)]), 9) == [Step.Narrow(4, 1, 1), Step.Narrow(2, 1, 1), Step.Straight(2)]
 assert stepLabel(Step.Narrow(2, 1, 4)) == "2-1-4"

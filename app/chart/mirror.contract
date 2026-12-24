@@ -1,6 +1,6 @@
 use { Symbol, cellsWide, loopsUsed, loopsMade, mirrorOf } from "./symbol.contract"
-use { Loop, Stitch, Spot, Row, castOn, addRow, many, reversed, rowAt, stitchesAt, restOf, notices, sentences, filled, nowhere, repeatIn } from "./fabric.contract"
-use { Drop, Edge, Repeat, stepsOf } from "./shape.contract"
+use { Loop, Stitch, Spot, Row, castOn, addRow, many, reversed, rowAt, stitchesAt, notices, sentences, filled, nowhere, repeatIn } from "./fabric.contract"
+use { Drop, Edge, Repeat } from "./shape.contract"
 
 // 編み地全体の左右反転。domain/mirror.sou を写したもの。
 // 端で2目以上減らす段と増やす段は、映すと編み始めと編み終わりが入れ替わるので、1段ずらして編み始めの側へ戻す。
@@ -11,7 +11,7 @@ fn mirrored(rows: Row[], repeats: Repeat[], fresh: number) -> Row[]:
   range(flipped.length).map(i => increasesMoved(flipped, i, fresh * 2)).flat()
 
 // i 段めの答えは、もとの図の i 段めと、その上下の段だけから決まる
-fn mirrorAt(rows: Row[], i: number, repeats: Repeat[], fresh: number) -> Row[] = rowAt(rows, i).map(row => filled(row, dropsMoved(rows, i, flip(row.stitches, stitchesAt(rows, i - 1), repeats), fresh)) with { rightRest: row.leftRest, leftRest: row.rightRest })
+fn mirrorAt(rows: Row[], i: number, repeats: Repeat[], fresh: number) -> Row[] = rowAt(rows, i).map(row => filled(row, dropsMoved(rows, i, flip(row.stitches, stitchesAt(rows, i - 1), repeats), fresh)))
 
 // 下の段で何本も渡すのは交差だけ。その輪につながる目は、右から何本目かも入れ替える
 fn flip(stitches: Stitch[], below: Stitch[], repeats: Repeat[]) -> Stitch[]:
@@ -34,7 +34,7 @@ fn edgeBindOffs(fromEdge: Stitch[]) -> number:
   let run = fromEdge.map(s => isBindOff(s.symbol)).indexOf(false)
   run >= 2 ? run : 0
 
-fn turnsAt(rows: Row[], i: number) -> bool = i >= 0 && rows.slice(i, i + 2).map(r => r.direction).join(">") == "右から左>左から右" && sum(rows.slice(i, i + 2).map(r => restOf(r))) == 0
+fn turnsAt(rows: Row[], i: number) -> bool = i >= 0 && rows.slice(i, i + 2).map(r => r.direction).join(">") == "右から左>左から右"
 
 // 映した図の左端で上の段へ移す数と、右端で下の段へ移す数。反転する前の図では左右が逆
 fn upFrom(rows: Row[], i: number) -> number = turnsAt(rows, i) ? edgeBindOffs(rightEnd(rows, i)) : 0
@@ -88,9 +88,8 @@ fn mirroredPart(rows: Row[], first: number, count: number, repeats: Repeat[], fr
   mirrored(rows.slice(first - 1 - below, first + count + 1), repeats, fresh).slice(below, below + count)
 
 // 伏せ目が隣の段へ移った所だけ、端の数字も同じ段へ移す
-fn mirroredRight(left: Edge, rows: Row[]) -> Edge = movedDrops(left, left.drops.map(d => d.count >= 2 && downFrom(rows, d.row - 1) > 0 ? d with { row: d.row - 1 } : d), rows.length)
-fn mirroredLeft(right: Edge, rows: Row[]) -> Edge = movedDrops(right, right.drops.map(d => d.count >= 2 && upFrom(rows, d.row - 1) > 0 ? d with { row: d.row + 1 } : d), rows.length)
-fn movedDrops(edge: Edge, drops: Drop[], lastRow: number) -> Edge = drops == edge.drops ? edge : edge with { drops: drops, steps: stepsOf(drops, lastRow) }
+fn mirroredRight(left: Edge, rows: Row[]) -> Edge = left with { drops: left.drops.map(d => d.count >= 2 && downFrom(rows, d.row - 1) > 0 ? d with { row: d.row - 1 } : d) }
+fn mirroredLeft(right: Edge, rows: Row[]) -> Edge = right with { drops: right.drops.map(d => d.count >= 2 && upFrom(rows, d.row - 1) > 0 ? d with { row: d.row + 1 } : d) }
 
 // === 必須テスト3 交差編みと左右反転。文章は domain/samples.examples.sou のまま ===
 
@@ -114,7 +113,7 @@ assert sentences(flippedCable()) == [
 assert sentences(mirrored(flippedCable(), [], 2000)) == sentences(cable())
 
 // 伏せ目は1つ上の段へ移るので、左端の数字も1段上になる。伏せ目が動かない段の数字は、そのまま
-fn boundEdge(row: number) -> Edge = Edge(steps=[], drops=[Drop(row=row, count=3)], keep=0)
+fn boundEdge(row: number) -> Edge = Edge(drops=[Drop(row=row, count=3)], keep=0)
 assert mirroredLeft(boundEdge(3), cable()).drops == [Drop(row=4, count=3)]
 assert mirroredLeft(boundEdge(4), cable()) == boundEdge(4)
 

@@ -3,7 +3,7 @@
 module:
   view pen-canvas:
     // trace は、なぞった点を渡す。sketch は、下書きを描いて残す
-    prop mode: string
+    prop sketching: bool
     prop erasing: bool
     // 編み地の右下の角と、1マスの大きさ。下書きは、ここを原点にして残す
     prop originX: number

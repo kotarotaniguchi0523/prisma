@@ -1,5 +1,5 @@
 use { Edit, Job, started, advanced, finished, result } from "./chart/edit.contract"
-use Chart, Work, shownChart, edited, samples, newWork, withChart, nextChartId, castOnly, chartOf from "./chart/work.contract"
+use { Chart, Work, shownChart, edited, samples, newWork, withChart, nextChartId, castOnly, chartOf } from "./chart/work.contract"
 use { WorkList } from "./screens/list.contract"
 use { Editor } from "./screens/editor.contract"
 use { NewWork, NewChart } from "./screens/new.contract"
@@ -22,7 +22,7 @@ type Working = { job: Job, work: number, into: Chart, fresh: bool }
 fn delivered(works: Work[], done: Working) -> Work[] = works.map(w => w.id == done.work ? receiving(w, done) : w)
 // 待っている間に、下書きや名前が変わっているかもしれないので、いまの図に入れる
 fn receiving(work: Work, done: Working) -> Work:
-  let current = work.charts.filter(c => c.id == done.into.id).concat([done.into]).at(0) ?? done.into
+  let current = work.charts.find(c => c.id == done.into.id) ?? done.into
   let version = current.now with { fabric: result(done.job) }
   done.fresh ? withChart(work, current with { now: version }) : work with { charts: work.charts.map(c => c.id == current.id ? edited(current, version) : c) }
 
@@ -39,28 +39,25 @@ component App:
     works = works.map(w => w.id == changed.id ? changed : w)
   action putChart(changed: Chart):
     putWork(withChart(work, changed))
-  action begin(next: Working):
+  action proceed(next: Working):
     if finished(next.job):
+      working = none
       works = delivered(works, next)
     else:
       working = some(next)
   // 前の直しが終わるまでは、次の直しを始めない
-  action editFabric(edit: Edit):
+  action begin(next: Working):
     if !busy:
-      begin(Working(job=started(edit, chart.now.fabric), work=work.id, into=chart, fresh=false))
+      proceed(next)
+  action editFabric(edit: Edit):
+    begin(Working(job=started(edit, chart.now.fabric), work=work.id, into=chart, fresh=false))
   // 反転した図は、同じ作品に新しい図として足す（仮決め60）。下書きは、向きが合わなくなるので写さない
   action flipChart:
-    if !busy:
-      begin(Working(job=started(Edit.FlipAll, chart.now.fabric), work=work.id, into=chartOf(nextChartId(work), `${chart.name}（反転）`, chart.now.fabric), fresh=true))
+    begin(Working(job=started(Edit.FlipAll, chart.now.fabric), work=work.id, into=chartOf(nextChartId(work), `${chart.name}（反転）`, chart.now.fabric), fresh=true))
   action keepWorking:
     match working:
       case some(w)
-        let next = w with { job: advanced(w.job) }
-        if finished(next.job):
-          working = none
-          works = delivered(works, next)
-        else:
-          working = some(next)
+        proceed(w with { job: advanced(w.job) })
       case none
         working = none
   // 編み地は、作り目の段だけを先に作り、残りの段を足していく
@@ -71,8 +68,7 @@ component App:
       working = some(Working(job=started(Edit.Grow(rows), castOnly(stitches)), work=added.id, into=shownChart(added), fresh=true))
       nav = replace(nav, path("work", `${added.id}`))
   action addChart(name: string, stitches: number, rows: number):
-    if !busy:
-      begin(Working(job=started(Edit.Grow(rows), castOnly(stitches)), work=work.id, into=chartOf(nextChartId(work), name, castOnly(stitches)), fresh=true))
+    begin(Working(job=started(Edit.Grow(rows), castOnly(stitches)), work=work.id, into=chartOf(nextChartId(work), name, castOnly(stitches)), fresh=true))
 
   task steps when working != none:
     every(frame, keepWorking)

@@ -1,8 +1,8 @@
 use { Symbol } from "./symbol.contract"
-use { Row, Stitch, Notice, rowAt, stitchesAt, noticesAt } from "./fabric.contract"
+use { Row, Stitch, Notice, stitchesAt, noticesAt } from "./fabric.contract"
 use { At, Block, Fabric, Side, Step, balanceOf, droppedAt } from "./shape.contract"
-use { distinct } from "./edit.contract"
-use { startOf, placed } from "./placement.contract"
+use { distinct, limitOf } from "./edit.contract"
+use { placedAt } from "./placement.contract"
 
 // 編集画面で、いま何をしているか。app-state/tools-knitting.sou の「していること」にあたる。
 // 段は番号でなく、段のいちばん右の目の名札で覚える。くり返した模様に段を差し込むと、番号がずれるため
@@ -16,7 +16,7 @@ enum Doing =
   | Placing(block: Block, copying: bool)
   | RowPicked(stitch: number)
   | Shaping(side: Side)
-  | TornPicked(row: number, column: number)
+  | TornPicked(at: At)
   | Noticed(stitch: number)
 
 // 左の道具のうち、どれを選んでいることになるか
@@ -30,7 +30,7 @@ fn toolOf(doing: Doing) -> Tool = match doing {
   case Placing(block, copying) => Tool.Range,
   case Shaping(side) => Tool.EdgeShape,
   case RowPicked(stitch) => Tool.Symbols,
-  case TornPicked(row, column) => Tool.Symbols,
+  case TornPicked(at) => Tool.Symbols,
   case Noticed(stitch) => Tool.Symbols,
 }
 
@@ -39,7 +39,7 @@ fn afterUndo(doing: Doing) -> Doing = match doing {
   case Enclosed(block) => Doing.Enclosing,
   case Placing(block, copying) => Doing.Enclosing,
   case RowPicked(stitch) => Doing.Drawing,
-  case TornPicked(row, column) => Doing.Drawing,
+  case TornPicked(at) => Doing.Drawing,
   case Noticed(stitch) => Doing.Drawing,
   case _ => doing,
 }
@@ -48,7 +48,7 @@ fn afterUndo(doing: Doing) -> Doing = match doing {
 fn rowOfStitch(rows: Row[], stitch: number) -> number = rows.map((r, i) => r.stitches.slice(0, 1).some(s => s.id == stitch) ? i + 1 : 0).filter(n => n > 0).at(0) ?? 0
 fn handleOf(rows: Row[], number: number) -> number = stitchesAt(rows, number - 1).at(0)?.id ?? 0
 
-fn stitchAt(fabric: Fabric, at: At) -> Stitch? = rowAt(fabric.rows, at.row - 1).map(r => placed(r, startOf(fabric.right, at.row))).flat().filter(p => at.column >= p.column && at.column < p.column + p.width).map(p => p.stitch).at(0)
+fn stitchAt(fabric: Fabric, at: At) -> Stitch? = placedAt(fabric, at.row).filter(p => at.column >= p.column && at.column < p.column + p.width).map(p => p.stitch).at(0)
 
 // 端の数字を作っている途中。決めるまでは、編み地を変えない
 type Draft = { right: Step[], left: Step[], keep: number }
@@ -62,8 +62,8 @@ fn withSteps(draft: Draft, side: Side, steps: Step[]) -> Draft = side == Side.Ri
 type Remedy = { name: string, note: string, row: number, columns: number[], symbol: Symbol }
 
 fn remedies(fabric: Fabric, number: number) -> Remedy[]:
-  let cells = rowAt(fabric.rows, number - 1).map(r => placed(r, startOf(fabric.right, number))).flat()
-  let missing = sum(noticesAt(fabric.rows, number - 1).map(n => n.used - n.made))
+  let cells = placedAt(fabric, number)
+  let missing = sum(noticesAt(fabric.rows, number).map(n => n.used - n.made))
   let count = max(missing, -1 * missing)
   // 端の減らし目は、編み地の形なので直さない
   let inner = cells.filter(p => !atEdge(fabric, number, p.column))
@@ -77,6 +77,8 @@ fn remedies(fabric: Fabric, number: number) -> Remedy[]:
   let undone = !chosen.isEmpty() && sum(chosen.map(p => balanceOf(p.stitch))) == missing
   partners.map(columns => missing > 0 ? Remedy(name="掛け目を足す", note="減らした目のとなりで増やし、目数を保ちます", row=number, columns=columns, symbol=Symbol.YarnOver) : Remedy(name="2目一度を足す", note="増やした目のとなりで減らし、目数を保ちます", row=number, columns=columns, symbol=Symbol.K2tog)).concat(undone ? [Remedy(name="表目に戻す", note=missing > 0 ? "減らし目をやめます" : "増し目をやめます", row=number, columns=chosen.map(p => p.column), symbol=Symbol.Knit)] : [])
 
-fn atEdge(fabric: Fabric, number: number, column: number) -> bool = droppedAt(fabric.right, number) > 0 && column - startOf(fabric.right, number) <= fabric.right.keep || droppedAt(fabric.left, number) > 0 && startOf(fabric.right, number) + sum(rowAt(fabric.rows, number - 1).map(r => r.width)) - 1 - column <= fabric.left.keep
+fn atEdge(fabric: Fabric, number: number, column: number) -> bool:
+  let row = limitOf(fabric, number)
+  droppedAt(fabric.right, number) > 0 && column - row.first <= fabric.right.keep || droppedAt(fabric.left, number) > 0 && row.last - column <= fabric.left.keep
 
 fn noticeWords(notice: Notice) -> string = notice.used > notice.made ? `下の段の目は${notice.made}目ですが、この段は${notice.used}目を使います。${notice.used - notice.made}目足りません。` : `下の段の目は${notice.made}目ですが、この段は${notice.used}目しか使いません。${notice.made - notice.used}目余ります。`

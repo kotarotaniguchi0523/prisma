@@ -6,7 +6,7 @@ use { Remedy, noticeWords, Doing } from "../chart/tool.contract"
 use { tintOf } from "./chart.contract"
 use { Glyph } from "./palette.contract"
 use { Key, MainKey, Stepper, Quiet, Problem } from "./controls.contract"
-use { Edit, refusalOf, tornIn } from "../chart/edit.contract"
+use { Edit, refusalOf, tornIn, settle } from "../chart/edit.contract"
 
 // 画面の下の欄。選んだものと、それにできることを出す
 
@@ -52,11 +52,18 @@ component EnclosePanel():
     Panel(title="囲む"):
       Quiet(words="ペンで、直したい所を囲んでください。四角でない囲みは、足りないマスまで広げます。")
 
-component BlockPanel(fabric: Fabric, block: Block, across: number, up: number, setAcross: action(number), setUp: action(number), go: action(Doing), apply: action(Edit, Doing)):
+component BlockPanel(fabric: Fabric, block: Block, go: action(Doing), apply: action(Edit, Doing)):
+  state across = 2
+  state up = 2
+  action setAcross(n: number):
+    across = n
+  action setUp(n: number):
+    up = n
   derive torn = tornIn(fabric, block)
   derive problem = refusalOf(fabric, Edit.FlipBlock(block))
+  derive tooMany = refusalOf(fabric, Edit.RepeatBlock(block, across, up))
   // 囲みそのものに問題がなければ、くり返す回数を見る
-  derive note = torn ? "切れた記号が入っています。反転する前に、その目をどうするか決めてください。" : problem != "" ? problem : across * up > 1 ? refusalOf(fabric, Edit.RepeatBlock(block, across, up)) : ""
+  derive note = torn ? "切れた記号が入っています。反転する前に、その目をどうするか決めてください。" : problem != "" ? problem : across * up > 1 ? tooMany : ""
   action flip:
     apply(Edit.FlipBlock(block), Doing.Enclosed(block))
   action clear:
@@ -73,7 +80,7 @@ component BlockPanel(fabric: Fabric, block: Block, across: number, up: number, s
         box width=1 height=32 background-color="rule" margin="0 8px"
         Stepper(label="左へ", value=across, unit="回", least=1, most=40, on=setAcross, id="across")
         Stepper(label="上へ", value=up, unit="回", least=1, most=40, on=setUp, id="up")
-        MainKey(label="くり返す", on=repeat, id="block-repeat", off=(across * up < 2 || refusalOf(fabric, Edit.RepeatBlock(block, across, up)) != ""))
+        MainKey(label="くり返す", on=repeat, id="block-repeat", off=(across * up < 2 || tooMany != ""))
       if note != "":
         Problem(words=note)
 
@@ -103,7 +110,16 @@ component RowPanel(row: Row, number: number, stitch: number, insert: Edit, remov
         Key(label=(row.side == "表段" ? "裏を見て編む段にする" : "表を見て編む段にする"), on=turn, id="row-turn")
         Key(label="閉じる", on=go(Doing.Drawing), id="row-close")
 
-component ShapePanel(blank: bool, side: Side, steps: Step[], keep: number, every: number, count: number, times: number, locked: bool, pick: action(Side), setEvery: action(number), setCount: action(number), setTimes: action(number), setKeep: action(number), on: action(Step[]), decide: action(), skip: action(), problem: string):
+component ShapePanel(blank: bool, side: Side, steps: Step[], keep: number, locked: bool, pick: action(Side), setKeep: action(number), on: action(Step[]), decide: action(), skip: action(), problem: string):
+  state every = 2
+  state count = 1
+  state times = 4
+  action setEvery(n: number):
+    every = n
+  action setCount(n: number):
+    count = n
+  action setTimes(n: number):
+    times = n
   action put(step: Step):
     on(steps.concat([step]))
   action drop:
@@ -133,7 +149,7 @@ component ShapePanel(blank: bool, side: Side, steps: Step[], keep: number, every
 
 component TornPanel(name: string, at: At, go: action(Doing), apply: action(Edit, Doing)):
   action settle:
-    apply(Edit.Settle(at), Doing.Drawing)
+    apply(settle(at), Doing.Drawing)
   view:
     Panel(title=`端で切れた「${name}」`):
       row gap=16 align-items="center":
@@ -141,9 +157,9 @@ component TornPanel(name: string, at: At, go: action(Doing), apply: action(Edit,
         Key(label="あとで決める", on=go(Doing.Drawing), id="torn-later")
         Quiet(words="半分だけの記号は編めないので、表目を入れてあります。ほかの記号にするなら、左の記号で上からなぞってください。")
 
-component NoticePanel(number: number, notice: Notice, remedies: Remedy[], apply: action(Remedy), close: action()):
+component NoticePanel(notice: Notice, remedies: Remedy[], apply: action(Remedy), close: action()):
   view:
-    Panel(title=`${number}段め: ${noticeWords(notice)}`):
+    Panel(title=`${notice.row}段め: ${noticeWords(notice)}`):
       row gap=8 align-items="center":
         for remedy, i in remedies key=remedy.name:
           button aria-label=remedy.name press=apply(remedy) testId=`remedy-${i}` min-height=56 box-sizing="border-box" padding="6px 14px" gap=10 border-radius="radius.key" background-color="panel.raised" border-style="solid" border-width=1 border-color="rule" flex-direction="row" display="flex" align-items="center":

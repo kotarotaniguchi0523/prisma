@@ -1,10 +1,10 @@
 use { Symbol, nameOf } from "../chart/symbol.contract"
 use { Row, noticesAt, rowAt, noticeBetween } from "../chart/fabric.contract"
-use { At, Edge, Side, Step, edgeOf } from "../chart/shape.contract"
-use Edit, blockOf, drawOn, dyeOn, insertAbove, removeAt, refusalOf, shapeTo from "../chart/edit.contract"
+use { At, Edge, Side, Step } from "../chart/shape.contract"
+use { Edit, blockOf, drawOn, dyeOn, insertAbove, removeAt, refusalOf, shapeTo } from "../chart/edit.contract"
 use { Chart, Work, nextYarn, edited, keptCharts, redone, undone, baseYarn } from "../chart/work.contract"
 use { Sheet, blockBox, cellsAlong, cellsBox, rowBox, sheetOf, sheetTall, sheetWide, topOf, leftOf, cutAway } from "../chart/draw.contract"
-use { Doing, Draft, Remedy, Tool, afterUndo, draftSteps, emptyDraft, handleOf, remedies, rowOfStitch, stitchAt, toolOf, withSteps } from "../chart/tool.contract"
+use { Doing, Remedy, Tool, afterUndo, draftSteps, emptyDraft, handleOf, remedies, rowOfStitch, stitchAt, toolOf, withSteps } from "../chart/tool.contract"
 use { ChartSheet, StitchNumbers, labelled } from "../ui/chart.contract"
 use { SymbolPalette, YarnPalette } from "../ui/palette.contract"
 use { BlockPanel, EnclosePanel, NoticePanel, PlacePanel, RowPanel, ShapePanel, SketchPanel, SymbolPanel, TornPanel, YarnPanel } from "../ui/panels.contract"
@@ -36,21 +36,16 @@ component Editor(id: string):
   // 移す所や写す所に置けなかった理由
   state placeProblem = ""
   state draft = emptyDraft()
-  state every = 2
-  state count = 1
-  state times = 4
-  state across = 2
-  state up = 2
 
   resource screen = exactViewport() as shape Screen
 
   derive fabric = chart.now.fabric
-  derive zoom = chosenZoom ?? wholeZoom(sheetOf(fabric.rows, fabric.right, work.ratio, 1), screen)
-  derive sheet = sheetOf(fabric.rows, fabric.right, work.ratio, zoom)
+  derive zoom = chosenZoom ?? wholeZoom(sheetOf(fabric, work.ratio, 1), screen)
+  derive sheet = sheetOf(fabric, work.ratio, zoom)
   derive tool = toolOf(doing)
   // いちど切った編み地は、もう一度は切れない
   derive locked = !(fabric.right.drops.isEmpty() && fabric.left.drops.isEmpty())
-  derive cut = shapeTo(fabric, edgeOf(draft.right, draft.keep), edgeOf(draft.left, draft.keep))
+  derive cut = shapeTo(fabric, draft.right, draft.left, draft.keep)
   derive selected = match doing {
     case Enclosed(block) => blockBox(sheet, block),
     case Placing(block, copying) => blockBox(sheet, block),
@@ -98,7 +93,7 @@ component Editor(id: string):
     putWork(work with { yarns: work.yarns.concat(nextYarn(work.yarns)) })
   action pickRow(number: number):
     let row = handleOf(fabric.rows, number)
-    doing = noticesAt(fabric.rows, number - 1).isEmpty() ? Doing.RowPicked(row) : Doing.Noticed(row)
+    doing = noticesAt(fabric.rows, number).isEmpty() ? Doing.RowPicked(row) : Doing.Noticed(row)
 
   // ペンを近づけている間も、これから描くマスを見せる
   action hovered(point: string):
@@ -133,16 +128,12 @@ component Editor(id: string):
         case _
           // 切れた記号を1つだけ軽くたたいた時は、描かずに、どうするかを聞く
           if cells.length == 1 && stitchAt(fabric, at)?.torn != none:
-            doing = Doing.TornPicked(at.row, at.column)
+            doing = Doing.TornPicked(at)
           else:
             doing = Doing.Drawing
             editFabric(drawOn(fabric, cells, symbol))
   action setErasing(on: bool):
     erasing = on
-  action setAcross(n: number):
-    across = n
-  action setUp(n: number):
-    up = n
   action editThen(edit: Edit, next: Doing):
     if !busy:
       doing = next
@@ -152,12 +143,6 @@ component Editor(id: string):
 
   action pickSide(side: Side):
     doing = Doing.Shaping(side)
-  action setEvery(n: number):
-    every = n
-  action setCount(n: number):
-    count = n
-  action setTimes(n: number):
-    times = n
   action setKeep(n: number):
     draft = draft with { keep: n }
   action setSteps(side: Side, steps: Step[]):
@@ -167,7 +152,7 @@ component Editor(id: string):
     if !busy:
       doing = Doing.Drawing
       draft = emptyDraft()
-      editFabric(decided.edit)
+      editFabric(Edit.Shape(decided.right, decided.left, decided.height))
   action sketched(drawing: string):
     putChart(edited(chart, chart.now with { sketch: drawing }))
 
@@ -182,11 +167,9 @@ component Editor(id: string):
           ToolKey(label="囲む", chosen=tool == Tool.Range, on=start(Doing.Enclosing), id="tool-range", d="M4 8V4H8M16 4H20V8M20 16V20H16M8 20H4V16")
           ToolKey(label="端", chosen=tool == Tool.EdgeShape, on=start(Doing.Shaping(Side.Right)), id="tool-edge", d="M6 21V12H9V8H12V4H18")
         if tool == Tool.Symbols:
-          column width=152 flex-shrink=0 background-color="panel" box-sizing="border-box" border-right-style="solid" border-right-width=1 border-right-color="rule":
-            SymbolPalette(symbol=symbol, on=pickSymbol)
+          SymbolPalette(symbol=symbol, on=pickSymbol)
         if tool == Tool.Yarns:
-          column width=152 flex-shrink=0 background-color="panel" box-sizing="border-box" border-right-style="solid" border-right-width=1 border-right-color="rule":
-            YarnPalette(yarns=work.yarns, yarn=yarn, on=pickYarn, add=addYarn)
+          YarnPalette(yarns=work.yarns, yarn=yarn, on=pickYarn, add=addYarn)
         column flex=1 min-width=0:
           box flex=1 min-height=0 position="relative":
             scroll width="100%" height="100%" overflow-x="auto" overflow-y="auto":
@@ -199,19 +182,19 @@ component Editor(id: string):
                     CutLine(sheet=sheet, right=cut.right, left=cut.left)
                   RowNumbers(sheet=sheet, rows=fabric.rows, on=pickRow)
                   StitchNumbers(sheet=sheet)
-                  pen-canvas position="absolute" left=0 top=0 width=sheetWide(sheet) height=sheetTall(sheet) mode=(doing == Doing.Sketching ? "sketch" : "trace") erasing=erasing sketch=chart.now.sketch originX=leftOf(sheet, 1, 0) originY=topOf(sheet, 0) cellWidth=sheet.wide cellHeight=sheet.tall hovered=hovered tracing=tracing traced=traced cancelled=cancelled sketched=sketched zoomed=zoomBy undoing=undo redoing=redo
+                  pen-canvas position="absolute" left=0 top=0 width=sheetWide(sheet) height=sheetTall(sheet) sketching=(doing == Doing.Sketching) erasing=erasing sketch=chart.now.sketch originX=leftOf(sheet, 1, 0) originY=topOf(sheet, 0) cellWidth=sheet.wide cellHeight=sheet.tall hovered=hovered tracing=tracing traced=traced cancelled=cancelled sketched=sketched zoomed=zoomBy undoing=undo redoing=redo
             ZoomKeys(zoom=zoom, on=zoomBy, whole=showWhole)
           match doing:
             case Drawing
               SymbolPanel(symbol=symbol)
             case Dyeing(chosen)
-              YarnPanel(yarn=work.yarns.filter(y => y.id == chosen).concat(work.yarns).at(0) ?? baseYarn())
+              YarnPanel(yarn=work.yarns.find(y => y.id == chosen) ?? baseYarn())
             case Sketching
               SketchPanel(erasing=erasing, pick=setErasing, clear=sketched(""), blank=chart.now.sketch == "")
             case Enclosing
               EnclosePanel()
             case Enclosed(block)
-              BlockPanel(fabric=fabric, block=block, across=across, up=up, setAcross=setAcross, setUp=setUp, go=start, apply=editThen)
+              BlockPanel(fabric=fabric, block=block, go=start, apply=editThen)
             case Placing(block, copying)
               PlacePanel(copying=copying, cancel=start(Doing.Enclosed(block)), problem=placeProblem)
             case RowPicked(stitch)
@@ -219,16 +202,16 @@ component Editor(id: string):
               for row in rowAt(fabric.rows, number - 1) key=stitch:
                 RowPanel(row=row, number=number, stitch=stitch, insert=insertAbove(fabric, number), remove=removeAt(fabric, number), go=start, apply=editThen)
             case Shaping(side)
-              ShapePanel(blank=(draft.right.isEmpty() && draft.left.isEmpty()), side=side, steps=draftSteps(draft, side), keep=draft.keep, every=every, count=count, times=times, locked=locked, pick=pickSide, setEvery=setEvery, setCount=setCount, setTimes=setTimes, setKeep=setKeep, on=setSteps(side), decide=decideShape, skip=start(Doing.Drawing), problem=problemOf(draft, cut.unfit))
-            case TornPicked(row, column)
-              TornPanel(name=nameOf(stitchAt(fabric, At(row=row, column=column))?.torn ?? Symbol.Knit), at=At(row=row, column=column), go=start, apply=editThen)
+              ShapePanel(blank=(draft.right.isEmpty() && draft.left.isEmpty()), side=side, steps=draftSteps(draft, side), keep=draft.keep, locked=locked, pick=pickSide, setKeep=setKeep, on=setSteps(side), decide=decideShape, skip=start(Doing.Drawing), problem=problemOf(cut.unfit))
+            case TornPicked(at)
+              TornPanel(name=nameOf(stitchAt(fabric, at)?.torn ?? Symbol.Knit), at=at, go=start, apply=editThen)
             case Noticed(stitch)
-              for notice in noticesAt(fabric.rows, rowOfStitch(fabric.rows, stitch) - 1) key=notice.row:
-                NoticePanel(number=notice.row + 1, notice=notice, remedies=remedies(fabric, notice.row + 1), apply=applyRemedy, close=start(Doing.RowPicked(stitch)))
+              for notice in noticesAt(fabric.rows, rowOfStitch(fabric.rows, stitch)) key=notice.row:
+                NoticePanel(notice=notice, remedies=remedies(fabric, notice.row), apply=applyRemedy, close=start(Doing.RowPicked(stitch)))
 
 fn numbersIn(points: string) -> number[] = points.split(" ").map(p => p.split(",").map(n => parseNumber(n) ?? 0)).flat()
 
-fn problemOf(draft: Draft, unfit: number[]) -> string = draft.right.isEmpty() && draft.left.isEmpty() ? "" : unfit.isEmpty() ? "" : `${unfit.at(0) ?? 0}段めで、減らす目が残っていません。`
+fn problemOf(unfit: number[]) -> string = match unfit.at(0) { case some(row) => `${row}段めで、減らす目が残っていません。`, case none => "" }
 
 // 選んだ所と、いまなぞっている所
 component Marks(d: string, sheet: Sheet):

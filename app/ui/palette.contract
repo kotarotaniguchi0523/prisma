@@ -1,8 +1,8 @@
 use { Symbol, nameOf, cellsWide } from "../chart/symbol.contract"
 use { glyphOf } from "../chart/draw.contract"
-use { Yarn } from "../chart/work.contract"
+use { Yarn, nextYarn } from "../chart/work.contract"
 use { tintOf } from "./chart.contract"
-use { Key } from "./controls.contract"
+use { Key, Middle, Choice } from "./controls.contract"
 
 // 選んだ道具の中身。記号は、編む人が考える「何をするか」の順に並べる
 
@@ -16,20 +16,27 @@ fn groups() -> Group[] = [
   Group(name="止める", symbols=[Symbol.BindOff, Symbol.PurlBindOff]),
 ]
 
+component Palette(gap: number):
+  slot
+  view:
+    column width=152 flex-shrink=0 box-sizing="border-box" background-color="panel" border-right-style="solid" border-right-width=1 border-right-color="rule":
+      scroll flex=1 min-height=0:
+        column padding="12px 8px 24px" gap=gap:
+          children
+
 component SymbolPalette(symbol: Symbol, on: action(Symbol)):
   view:
-    scroll flex=1 min-height=0:
-      column padding="12px 8px 24px" gap=16:
-        for group in groups() key=group.name:
-          column gap=6:
-            text group.name font-size=12 color="ink.quiet" padding="0 2px"
-            row flex-wrap="wrap" gap=6:
-              for choice in group.symbols key=nameOf(choice):
-                SymbolKey(symbol=choice, chosen=choice == symbol, on=on(choice))
+    Palette(gap=16):
+      for group in groups() key=group.name:
+        column gap=6:
+          text group.name font-size=12 color="ink.quiet" padding="0 2px"
+          row flex-wrap="wrap" gap=6:
+            for choice in group.symbols key=nameOf(choice):
+              SymbolKey(symbol=choice, chosen=choice == symbol, on=on(choice))
 
 component SymbolKey(symbol: Symbol, chosen: bool, on: action()):
   view:
-    button aria-label=nameOf(symbol) aria-pressed=chosen press=on testId=`symbol-${nameOf(symbol)}` width=64 height=48 box-sizing="border-box" border-radius="radius.key" background-color=(chosen ? "chosen.wash" : "panel.raised") border-style="solid" border-width=1 border-color=(chosen ? "chosen" : "rule") display="flex" align-items="center" justify-content="center":
+    button aria-label=nameOf(symbol) aria-pressed=chosen press=on testId=`symbol-${nameOf(symbol)}` width=64 height=48 style=[Middle, Choice(chosen)]:
       box width="100%" height="100%" display="flex" align-items="center" justify-content="center":
         Glyph(symbol=symbol, size=(cellsWide(symbol) > 1 ? 56 / cellsWide(symbol) : 40))
 
@@ -43,11 +50,10 @@ component Glyph(symbol: Symbol, size: number):
 
 component YarnPalette(yarns: Yarn[], yarn: number, on: action(number), add: action()):
   view:
-    scroll flex=1 min-height=0:
-      column padding="12px 8px 24px" gap=6:
-        for choice in yarns key=choice.id:
-          button aria-label=choice.name aria-pressed=(choice.id == yarn) press=on(choice.id) testId=`yarn-${choice.id}` height=48 box-sizing="border-box" padding="0 10px" gap=10 border-radius="radius.key" background-color=(choice.id == yarn ? "chosen.wash" : "panel.raised") border-style="solid" border-width=1 border-color=(choice.id == yarn ? "chosen" : "rule") display="flex" align-items="center" flex-direction="row":
-            box width=24 height=24 box-sizing="border-box" border-radius=6 border-style="solid" border-width=1 border-color="rule.strong" background-color=tintOf(choice.tint)
-            text choice.name font-size=15 color="ink"
-        if yarns.length < 7:
-          Key(label="糸を足す", on=add, id="add-yarn")
+    Palette(gap=6):
+      for choice in yarns key=choice.id:
+        button aria-label=choice.name aria-pressed=(choice.id == yarn) press=on(choice.id) testId=`yarn-${choice.id}` height=48 padding="0 10px" gap=10 style=[Middle, Choice(choice.id == yarn)] justify-content="flex-start" flex-direction="row":
+          box width=24 height=24 box-sizing="border-box" border-radius=6 border-style="solid" border-width=1 border-color="rule.strong" background-color=tintOf(choice.tint)
+          text choice.name font-size=15 color="ink"
+      if !nextYarn(yarns).isEmpty():
+        Key(label="糸を足す", on=add, id="add-yarn")

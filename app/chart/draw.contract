@@ -1,6 +1,6 @@
 use { Symbol } from "./symbol.contract"
 use { Row, rowAt } from "./fabric.contract"
-use { Edge, At } from "./shape.contract"
+use { Edge, At, Fabric } from "./shape.contract"
 use { Placed, placed, startOf } from "./placement.contract"
 use { Block } from "./shape.contract"
 
@@ -10,7 +10,7 @@ use { Block } from "./shape.contract"
 // columns と rows は、編み図全体のマスと段の数。wide と tall は、画面での1マスの幅と高さ
 type Sheet = { columns: number, rows: number, wide: number, tall: number }
 
-fn sheetOf(rows: Row[], right: Edge, ratio: number, zoom: number) -> Sheet = Sheet(columns=sortBy(rows.map((r, i) => startOf(right, i + 1) + r.width - 1), n => n).at(-1) ?? 1, rows=rows.length, wide=44 * zoom, tall=44 * ratio * zoom)
+fn sheetOf(fabric: Fabric, ratio: number, zoom: number) -> Sheet = Sheet(columns=sortBy(fabric.rows.map((r, i) => startOf(fabric.right, i + 1) + r.width - 1), n => n).at(-1) ?? 1, rows=fabric.rows.length, wide=44 * zoom, tall=44 * ratio * zoom)
 
 // 編み地を囲む太い線が切れないように、紙の外側に余白を置く
 fn margin(sheet: Sheet) -> number = sheet.wide / 8
@@ -108,8 +108,8 @@ fn rowTens(sheet: Sheet, number: number, start: number, end: number) -> string:
 // 地糸でない糸のマス
 fn rowDye(sheet: Sheet, row: Row, start: number, yarn: number) -> string = placed(row, start).filter(p => p.stitch.yarn == yarn).map(p => box(leftOf(sheet, p.column, p.width), 0, p.width * sheet.wide, sheet.tall)).join("")
 // 糸の印。白黒で印刷しても見分けられるように、糸ごとに向きの違う短い線を、マスの右下に引く
-fn rowMarks(sheet: Sheet, row: Row, start: number, yarn: number) -> string = placed(row, start).filter(p => p.stitch.yarn == yarn).map(p => markOf(yarn, leftOf(sheet, p.column, 0) - sheet.wide * 0.2, sheet.tall * 0.8, sheet.wide / 44)).join("")
-fn markOf(yarn: number, x: number, y: number, u: number) -> string = yarn % 3 == 0 ? `${from(x, y, -3, 0, u)}${by("h", 6, u)}` : yarn % 3 == 1 ? `${from(x, y, 0, -3, u)}${by("v", 6, u)}` : `${from(x, y, -3, 3, u)}${to(6, -6, u)}`
+fn rowMarks(sheet: Sheet, row: Row, start: number, yarn: number) -> string = placed(row, start).filter(p => p.stitch.yarn == yarn).map(p => yarnMark(yarn, leftOf(sheet, p.column, 0) - sheet.wide * 0.2, sheet.tall * 0.8, sheet.wide / 44)).join("")
+fn yarnMark(yarn: number, x: number, y: number, u: number) -> string = yarn % 3 == 0 ? `${from(x, y, -3, 0, u)}${by("h", 6, u)}` : yarn % 3 == 1 ? `${from(x, y, 0, -3, u)}${by("v", 6, u)}` : `${from(x, y, -3, 3, u)}${to(6, -6, u)}`
 fn box(x: number, y: number, width: number, height: number) -> string = `M${n2(x)} ${n2(y)}h${n2(width)}v${n2(height)}h${n2(-1 * width)}z`
 
 // === 編み地のまわりと、囲み ===
@@ -123,12 +123,13 @@ fn outline(sheet: Sheet, rows: Row[], right: Edge) -> string:
   spans.isEmpty() ? "" : `M${n2(leftOf(sheet, spans.at(0)?.left ?? 1, 1))} ${n2(topOf(sheet, 0))}${up}${down}z`
 
 // なぞったマスと、選んだ段
-fn cellsBox(sheet: Sheet, cells: At[]) -> string = cells.map(c => box(leftOf(sheet, c.column, 1), topOf(sheet, c.row), sheet.wide, sheet.tall)).join("")
-fn rowBox(sheet: Sheet, rows: Row[], right: Edge, number: number) -> string = rowAt(rows, number - 1).map(r => box(leftOf(sheet, startOf(right, number), r.width), topOf(sheet, number), r.width * sheet.wide, sheet.tall)).join("")
+fn rowPart(sheet: Sheet, row: number, column: number, columns: number) -> string = blockBox(sheet, Block(row=row, column=column, rows=1, columns=columns))
+fn cellsBox(sheet: Sheet, cells: At[]) -> string = cells.map(c => rowPart(sheet, c.row, c.column, 1)).join("")
+fn rowBox(sheet: Sheet, rows: Row[], right: Edge, number: number) -> string = rowAt(rows, number - 1).map(r => rowPart(sheet, number, startOf(right, number), r.width)).join("")
 
 // 端を切ると無くなるマス
 fn cutAway(sheet: Sheet, right: Edge, left: Edge) -> string = range(sheet.rows).map(i => cutBoxes(sheet, i + 1, startOf(right, i + 1) - 1, startOf(left, i + 1) - 1)).join("")
-fn cutBoxes(sheet: Sheet, row: number, right: number, left: number) -> string = `${right > 0 ? box(leftOf(sheet, 1, right), topOf(sheet, row), right * sheet.wide, sheet.tall) : ""}${left > 0 ? box(margin(sheet), topOf(sheet, row), left * sheet.wide, sheet.tall) : ""}`
+fn cutBoxes(sheet: Sheet, row: number, right: number, left: number) -> string = `${right > 0 ? rowPart(sheet, row, 1, right) : ""}${left > 0 ? rowPart(sheet, row, sheet.columns - left + 1, left) : ""}`
 
 // 画面の点が、どのマスか。編み地の外なら、段かマスが範囲から外れる
 fn cellAt(sheet: Sheet, x: number, y: number) -> At = At(row=sheet.rows - floor((y - margin(sheet)) / sheet.tall), column=sheet.columns - floor((x - margin(sheet)) / sheet.wide))
