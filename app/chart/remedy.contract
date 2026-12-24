@@ -1,7 +1,7 @@
 use { Symbol } from "./symbol.contract"
 use { Notice, Stitch, distinct, noticesAt, rowAt } from "./fabric.contract"
 use { Fabric, balanceOf, droppedAt, At } from "./shape.contract"
-use { limitOf, Edit, refusalOf } from "./edit.contract"
+use { Edit, refusalOf } from "./edit.contract"
 use { placedAt, workedFrom, workedTo } from "./placement.contract"
 
 // 目数が合わない段の、直し方の案。輪が足りなければ減らし目の相手に掛け目を、余れば掛け目の相手に2目一度を足す

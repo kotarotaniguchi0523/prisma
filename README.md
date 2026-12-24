@@ -31,6 +31,7 @@ exact verify      # 行き止まりの画面がないか
 ```sh
 python3 tools/unused-uses.py                          # 使っていない名前
 node tools/swift-syntax.mjs app/modules/*/ios/*.swift   # Swift の構文だけ
+tools/steps.sh                                        # 段の途中の増減と、引き返し編みを、続けて直してみる
 tools/big.sh 200 201 "Edit.FlipAll"                    # 大きい編み地で、Exact の上限と時間を見る
 tools/preview.sh build                                # Linux の窓に映す準備
 tools/preview.sh shot /work/1 out.png                 # 画面を撮る
