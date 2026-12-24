@@ -105,7 +105,7 @@ component ShapePanel(side: Side, steps: Step[], keep: number, every: number, cou
     Panel(title=""):
       if locked:
         text "形は、もう決めてあります" role="heading" aria-level=2 font-size=15 font-weight=600 color="ink"
-        Quiet(words="数字を変えるには、取り消しで四角い編み地に戻してください。")
+        Quiet(words="数字を変えるには、取り消すか、新しい図から作ります。")
       else:
         row gap=8 align-items="center":
           Key(label="右端", on=pick(Side.Right), id="side-right", chosen=side == Side.Right)

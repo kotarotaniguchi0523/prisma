@@ -1,0 +1,93 @@
+size 1180x820
+
+test "一覧から作品を開いて、戻る":
+  tap "work-1"
+  expect text "symbol-name" == "表目"
+  expect tree has "row-29"
+  tap "back"
+  expect tree has "new-work"
+  expect tree missing "tool-symbols"
+
+test "記号を選ぶと、名前と使い方が出る":
+  at "/work/1"
+  tap "symbol-左上2目一度"
+  expect text "symbol-name" == "左上2目一度"
+
+test "段を差し込むと段が増え、取り消すと戻る":
+  at "/work/2"
+  expect disabled "undo"
+  tap "row-4"
+  expect enabled "row-remove"
+  // 4段の模様を7回くり返しているので、同じ位置の7段がまとめて増える
+  tap "row-insert"
+  clock +1000
+  expect tree has "row-36"
+  expect tree missing "row-37"
+  tap "undo"
+  expect tree has "row-29"
+  expect tree missing "row-30"
+  tap "redo"
+  expect tree has "row-36"
+
+test "作り目の段は消せない":
+  at "/work/2"
+  tap "row-1"
+  expect disabled "row-remove"
+
+test "新しい作品を作り、数字から形を作る":
+  tap "new-work"
+  type "name" "帽子"
+  tap "stitches-more"
+  expect text "stitches" == "41目"
+  tap "done"
+  tap "tool-edge"
+  expect text "steps" == "数字はまだありません"
+  expect disabled "shape-decide"
+  tap "step-narrow"
+  expect text "steps" == "2-1-4"
+  tap "side-left"
+  tap "step-narrow"
+  tap "shape-decide"
+  clock +1000
+  tap "tool-edge"
+  expect tree missing "step-narrow"
+  tap "undo"
+  tap "tool-edge"
+  expect tree has "step-narrow"
+
+test "左右を反転した図を足すと、その図が開く":
+  at "/work/1"
+  tap "add-chart"
+  tap "flip-chart"
+  clock +1000
+  expect name "chart-3" == "袖（反転）"
+  expect tree has "row-29"
+
+test "糸を足せる":
+  at "/work/1"
+  tap "tool-yarns"
+  tap "add-yarn"
+  expect tree has "yarn-5"
+
+test "拡大は、40%から300%まで":
+  at "/work/1"
+  tap "zoom-out"
+  expect text "zoom" == "64%"
+  tap "zoom-out"
+  tap "zoom-out"
+  tap "zoom-out"
+  expect text "zoom" == "40%"
+
+test "消した作品は、元に戻せる":
+  at "/work/1/settings"
+  tap "remove-work"
+  expect tree missing "work-1"
+  tap "restore-1"
+  expect tree has "work-1"
+
+test "書き出しで、図を全部にできる":
+  at "/work/1/export"
+  tap "all"
+  expect enabled "this"
+  tap "close"
+  expect tree has "tool-symbols"

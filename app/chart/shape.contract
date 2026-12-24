@@ -85,14 +85,14 @@ fn plainLike(stitch: Stitch, symbol: Symbol) -> Stitch = stitch with { symbol: s
 fn decreaseFor(purl: bool, side: Side) -> Symbol = side == Side.Right ? (purl ? Symbol.Ssp : Symbol.Ssk) : (purl ? Symbol.P2tog : Symbol.K2tog)
 
 // 何マスも跨ぐ目は、跨ぐ数だけ並べる
-fn cellsFrom(stitches: Stitch[], skip: number, count: number) -> Stitch[] = stitches.map(s => range(cellsWide(s.symbol)).map(n => s)).flat().slice(skip, skip + count)
+fn cellsFrom(stitches: Stitch[], skip: number, count: number) -> Stitch[] = stitches.slice(0, skip + count).map(s => range(cellsWide(s.symbol)).map(n => s)).flat().slice(skip, skip + count)
 
 fn balanceOf(stitch: Stitch) -> number = loopsUsed(stitch.symbol) - cellsWide(stitch.symbol)
 
 // 切れ目をまたぐ交差は、残ったマスを表目にする。掛け目と2目一度のような釣り合う組が分かれたら、
 // 残った側の片割れも表目にする。どちらも、もとの記号を印として残す
 fn mended(fromEdge: Stitch[], cut: number, firstId: number) -> Stitch[]:
-  let widths = fromEdge.map(s => cellsWide(s.symbol))
+  let widths = fromEdge.slice(0, cut + 1).map(s => cellsWide(s.symbol))
   // 端の近くだけを切るので、切れ目までの足し算は短い
   let ends = widths.slice(0, cut).map((w, i) => sum(widths.slice(0, i + 1)))
   let gone = ends.filter(end => end <= cut).length
@@ -101,12 +101,12 @@ fn mended(fromEdge: Stitch[], cut: number, firstId: number) -> Stitch[]:
   let kept = fromEdge.slice(gone + torn.length)
   remains.concat(rebalanced(kept, sum(fromEdge.slice(0, gone).map(s => balanceOf(s)))))
 
-fn rebalanced(kept: Stitch[], owed: number) -> Stitch[]:
-  let uneven = kept.filter(s => balanceOf(s) != 0)
+fn rebalanced(kept: Stitch[], owed: number) -> Stitch[] = owed == 0 ? kept : rebalancedBy(kept, kept.filter(s => balanceOf(s) != 0), owed)
+fn rebalancedBy(kept: Stitch[], uneven: Stitch[], owed: number) -> Stitch[]:
   let left = uneven.map((s, j) => owed + sum(uneven.slice(0, j).map(u => balanceOf(u))))
   let settled = left.indexOf(0)
   let halves = (settled < 0 ? uneven : uneven.slice(0, settled)).map(s => s.id)
-  owed == 0 ? kept : kept.map(s => halves.includes(s.id) ? s with { symbol: Symbol.Knit, torn: some(s.symbol) } : s)
+  kept.map(s => halves.includes(s.id) ? s with { symbol: Symbol.Knit, torn: some(s.symbol) } : s)
 
 assert dropsOf([Step.Straight(2), Step.Narrow(2, 1, 2)]) == [Drop(row=5, count=1), Drop(row=7, count=1)]
 assert stepsOf(dropsOf([Step.Straight(2), Step.Narrow(2, 1, 2)]), 9) == [Step.Narrow(4, 1, 1), Step.Narrow(2, 1, 1), Step.Straight(2)]
