@@ -7,22 +7,35 @@ use { Edit, Job, applied, started, advanced, finished, result, insertAbove, remo
 
 enum Technique = Needle | Crochet | Tatting
 
-// mark は、白黒で印刷しても糸を見分けるための印
-type Yarn = { id: number, name: string, color: string, mark: enum<"none", "dot", "slash", "bar"> }
+enum Tint = Plain | Ai | Karashi | Fuji | Momo | Wakaba | Sumi
+type Yarn = { id: number, name: string, tint: Tint }
 
 // 直すたびにできる、中身まるごとの写し。sketch は PencilKit の下書き
 type Version = { fabric: Fabric, sketch: string }
 
 // 取り消しは図ごとに持つ。past と future は、いまに近い順（仮決め6、16: 開くたびに数え直し、100回まで）
 type Chart = { id: number, name: string, now: Version, past: Version[], future: Version[] }
-type Work = { id: number, name: string, technique: Technique, yarns: Yarn[], ratio: number, charts: Chart[], shown: number, sample: bool, erased: bool }
+type Work = { id: number, name: string, technique: Technique, yarns: Yarn[], ratio: number, marks: bool, charts: Chart[], shown: number, sample: bool, erased: bool }
 
 fn chartOf(id: number, name: string, fabric: Fabric) -> Chart = Chart(id=id, name=name, now=Version(fabric=fabric, sketch=""), past=[], future=[])
+fn newWork(id: number, name: string, fabric: Fabric) -> Work = Work(id=id, name=name, technique=Technique.Needle, yarns=[baseYarn()], ratio=0.75, marks=false, charts=[chartOf(1, "図1", fabric)], shown=1, sample=false, erased=false)
 fn shownChart(work: Work) -> Chart = work.charts.filter(c => c.id == work.shown).concat(work.charts).at(0) ?? chartOf(0, "", fabricOf([], 1))
+
+// まだない図なら、いちばん後ろに足す。どちらも、その図を見せる
+fn withChart(work: Work, changed: Chart) -> Work = work with { shown: changed.id, charts: work.charts.some(c => c.id == changed.id) ? work.charts.map(c => c.id == changed.id ? changed : c) : work.charts.concat([changed]) }
+fn nextChartId(work: Work) -> number = max(0, sortBy(work.charts.map(c => c.id), n => n).at(-1) ?? 0) + 1
 
 fn edited(chart: Chart, version: Version) -> Chart = version == chart.now ? chart : chart with { now: version, past: [chart.now].concat(chart.past).slice(0, 100), future: [] }
 fn undone(chart: Chart) -> Chart = chart.past.isEmpty() ? chart : chart with { now: chart.past.at(0) ?? chart.now, past: chart.past.slice(1), future: [chart.now].concat(chart.future) }
 fn redone(chart: Chart) -> Chart = chart.future.isEmpty() ? chart : chart with { now: chart.future.at(0) ?? chart.now, past: [chart.now].concat(chart.past), future: chart.future.slice(1) }
+
+// 図に出てくる記号を、1つずつ。凡例に使う
+fn usedSymbols(fabric: Fabric) -> Symbol[]:
+  let perRow = fabric.rows.map(r => distinctSymbols(r.stitches.map(s => s.symbol))).flat()
+  distinctSymbols(perRow)
+fn distinctSymbols(symbols: Symbol[]) -> Symbol[]:
+  let runs = symbols.filter((s, i) => i == 0 || symbols.at(i - 1) != some(s))
+  runs.filter((s, i) => !runs.slice(0, i).some(earlier => earlier == s))
 
 // === 新しい編み地 ===
 
@@ -76,8 +89,13 @@ fn rope() -> Symbol[][] = [
   [Symbol.Purl, Symbol.Purl, Symbol.Knit, Symbol.Knit, Symbol.Knit, Symbol.Knit],
 ]
 
-fn baseYarn() -> Yarn = Yarn(id=1, name="地糸", color="paper", mark="none")
-fn sampleYarns() -> Yarn[] = [baseYarn(), Yarn(id=2, name="藍", color="#8FB1DC", mark="slash"), Yarn(id=3, name="からし", color="#E3C15C", mark="dot"), Yarn(id=4, name="ふじ", color="#C3B1DB", mark="bar")]
+fn yarnOf(id: number, name: string, tint: Tint) -> Yarn = Yarn(id=id, name=name, tint=tint)
+fn baseYarn() -> Yarn = yarnOf(1, "地糸", Tint.Plain)
+fn sampleYarns() -> Yarn[] = [baseYarn(), yarnOf(2, "藍", Tint.Ai), yarnOf(3, "からし", Tint.Karashi), yarnOf(4, "ふじ", Tint.Fuji)]
+// 足す時は、まだ使っていない色を順に出す
+fn nextYarn(yarns: Yarn[]) -> Yarn[]:
+  let all = [yarnOf(2, "藍", Tint.Ai), yarnOf(3, "からし", Tint.Karashi), yarnOf(4, "ふじ", Tint.Fuji), yarnOf(5, "もも", Tint.Momo), yarnOf(6, "若葉", Tint.Wakaba), yarnOf(7, "すみ", Tint.Sumi)]
+  all.filter(y => !yarns.some(u => u.id == y.id)).slice(0, 1)
 
 fn cutTo(square: Fabric, right: Edge, left: Edge) -> Fabric:
   let cut = shaping(square, right, left)
@@ -88,8 +106,8 @@ fn samples() -> Work[]:
   let body = tiled(leafLace(), 4, 6, 2, 2)
   let scarf = tiled(rope(), 4, 7, 2, 4)
   [
-    Work(id=1, name="春のセーター", technique=Technique.Needle, yarns=sampleYarns(), ratio=0.75, charts=[chartOf(1, "袖", sleeve), chartOf(2, "身頃", body)], shown=1, sample=true, erased=false),
-    Work(id=2, name="なわ編みのマフラー", technique=Technique.Needle, yarns=sampleYarns(), ratio=0.75, charts=[chartOf(1, "本体", scarf)], shown=1, sample=true, erased=false),
+    Work(id=1, name="春のセーター", technique=Technique.Needle, yarns=sampleYarns(), ratio=0.75, marks=false, charts=[chartOf(1, "袖", sleeve), chartOf(2, "身頃", body)], shown=1, sample=true, erased=false),
+    Work(id=2, name="なわ編みのマフラー", technique=Technique.Needle, yarns=sampleYarns(), ratio=0.75, marks=false, charts=[chartOf(1, "本体", scarf)], shown=1, sample=true, erased=false),
   ]
 
 assert notices(tiled(leafLace(), 2, 2, 1, 1).rows) == []

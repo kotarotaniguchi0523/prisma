@@ -1,0 +1,147 @@
+use { Symbol, nameOf, loopsUsed, loopsMade } from "../chart/symbol.contract"
+use { Row, Notice, sentenceOf } from "../chart/fabric.contract"
+use Block, Side, Step, stepLabel, At from "../chart/shape.contract"
+use { Yarn } from "../chart/work.contract"
+use Remedy, noticeWords, Doing from "../chart/tool.contract"
+use { tintOf } from "./chart.contract"
+use { Glyph } from "./palette.contract"
+use { Key, MainKey, Stepper, Quiet } from "./controls.contract"
+use Edit, Strip from "../chart/edit.contract"
+
+// 画面の下の欄。選んだものと、それにできることを出す
+
+component Panel(title: string):
+  slot
+  view:
+    column height=136 flex-shrink=0 padding="12px 24px" gap=10 background-color="panel" border-top-width=1 border-top-color="rule" justify-content="center":
+      if title != "":
+        text title role="heading" aria-level=2 font-size=15 font-weight=600 color="ink"
+      children
+
+component SymbolPanel(symbol: Symbol):
+  view:
+    Panel(title=""):
+      row gap=20 align-items="center":
+        box width=88 height=64 border-radius="radius.key" background-color="paper" border-width=1 border-color="rule" display="flex" align-items="center" justify-content="center":
+          Glyph(symbol=symbol, size=(loopsUsed(symbol) > 3 ? 13 : loopsMade(symbol) > 1 ? 30 : 48))
+        column gap=4:
+          text nameOf(symbol) role="heading" aria-level=2 font-size=17 font-weight=600 color="ink" testId="symbol-name"
+          Quiet(words=loopsUsed(symbol) == 0 ? "下の段の目を使わずに、目が増えます。" : loopsMade(symbol) == 0 ? "下の段の目を1目使い、上の段へは渡しません。" : `下の段の目を${loopsUsed(symbol)}目使い、${loopsMade(symbol)}目になります。`)
+          Quiet(words="ペンで、マスをなぞってください。")
+
+component YarnPanel(yarn: Yarn):
+  view:
+    Panel(title=""):
+      row gap=20 align-items="center":
+        box width=88 height=64 border-radius="radius.key" background-color=tintOf(yarn.tint) border-width=1 border-color="rule"
+        column gap=4:
+          text yarn.name role="heading" aria-level=2 font-size=17 font-weight=600 color="ink"
+          Quiet(words="ペンで、マスをなぞってください。編み方は変わりません。")
+
+component SketchPanel(erasing: bool, pick: action(bool), clear: action(), blank: bool):
+  view:
+    Panel(title="下書き"):
+      row gap=8 align-items="center":
+        Key(label="ペン", on=pick(false), id="sketch-pen", chosen=!erasing)
+        Key(label="消しゴム", on=pick(true), id="sketch-eraser", chosen=erasing)
+        Key(label="全部消す", on=clear, id="sketch-clear", off=blank)
+        Quiet(words="図の上に自由に書けます。書き出した図には入りません。")
+
+component EnclosePanel():
+  view:
+    Panel(title="囲む"):
+      Quiet(words="ペンで、直したい所を囲んでください。四角でない囲みは、足りないマスまで広げます。")
+
+component BlockPanel(block: Block, across: number, up: number, setAcross: action(number), setUp: action(number), go: action(Doing), apply: action(Edit, Doing), torn: bool):
+  action flip:
+    apply(Edit.FlipBlock(block), Doing.Enclosed(block))
+  action clear:
+    apply(Edit.Clear(block), Doing.Enclosing)
+  action repeat:
+    apply(Edit.RepeatBlock(block, across, up), Doing.Enclosing)
+  view:
+    Panel(title=`${block.columns}目 × ${block.rows}段`):
+      row gap=8 align-items="center" flex-wrap="wrap":
+        Key(label="移す", on=go(Doing.Placing(block, false)), id="block-move")
+        Key(label="写す", on=go(Doing.Placing(block, true)), id="block-copy")
+        Key(label="左右反転", on=flip, id="block-flip", off=torn)
+        Key(label="表目に戻す", on=clear, id="block-clear")
+        box width=1 height=32 background-color="rule" margin="0 8px"
+        Stepper(label="左へ", value=across, unit="回", least=1, most=40, on=setAcross, id="across")
+        Stepper(label="上へ", value=up, unit="回", least=1, most=40, on=setUp, id="up")
+        MainKey(label="くり返す", on=repeat, id="block-repeat", off=(across * up < 2))
+      if torn:
+        Quiet(words="切れた記号が入っています。反転する前に、その目をどうするか決めてください。")
+
+component PlacePanel(copying: bool, cancel: action()):
+  view:
+    Panel(title=(copying ? "写す所を選ぶ" : "移す所を選ぶ")):
+      row gap=16 align-items="center":
+        Key(label="やめる", on=cancel, id="place-cancel")
+        Quiet(words="右下のマスが来る所に、ペンで触れてください。")
+
+component RowPanel(row: Row, number: number, stitch: number, insert: Edit, remove: Edit, go: action(Doing), apply: action(Edit, Doing)):
+  action insertRow:
+    apply(insert, Doing.RowPicked(stitch))
+  action removeRow:
+    apply(remove, Doing.Drawing)
+  action turn:
+    apply(Edit.TurnRow(number), Doing.RowPicked(stitch))
+  view:
+    Panel(title=""):
+      text sentenceOf(row, number) font-size=15 color="ink" line-height=1.5 testId="sentence"
+      row gap=8 align-items="center":
+        Key(label="上に段を差し込む", on=insertRow, id="row-insert")
+        Key(label="この段を消す", on=removeRow, id="row-remove", off=number < 2)
+        Key(label=(row.side == "表段" ? "裏を見て編む段にする" : "表を見て編む段にする"), on=turn, id="row-turn")
+        Key(label="閉じる", on=go(Doing.Drawing), id="row-close")
+
+component ShapePanel(side: Side, steps: Step[], keep: number, every: number, count: number, times: number, locked: bool, pick: action(Side), setEvery: action(number), setCount: action(number), setTimes: action(number), setKeep: action(number), on: action(Step[]), decide: action(), skip: action(), problem: string):
+  action put(step: Step):
+    on(steps.concat([step]))
+  action drop:
+    on(steps.slice(0, -1))
+  view:
+    Panel(title=""):
+      if locked:
+        text "形は、もう決めてあります" role="heading" aria-level=2 font-size=15 font-weight=600 color="ink"
+        Quiet(words="数字を変えるには、取り消しで四角い編み地に戻してください。")
+      else:
+        row gap=8 align-items="center":
+          Key(label="右端", on=pick(Side.Right), id="side-right", chosen=side == Side.Right)
+          Key(label="左端", on=pick(Side.Left), id="side-left", chosen=side == Side.Left)
+          text (steps.isEmpty() ? "数字はまだありません" : steps.map(s => stepLabel(s)).join("、")) font-size=17 font-weight=600 color=(steps.isEmpty() ? "ink.quiet" : "chosen") flex=1 testId="steps"
+          Key(label="1つ戻す", on=drop, id="step-undo", off=steps.isEmpty())
+          Key(label="飛ばす", on=skip, id="shape-skip")
+          MainKey(label="この形に切る", on=decide, id="shape-decide", off=problem != "" || steps.isEmpty())
+        row gap=12 align-items="center":
+          Stepper(label="", value=every, unit="段ごと", least=1, most=40, on=setEvery, id="every")
+          Stepper(label="", value=count, unit="目", least=1, most=20, on=setCount, id="count")
+          Stepper(label="", value=times, unit="回", least=1, most=40, on=setTimes, id="times")
+          Key(label="減らす", on=put(Step.Narrow(every, count, times)), id="step-narrow")
+          Key(label=`${every}段平`, on=put(Step.Straight(every)), id="step-straight")
+          Stepper(label="端に立てる目", value=keep, unit="目", least=0, most=3, on=setKeep, id="keep")
+        if problem != "":
+          text problem font-size=13 color="alert" role="status"
+
+component TornPanel(name: string, at: At, go: action(Doing), apply: action(Edit, Doing)):
+  action settle:
+    apply(Edit.Settle(Strip(row=at.row, columns=[at.column])), Doing.Drawing)
+  view:
+    Panel(title=`端で切れた「${name}」`):
+      row gap=16 align-items="center":
+        MainKey(label="表目に決める", on=settle, id="torn-settle")
+        Key(label="あとで決める", on=go(Doing.Drawing), id="torn-later")
+        Quiet(words="半分だけの記号は編めないので、表目を入れてあります。ほかの記号にするなら、左の記号で上からなぞってください。")
+
+component NoticePanel(number: number, notice: Notice, remedies: Remedy[], apply: action(Remedy), close: action()):
+  view:
+    Panel(title=`${number}段め: ${noticeWords(notice)}`):
+      row gap=8 align-items="center":
+        for remedy, i in remedies key=remedy.name:
+          button aria-label=remedy.name press=apply(remedy) testId=`remedy-${i}` min-height=56 padding="6px 14px" gap=10 border-radius="radius.key" background-color="panel.raised" border-width=1 border-color="rule" flex-direction="row" display="flex" align-items="center":
+            Glyph(symbol=remedy.symbol, size=32)
+            column align-items="flex-start":
+              text remedy.name font-size=15 color="ink"
+              text remedy.note font-size=12 color="ink.quiet"
+        Key(label="このままにする", on=close, id="notice-keep")

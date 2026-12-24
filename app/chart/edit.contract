@@ -21,6 +21,7 @@ enum Edit =
   | RemoveRow(rows: number[])
   | Shape(right: Edge, left: Edge)
   | Settle(strip: Strip)
+  | TurnRow(row: number)
   | FlipAll
 
 // === 1段の答え ===
@@ -35,6 +36,7 @@ fn turnoutsOf(edit: Edit, fabric: Fabric, row: Row, number: number, firstId: num
   case Draw(strips, symbol) => rewritten(row, strips.filter(s => s.row == number).map(s => symbolPatches(fabric, s, symbol, firstId)).flat(), firstId),
   case Dye(strips, yarn) => [Turnout(row=strips.filter(s => s.row == number).slice(0, 1).map(s => dyedRow(row, s.columns, startOf(fabric.right, number), yarn)).at(0) ?? row, changed=false)],
   case Settle(strip) => [Turnout(row=strip.row == number ? settledRow(row, strip.columns, startOf(fabric.right, number)) : row, changed=false)],
+  case TurnRow(target) => [Turnout(row=number == target ? turned(row) : row, changed=false)],
   case Clear(block) => rewritten(row, barePatch(fabric, row, block, number, firstId), firstId),
   case Move(block, to) => moved(fabric, row, block, to, number, firstId),
   case Copy(block, to) => rewritten(row, stampPatch(fabric, row, block, to, 1, 1, number, firstId), firstId),
@@ -183,6 +185,7 @@ fn rowsTouched(edit: Edit, count: number) -> number[] = match edit {
   case Draw(strips, symbol) => strips.map(s => s.row),
   case Dye(strips, yarn) => strips.map(s => s.row),
   case Settle(strip) => [strip.row],
+  case TurnRow(row) => [row],
   case Clear(block) => [block.row, block.row + block.rows - 1],
   case Move(block, to) => [min(block.row, to.row), max(block.row, to.row) + block.rows - 1],
   case Copy(block, to) => [to.row, to.row + block.rows - 1],
@@ -239,3 +242,5 @@ fn shifted(edge: Edge, rows: number[], delta: number, lastRow: number) -> Edge:
 fn applied(edit: Edit, fabric: Fabric) -> Fabric:
   let job = Job(edit=edit, source=fabric, done=[], first=1, next=1, last=fabric.rows.length)
   result(job with { done: workedRows(edit, fabric, 1, fabric.rows.length) })
+
+fn tornIn(fabric: Fabric, block: Block) -> bool = range(block.rows).some(r => piece(fabric, block, block.row + r).some(s => s.torn != none))

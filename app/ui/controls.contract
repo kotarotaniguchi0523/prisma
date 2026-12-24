@@ -1,0 +1,36 @@
+// どの画面でも使う部品。押せるものは、縦横とも44以上にする。
+
+component Key(label: string, on: action(), id: string, chosen: bool = false, wide: number = 0, off: bool = false):
+  view:
+    button aria-label=label aria-pressed=chosen disabled=off press=on testId=id min-width=(wide > 0 ? wide : 44) height=44 padding="0 14px" border-radius="radius.key" background-color=(chosen ? "chosen.wash" : "panel.raised") border-width=1 border-color=(chosen ? "chosen" : "rule") display="flex" align-items="center" justify-content="center":
+      text label font-size=15 font-weight=(chosen ? 600 : 400) color=(off ? "ink.quiet" : chosen ? "chosen" : "ink") white-space="nowrap"
+
+// その画面でいちばん大事な1つだけに使う
+component MainKey(label: string, on: action(), id: string, off: bool = false):
+  view:
+    button aria-label=label disabled=off press=on testId=id height=44 padding="0 20px" border-radius="radius.key" background-color=(off ? "rule" : "chosen") display="flex" align-items="center" justify-content="center":
+      text label font-size=15 font-weight=600 color=(off ? "ink.quiet" : "chosen.on") white-space="nowrap"
+
+component Stepper(label: string, value: number, unit: string, least: number, most: number, on: action(number), id: string):
+  view:
+    row gap=8 align-items="center":
+      text label font-size=13 color="ink.quiet" white-space="nowrap"
+      row border-radius="radius.key" background-color="panel.raised" border-width=1 border-color="rule" align-items="center":
+        button aria-label=`${label}を減らす` disabled=(value <= least) press=on(value - 1) testId=`${id}-less` width=44 height=42 display="flex" align-items="center" justify-content="center":
+          text "−" font-size=20 color=(value <= least ? "rule.strong" : "ink")
+        text `${value}${unit}` font-size=15 font-weight=600 color="ink" min-width=44 text-align="center" font-variant-numeric="tabular-nums" testId=id
+        button aria-label=`${label}を増やす` disabled=(value >= most) press=on(value + 1) testId=`${id}-more` width=44 height=42 display="flex" align-items="center" justify-content="center":
+          text "+" font-size=20 color=(value >= most ? "rule.strong" : "ink")
+
+component Switch(label: string, note: string, value: bool, on: action(bool), id: string):
+  view:
+    row gap=16 align-items="center" padding="12px 16px" min-height=56:
+      column flex=1 gap=2:
+        text label font-size=15 color="ink"
+        if note != "":
+          text note font-size=13 color="ink.quiet"
+      input type="checkbox" switch checked=value change=on aria-label=label testId=id
+
+component Quiet(words: string):
+  view:
+    text words font-size=13 color="ink.quiet" line-height=1.5

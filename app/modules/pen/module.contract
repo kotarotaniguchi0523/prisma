@@ -1,0 +1,22 @@
+// 編み図の上に重ねる、透明なペンの面。線の点は、この面の左上を原点にした「x,y x,y …」で渡す。
+// 目や段のことは、何も知らない。線がどのマスを通ったかは、chart/draw.contract が求める。
+module:
+  view pen-canvas:
+    // trace は、なぞった点を渡す。sketch は、下書きを描いて残す
+    prop mode: string
+    prop erasing: bool
+    // 編み図の倍率。下書きは100%の大きさで渡し、表示する時だけ拡大する
+    prop magnification: number
+    // PencilKit の下書き（PKDrawing を base64 にしたもの）
+    prop sketch: string
+    event tracing(points: string)
+    event traced(points: string)
+    event cancelled()
+    // ペンを紙に近づけている所。離れたら空の文字
+    event hovered(point: string)
+    event sketched(drawing: string)
+    // 2本指で広げた、つまんだ倍率
+    event zoomed(scale: number)
+    // 2本指と3本指で軽くたたいた
+    event undoing()
+    event redoing()

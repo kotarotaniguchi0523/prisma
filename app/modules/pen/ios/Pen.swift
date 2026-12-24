@@ -1,0 +1,254 @@
+import ExactAppModules
+import PencilKit
+import UIKit
+
+// Exact のモジュールは、決められたクラスを継ぐ形でしか書けない。クラスには UIKit とのつなぎだけを置き、
+// 計算は、このファイルの下にある関数に分ける。
+
+final class PenModule: ExactModule {
+  override class var views: [String: ExactNativeFactory] {
+    [PenCanvas.tag: PenCanvas.factory { _, events in PenCanvas(events: events) }]
+  }
+}
+
+// MARK: - Contract とのつなぎ
+
+private final class PenCanvas: LocalPen_PenCanvas {
+  private let surface = PenSurface()
+  private var shownSketch: ShownSketch?
+
+  override var view: UIView { surface }
+
+  override init(events: ExactNativeEvents) {
+    super.init(events: events)
+    surface.report = { [weak self] signal in self?.send(signal) }
+  }
+
+  override func update(_ props: Props) {
+    let next = ShownSketch(text: props.sketch, zoom: props.magnification)
+    surface.zoom = props.magnification
+    surface.isSketching = props.mode == "sketch"
+    surface.isErasing = props.erasing
+    // 自分が送った下書きが戻ってきただけなら、描き直さない
+    guard next != shownSketch else { return }
+    shownSketch = next
+    surface.show(drawing(from: props.sketch, zoom: props.magnification))
+  }
+
+  override func destroy() {
+    surface.report = nil
+  }
+
+  private func send(_ signal: PenSignal) {
+    do {
+      switch signal {
+      case .tracing(let points): try emitTracing(pointsText(points))
+      case .traced(let points): try emitTraced(pointsText(points))
+      case .cancelled: try emitCancelled()
+      case .hovered(let point): try emitHovered(point.map { pointsText([$0]) } ?? "")
+      case .zoomed(let scale): try emitZoomed(scale)
+      case .undoing: try emitUndoing()
+      case .redoing: try emitRedoing()
+      case .sketched(let drawing):
+        let text = sketchText(drawing, zoom: surface.zoom)
+        shownSketch = ShownSketch(text: text, zoom: surface.zoom)
+        try emitSketched(text)
+      }
+    } catch {
+      NSLog("ペンの合図を送れませんでした: \(error)")
+    }
+  }
+}
+
+private struct ShownSketch: Equatable {
+  let text: String
+  let zoom: Double
+}
+
+private enum PenSignal {
+  case tracing([CGPoint])
+  case traced([CGPoint])
+  case cancelled
+  case hovered(CGPoint?)
+  case zoomed(Double)
+  case undoing
+  case redoing
+  case sketched(PKDrawing)
+}
+
+// MARK: - 触れ方
+
+// ペンは線を引き、指は図を動かす。1本指で動かすのは、外側にある Exact の scroll に任せる
+private final class PenSurface: UIView, PKCanvasViewDelegate {
+  var report: ((PenSignal) -> Void)?
+  var zoom = 1.0
+  var isSketching = false { didSet { applyMode() } }
+  var isErasing = false { didSet { applyMode() } }
+
+  private let sketch = PKCanvasView()
+  private let stroke = StrokeRecognizer()
+  private var isShowing = false
+
+  init() {
+    super.init(frame: .zero)
+    backgroundColor = .clear
+    isMultipleTouchEnabled = true
+
+    sketch.backgroundColor = .clear
+    sketch.isOpaque = false
+    sketch.isScrollEnabled = false
+    sketch.drawingPolicy = penOnlyPolicy
+    sketch.delegate = self
+    addSubview(sketch)
+
+    stroke.allowedTouchTypes = penTouchTypes
+    stroke.report = { [weak self] signal in self?.report?(signal) }
+    addGestureRecognizer(stroke)
+
+    let hover = UIHoverGestureRecognizer(target: self, action: #selector(hovered))
+    hover.allowedTouchTypes = [UITouch.TouchType.pencil.rawValue as NSNumber]
+    addGestureRecognizer(hover)
+
+    let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
+    pinch.allowedTouchTypes = fingerTouchTypes
+    addGestureRecognizer(pinch)
+
+    let twoFingers = fingerTap(count: 2, action: #selector(undoTapped))
+    let threeFingers = fingerTap(count: 3, action: #selector(redoTapped))
+    twoFingers.require(toFail: threeFingers)
+    [twoFingers, threeFingers].forEach(addGestureRecognizer)
+    applyMode()
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { nil }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    sketch.frame = bounds
+  }
+
+  // 外側の scroll がペンの線を取らないようにする
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    enclosingScrollView(of: self)?.panGestureRecognizer.allowedTouchTypes = fingerTouchTypes
+  }
+
+  func show(_ drawing: PKDrawing) {
+    isShowing = true
+    sketch.drawing = drawing
+    isShowing = false
+  }
+
+  func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
+    guard isSketching, !isShowing else { return }
+    report?(.sketched(canvasView.drawing))
+  }
+
+  private func applyMode() {
+    stroke.isEnabled = !isSketching
+    sketch.isUserInteractionEnabled = isSketching
+    // 描いていない時は薄くして、編み図の記号を読みやすくする
+    sketch.alpha = isSketching ? 1 : 0.5
+    sketch.tool = isErasing ? PKEraserTool(.vector) : PKInkingTool(.pencil, color: .label, width: 3)
+  }
+
+  private func fingerTap(count: Int, action: Selector) -> UITapGestureRecognizer {
+    let tap = UITapGestureRecognizer(target: self, action: action)
+    tap.numberOfTouchesRequired = count
+    tap.allowedTouchTypes = fingerTouchTypes
+    return tap
+  }
+
+  @objc private func undoTapped() { report?(.undoing) }
+  @objc private func redoTapped() { report?(.redoing) }
+
+  @objc private func hovered(_ recognizer: UIHoverGestureRecognizer) {
+    let isNear = recognizer.state == .began || recognizer.state == .changed
+    report?(.hovered(isNear ? recognizer.location(in: self) : nil))
+  }
+
+  // 少し広がるたびに倍率を伝え、そこから数え直す
+  @objc private func pinched(_ recognizer: UIPinchGestureRecognizer) {
+    guard recognizer.state == .changed || recognizer.state == .ended else { return }
+    guard abs(recognizer.scale - 1) > 0.03 else { return }
+    report?(.zoomed(recognizer.scale))
+    recognizer.scale = 1
+  }
+}
+
+// ペン1本の線を、画面が間引いた点も含めて集める
+private final class StrokeRecognizer: UIGestureRecognizer {
+  var report: ((PenSignal) -> Void)?
+  private var points: [CGPoint] = []
+
+  override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+    guard numberOfTouches == 1, let touch = touches.first else {
+      state = .failed
+      return
+    }
+    points = [touch.location(in: view)]
+    state = .began
+    report?(.tracing(points))
+  }
+
+  override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+    guard let touch = touches.first else { return }
+    points += (event.coalescedTouches(for: touch) ?? [touch]).map { $0.location(in: view) }
+    state = .changed
+    report?(.tracing(points))
+  }
+
+  override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+    state = .ended
+    report?(.traced(points))
+  }
+
+  override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+    state = .cancelled
+    report?(.cancelled)
+  }
+
+  override func reset() {
+    super.reset()
+    points = []
+  }
+}
+
+// MARK: - 計算
+
+private let fingerTouchTypes = [UITouch.TouchType.direct.rawValue as NSNumber]
+
+// シミュレータにはペンがないので、そこでだけ指でも描けるようにする
+#if targetEnvironment(simulator)
+  private let penTouchTypes = [UITouch.TouchType.pencil, .direct].map { $0.rawValue as NSNumber }
+  private let penOnlyPolicy = PKCanvasViewDrawingPolicy.anyInput
+#else
+  private let penTouchTypes = [UITouch.TouchType.pencil.rawValue as NSNumber]
+  private let penOnlyPolicy = PKCanvasViewDrawingPolicy.pencilOnly
+#endif
+
+private func pointsText(_ points: [CGPoint]) -> String {
+  points.map { "\(rounded($0.x)),\(rounded($0.y))" }.joined(separator: " ")
+}
+
+private func rounded(_ value: CGFloat) -> Double {
+  (Double(value) * 10).rounded() / 10
+}
+
+private func drawing(from text: String, zoom: Double) -> PKDrawing {
+  guard let data = Data(base64Encoded: text), let saved = try? PKDrawing(data: data) else {
+    return PKDrawing()
+  }
+  return saved.transformed(using: CGAffineTransform(scaleX: zoom, y: zoom))
+}
+
+private func sketchText(_ drawing: PKDrawing, zoom: Double) -> String {
+  guard !drawing.strokes.isEmpty else { return "" }
+  let atFullSize = drawing.transformed(using: CGAffineTransform(scaleX: 1 / zoom, y: 1 / zoom))
+  return atFullSize.dataRepresentation().base64EncodedString()
+}
+
+private func enclosingScrollView(of view: UIView) -> UIScrollView? {
+  sequence(first: view.superview, next: { $0?.superview }).lazy.compactMap { $0 as? UIScrollView }.first
+}

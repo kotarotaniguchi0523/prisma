@@ -1,8 +1,8 @@
 use { Symbol } from "./symbol.contract"
 use { Row, rowAt, widthOf } from "./fabric.contract"
-use { Edge } from "./shape.contract"
+use { Edge, At } from "./shape.contract"
 use { Placed, placed, startOf } from "./placement.contract"
-use { Block } from "./edit.contract"
+use { Block } from "./shape.contract"
 
 // 記号と編み図の線。SVG の path の文字列を作る。左上が原点になるのは、ここから先だけ。
 // iPad の SVG は viewBox を後から変えられないので、拡大の倍率も、ここで座標に掛ける。
@@ -105,6 +105,9 @@ fn rowTens(sheet: Sheet, number: number, start: number, end: number) -> string:
 
 // 地糸でない糸のマス
 fn rowDye(sheet: Sheet, row: Row, start: number, yarn: number) -> string = placed(row, start).filter(p => p.stitch.yarn == yarn).map(p => box(leftOf(sheet, p.column, p.width), 0, p.width * sheet.wide, sheet.tall)).join("")
+// 糸の印。白黒で印刷しても見分けられるように、糸ごとに向きの違う短い線を、マスの右下に引く
+fn rowMarks(sheet: Sheet, row: Row, start: number, yarn: number) -> string = placed(row, start).filter(p => p.stitch.yarn == yarn).map(p => markOf(yarn, leftOf(sheet, p.column, 0) - sheet.wide * 0.2, sheet.tall * 0.8, sheet.wide / 44)).join("")
+fn markOf(yarn: number, x: number, y: number, u: number) -> string = yarn % 3 == 0 ? `${from(x, y, -3, 0, u)}${by("h", 6, u)}` : yarn % 3 == 1 ? `${from(x, y, 0, -3, u)}${by("v", 6, u)}` : `${from(x, y, -3, 3, u)}${to(6, -6, u)}`
 fn box(x: number, y: number, width: number, height: number) -> string = `M${n2(x)} ${n2(y)}h${n2(width)}v${n2(height)}h${n2(-1 * width)}z`
 
 // === 編み地のまわりと、囲み ===
@@ -116,5 +119,25 @@ fn outline(sheet: Sheet, rows: Row[], right: Edge) -> string:
   let up = spans.map(e => `H${n2(leftOf(sheet, e.right, 0))}V${n2(topOf(sheet, e.row))}`).join("")
   let down = spans.map((e, i) => spans.at(-1 - i) ?? e).map(e => `H${n2(leftOf(sheet, e.left, 1))}V${n2(topOf(sheet, e.row) + sheet.tall)}`).join("")
   spans.isEmpty() ? "" : `M${n2(leftOf(sheet, spans.at(0)?.left ?? 1, 1))} ${n2(sheetTall(sheet))}${up}${down}z`
+
+// なぞったマスと、選んだ段
+fn cellsBox(sheet: Sheet, cells: At[]) -> string = cells.map(c => box(leftOf(sheet, c.column, 1), topOf(sheet, c.row), sheet.wide, sheet.tall)).join("")
+fn rowBox(sheet: Sheet, rows: Row[], right: Edge, number: number) -> string = rowAt(rows, number - 1).map(r => box(leftOf(sheet, startOf(right, number), widthOf(r.stitches)), topOf(sheet, number), widthOf(r.stitches) * sheet.wide, sheet.tall)).join("")
+
+// 端を切ると無くなるマス
+fn cutAway(sheet: Sheet, right: Edge, left: Edge) -> string = range(sheet.rows).map(i => cutBoxes(sheet, i + 1, startOf(right, i + 1) - 1, startOf(left, i + 1) - 1)).join("")
+fn cutBoxes(sheet: Sheet, row: number, right: number, left: number) -> string = `${right > 0 ? box(leftOf(sheet, 1, right), topOf(sheet, row), right * sheet.wide, sheet.tall) : ""}${left > 0 ? box(0, topOf(sheet, row), left * sheet.wide, sheet.tall) : ""}`
+
+// 画面の点が、どのマスか。編み地の外なら、段かマスが範囲から外れる
+fn cellAt(sheet: Sheet, x: number, y: number) -> At = At(row=sheet.rows - floor(y / sheet.tall), column=sheet.columns - floor(x / sheet.wide))
+
+// 速い線で飛ばしたマスも拾う。points は x と y を交互に並べたもの
+fn cellsAlong(sheet: Sheet, points: number[]) -> At[]:
+  let spots = range(floor(points.length / 2)).map(i => cellAt(sheet, points.at(i * 2) ?? 0, points.at(i * 2 + 1) ?? 0))
+  let walked = spots.map((s, i) => between(spots.at(max(0, i - 1)) ?? s, s)).flat()
+  walked.filter((c, i) => i == 0 || walked.at(i - 1) != some(c)).filter(c => c.row >= 1 && c.row <= sheet.rows && c.column >= 1 && c.column <= sheet.columns)
+fn between(a: At, b: At) -> At[]:
+  let steps = max(1, max(max(a.row - b.row, b.row - a.row), max(a.column - b.column, b.column - a.column)))
+  range(steps).map(i => At(row=a.row + round((b.row - a.row) * (i + 1) / steps), column=a.column + round((b.column - a.column) * (i + 1) / steps)))
 
 fn blockBox(sheet: Sheet, block: Block) -> string = box(leftOf(sheet, block.column, block.columns), topOf(sheet, block.row + block.rows - 1), block.columns * sheet.wide, block.rows * sheet.tall)

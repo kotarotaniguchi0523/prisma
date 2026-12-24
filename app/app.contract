@@ -1,19 +1,81 @@
-use { samples, shownChart, Work, Technique } from "./chart/work.contract"
-use { sheetOf } from "./chart/draw.contract"
-use { ChartSheet } from "./ui/chart.contract"
+use { Symbol } from "./chart/symbol.contract"
+use { Row, Stitch, turned } from "./chart/fabric.contract"
+use { At, Block, Edge, Fabric, Side, Step, edgeOf } from "./chart/shape.contract"
+use { Edit, Job, Strip, started, advanced, finished, result, drawOn, dyeOn, insertAbove, removeAt, blockOf } from "./chart/edit.contract"
+use Technique, Tint, Yarn, Version, Chart, Work, shownChart, chartOf, edited, undone, redone, plainFabric, shaping, nextYarn, baseYarn, samples, newWork, withChart, nextChartId from "./chart/work.contract"
+use { Sheet, sheetOf, cellsAlong } from "./chart/draw.contract"
+use { Doing, Draft, Remedy, emptyDraft, draftSteps, withSteps, rowOfStitch, handleOf, stitchAt } from "./chart/tool.contract"
+use { WorkList } from "./screens/list.contract"
+use { Editor } from "./screens/editor.contract"
+use { NewWork, NewChart } from "./screens/new.contract"
+use { Settings } from "./screens/settings.contract"
+use { Export } from "./screens/export.contract"
+
 routes nav:
-  home "/" render=build
-  work "/works/:id" render=request
+  home "/" WorkList:
+    create "/new" NewWork
+    work "/work/:id" Editor:
+      chart "/work/:id/chart" NewChart
+      settings "/work/:id/settings" Settings
+      export "/work/:id/export" Export
+  notfound
+
+// 大きい編み地は、画面の1こまごとに何段かずつ直す。直し終わったら into の図に入れる
+type Working = { job: Job, into: Chart }
 
 component App:
   state works = samples()
-  derive work = works.at(0) ?? Work(id=0, name="", technique=Technique.Needle, yarns=[], ratio=0.75, charts=[], shown=0, sample=false, erased=false)
-  derive fabric = shownChart(work).now.fabric
-  derive sheet = sheetOf(fabric.rows, fabric.right, 0.75, 0.6)
-  action next:
-    works = works.map(w => w with { shown: w.shown == 1 ? 2 : 1 })
+  state working: Working? = none
+
+  derive openId = parseNumber(params(nav, "id").at(0) ?? "") ?? 0
+  derive work = works.filter(w => w.id == openId).concat(works).at(0) ?? newWork(0, "", plainFabric(1, 1))
+  derive chart = shownChart(work)
+  derive busy = working != none
+
+  action putWork(changed: Work):
+    works = works.map(w => w.id == changed.id ? changed : w)
+  action putChart(changed: Chart):
+    putWork(withChart(work, changed))
+  action begin(edit: Edit, fabric: Fabric, into: Chart):
+    let job = started(edit, fabric)
+    if finished(job):
+      putChart(edited(into, into.now with { fabric: result(job) }))
+    else:
+      working = some(Working(job=job, into=into))
+  action editFabric(edit: Edit, fabric: Fabric):
+    begin(edit, fabric, chart)
+  // 反転した図は、同じ作品に新しい図として足す（仮決め60）
+  action flipChart:
+    begin(Edit.FlipAll, chart.now.fabric, chart with { id: nextChartId(work), name: `${chart.name}（反転）`, past: [], future: [] })
+  action keepWorking:
+    match working:
+      case some(w)
+        let job = advanced(w.job)
+        if finished(job):
+          working = none
+          putChart(edited(w.into, w.into.now with { fabric: result(job) }))
+        else:
+          working = some(w with { job: job })
+      case none
+        working = none
+  action addWork(added: Work):
+    works = [added].concat(works)
+    nav = replace(nav, path("work", `${added.id}`))
+
+  task steps when working != none:
+    every(frame, keepWorking)
+
+  provide:
+    works
+    work
+    chart
+    busy
+    putWork
+    putChart
+    flipChart
+    editFabric
+    addWork
+
   view:
-    column background-color="desk" padding=40:
-      ChartSheet(fabric=fabric, sheet=sheet, yarns=work.yarns)
-      button "x" press=next
-      text top(nav).url
+    main navigationKey=`${top(nav).id}` width="100%" height="100%" background-color="desk":
+      outlet

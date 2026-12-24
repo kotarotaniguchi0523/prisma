@@ -1,0 +1,52 @@
+use { Symbol, nameOf, cellsWide } from "../chart/symbol.contract"
+use { glyphOf } from "../chart/draw.contract"
+use { Yarn } from "../chart/work.contract"
+use { tintOf } from "./chart.contract"
+use { Key } from "./controls.contract"
+
+// 選んだ道具の中身。記号は、編む人が考える「何をするか」の順に並べる
+
+type Group = { name: string, symbols: Symbol[] }
+
+fn groups() -> Group[] = [
+  Group(name="編む", symbols=[Symbol.Knit, Symbol.Purl, Symbol.TwistedKnit, Symbol.TwistedPurl, Symbol.Slip, Symbol.Float]),
+  Group(name="増やす", symbols=[Symbol.YarnOver, Symbol.BackwardLoop, Symbol.LeftIncrease, Symbol.RightIncrease]),
+  Group(name="減らす", symbols=[Symbol.K2tog, Symbol.Ssk, Symbol.K3tog, Symbol.Sk2p, Symbol.Cdd, Symbol.P2tog, Symbol.Ssp]),
+  Group(name="交差", symbols=[Symbol.LeftCross(1, 1, false, false), Symbol.RightCross(1, 1, false, false), Symbol.LeftCross(2, 2, false, false), Symbol.RightCross(2, 2, false, false), Symbol.LeftCross(3, 3, false, false), Symbol.RightCross(3, 3, false, false)]),
+  Group(name="止める", symbols=[Symbol.BindOff, Symbol.PurlBindOff]),
+]
+
+component SymbolPalette(symbol: Symbol, on: action(Symbol)):
+  view:
+    scroll flex=1 min-height=0:
+      column padding="12px 8px 24px" gap=16:
+        for group in groups() key=group.name:
+          column gap=6:
+            text group.name font-size=12 color="ink.quiet" padding="0 2px"
+            row flex-wrap="wrap" gap=6:
+              for choice in group.symbols key=nameOf(choice):
+                SymbolKey(symbol=choice, chosen=choice == symbol, on=on(choice))
+
+component SymbolKey(symbol: Symbol, chosen: bool, on: action()):
+  view:
+    button aria-label=nameOf(symbol) aria-pressed=chosen press=on testId=`symbol-${nameOf(symbol)}` width=65 height=48 border-radius="radius.key" background-color=(chosen ? "chosen.wash" : "panel.raised") border-width=(chosen ? 2 : 1) border-color=(chosen ? "chosen" : "rule") display="flex" align-items="center" justify-content="center":
+      Glyph(symbol=symbol, size=(cellsWide(symbol) > 2 ? 13 : cellsWide(symbol) > 1 ? 24 : 40))
+
+// 記号を1つだけ描く。size は1マスの幅
+component Glyph(symbol: Symbol, size: number):
+  derive glyph = glyphOf(symbol, size / 2, 18, size / 44)
+  view:
+    svg width=size * cellsWide(symbol) height=36 aria-hidden=true:
+      path d=glyph.line fill="none" stroke="ink" stroke-width=max(1.2, size / 20) stroke-linecap="round" stroke-linejoin="round"
+      path d=glyph.dot fill="ink"
+
+component YarnPalette(yarns: Yarn[], yarn: number, on: action(number), add: action()):
+  view:
+    scroll flex=1 min-height=0:
+      column padding="12px 8px 24px" gap=6:
+        for choice in yarns key=choice.id:
+          button aria-label=choice.name aria-pressed=(choice.id == yarn) press=on(choice.id) testId=`yarn-${choice.id}` height=48 padding="0 10px" gap=10 border-radius="radius.key" background-color=(choice.id == yarn ? "chosen.wash" : "panel.raised") border-width=(choice.id == yarn ? 2 : 1) border-color=(choice.id == yarn ? "chosen" : "rule") display="flex" align-items="center" flex-direction="row":
+            box width=24 height=24 border-radius=6 border-width=1 border-color="rule.strong" background-color=tintOf(choice.tint)
+            text choice.name font-size=15 color="ink"
+        if yarns.length < 7:
+          Key(label="糸を足す", on=add, id="add-yarn")

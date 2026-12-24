@@ -1,0 +1,42 @@
+use { Chart, Work } from "../chart/work.contract"
+use { Key, Stepper, Switch, Quiet } from "../ui/controls.contract"
+use { NameField, Sheet } from "./new.contract"
+
+// 作品の設定
+
+component Settings(id: string):
+  inject:
+    work: Work
+    chart: Chart
+    putWork: action(Work)
+    putChart: action(Chart)
+  action rename(typed: string):
+    putWork(work with { name: typed })
+  action renameChart(typed: string):
+    putChart(chart with { name: typed })
+  // 0.05 刻み。小数の誤差がたまらないように、100倍した整数で受け取る
+  action setRatio(percent: number):
+    putWork(work with { ratio: percent / 100 })
+  action setMarks(on: bool):
+    putWork(work with { marks: on })
+  action removeChart:
+    putWork(work with { charts: work.charts.filter(c => c.id != chart.id) })
+    nav = back(nav)
+  action removeWork:
+    putWork(work with { erased: true })
+    nav = reset(nav, "/")
+  action close:
+    nav = back(nav)
+  view:
+    column navigationBar="none" navigationPresentation="modal" width="100%" height="100%":
+      Sheet(title="作品の設定", done="できた", off=false, on=close, close=close):
+        NameField(label="作品の名前", name=work.name, on=rename)
+        NameField(label="見ている図の名前", name=chart.name, on=renameChart)
+        column gap=8:
+          Stepper(label="マスの高さ（幅を100とした時）", value=round(work.ratio * 100), unit="", least=50, most=130, on=setRatio, id="ratio")
+          Quiet(words="編んだゲージに近づけると、できあがりと同じ形に見えます。")
+        column border-radius="radius.card" background-color="panel.raised" border-width=1 border-color="rule":
+          Switch(label="糸の色に印を重ねる", note="白黒で印刷しても、糸を見分けられます。", value=work.marks, on=setMarks, id="marks")
+        row gap=12:
+          Key(label=`「${chart.name}」を消す`, on=removeChart, id="remove-chart", off=(work.charts.length < 2))
+          Key(label="この作品を消す", on=removeWork, id="remove-work")

@@ -1,0 +1,58 @@
+use { Chart, Work } from "../chart/work.contract"
+use { usedSymbols } from "../chart/work.contract"
+use { sheetOf } from "../chart/draw.contract"
+use { sentences } from "../chart/fabric.contract"
+use { nameOf } from "../chart/symbol.contract"
+use { ChartSheet } from "../ui/chart.contract"
+use { Key, Switch, Quiet } from "../ui/controls.contract"
+use { Sheet } from "./new.contract"
+
+// 書き出し。紙の見え方を先に見せる。ファイルにする所は、まだ Swift で作っていない
+
+component Export(id: string):
+  inject:
+    work: Work
+    chart: Chart
+  state all = false
+  state numbers = true
+  state legend = true
+  state words = true
+  derive charts = all ? work.charts : [chart]
+  action setAll(on: bool):
+    all = on
+  action setNumbers(on: bool):
+    numbers = on
+  action setLegend(on: bool):
+    legend = on
+  action setWords(on: bool):
+    words = on
+  action close:
+    nav = back(nav)
+  view:
+    column navigationBar="none" navigationPresentation="modal" width="100%" height="100%":
+      Sheet(title="書き出し", done="PDF にする", off=true, on=close, close=close):
+        row gap=8:
+          Key(label="見ている図だけ", on=setAll(false), id="this", chosen=!all)
+          Key(label="全部の図", on=setAll(true), id="all", chosen=all)
+        column border-radius="radius.card" background-color="panel.raised" border-width=1 border-color="rule":
+          Switch(label="段と目の数字", note="", value=numbers, on=setNumbers, id="numbers")
+          Switch(label="記号の説明", note="", value=legend, on=setLegend, id="legend")
+          Switch(label="編み方の文章", note="", value=words, on=setWords, id="words")
+        Quiet(words="PDF にする所は、まだ作っていません。ここでは紙の見え方だけを確かめられます。")
+        for shown in charts key=shown.id:
+          Paper(work=work, chart=shown, numbers=numbers, legend=legend, words=words)
+
+component Paper(work: Work, chart: Chart, numbers: bool, legend: bool, words: bool):
+  derive fabric = chart.now.fabric
+  derive whole = sheetOf(fabric.rows, fabric.right, work.ratio, 1)
+  derive sheet = sheetOf(fabric.rows, fabric.right, work.ratio, min(0.6, 480 / max(1, whole.columns * whole.wide)))
+  view:
+    column gap=16 padding=32 background-color="paper" border-width=1 border-color="rule" align-items="center":
+      text `${work.name}　${chart.name}` font-size=17 font-weight=600 color="ink"
+      ChartSheet(fabric=fabric, sheet=sheet, yarns=work.yarns, marks=work.marks)
+      if legend:
+        text usedSymbols(fabric).map(s => nameOf(s)).join("、") font-size=12 color="ink" line-height=1.6
+      if words:
+        column gap=2 width="100%":
+          for sentence, i in sentences(fabric.rows) key=i:
+            text sentence font-size=12 color="ink" line-height=1.6

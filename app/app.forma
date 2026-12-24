@@ -14,8 +14,12 @@ theme
   chosen.on = light-dark(#ffffff, #0e1a2a)  pair=chosen
   alert = light-dark(#a93f1b, #ff9b73)  pair=paper
   alert.wash = light-dark(#fbeae3, #43281c)
-  yarn.red = light-dark(#e7b0a4, #8a4a3e)
-  yarn.blue = light-dark(#a9c3e6, #3c5a85)
+  yarn.ai = light-dark(#a9c3e6, #35527a)
+  yarn.karashi = light-dark(#ecd38a, #6e5a20)
+  yarn.fuji = light-dark(#d3c4e6, #574a70)
+  yarn.momo = light-dark(#f1bfc4, #7a4249)
+  yarn.wakaba = light-dark(#bcd9ab, #43623a)
+  yarn.sumi = light-dark(#b9bfc5, #565e66)
   AccentColor = light-dark(#1f4e8c, #8ab8f2)
   radius.key = 10px
   radius.card = 14px

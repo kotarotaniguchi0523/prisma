@@ -1,0 +1,66 @@
+use { Symbol } from "./symbol.contract"
+use { Row, Stitch, Notice, rowAt, stitchesAt, noticesAt } from "./fabric.contract"
+use { At, Block, Fabric, Side, Step, balanceOf } from "./shape.contract"
+use { startOf, placed } from "./placement.contract"
+
+// 編集画面で、いま何をしているか。app-state/tools-knitting.sou の「していること」にあたる。
+// 段は番号でなく、段のいちばん右の目の名札で覚える。くり返した模様に段を差し込むと、番号がずれるため
+
+enum Doing =
+  Drawing
+  | Dyeing(yarn: number)
+  | Sketching
+  | Enclosing
+  | Enclosed(block: Block)
+  | Placing(block: Block, copying: bool)
+  | RowPicked(stitch: number)
+  | Shaping(side: Side)
+  | TornPicked(row: number, column: number)
+  | Noticed(stitch: number)
+
+// 左の道具のうち、どれを選んでいることになるか
+enum Tool = Symbols | Yarns | Sketch | Range | EdgeShape
+fn toolOf(doing: Doing) -> Tool = match doing {
+  case Drawing => Tool.Symbols,
+  case Dyeing(yarn) => Tool.Yarns,
+  case Sketching => Tool.Sketch,
+  case Enclosing => Tool.Range,
+  case Enclosed(block) => Tool.Range,
+  case Placing(block, copying) => Tool.Range,
+  case Shaping(side) => Tool.EdgeShape,
+  case RowPicked(stitch) => Tool.Symbols,
+  case TornPicked(row, column) => Tool.Symbols,
+  case Noticed(stitch) => Tool.Symbols,
+}
+
+// 名札の目がある段の番号。見つからなければ 0
+fn rowOfStitch(rows: Row[], stitch: number) -> number = rows.map((r, i) => r.stitches.slice(0, 1).some(s => s.id == stitch) ? i + 1 : 0).filter(n => n > 0).at(0) ?? 0
+fn handleOf(rows: Row[], number: number) -> number = stitchesAt(rows, number - 1).at(0)?.id ?? 0
+
+fn stitchAt(fabric: Fabric, at: At) -> Stitch? = rowAt(fabric.rows, at.row - 1).map(r => placed(r, startOf(fabric.right, at.row))).flat().filter(p => at.column >= p.column && at.column < p.column + p.width).map(p => p.stitch).at(0)
+
+// 端の数字を作っている途中。決めるまでは、編み地を変えない
+type Draft = { right: Step[], left: Step[], keep: number }
+fn emptyDraft() -> Draft = Draft(right=[], left=[], keep=1)
+fn draftSteps(draft: Draft, side: Side) -> Step[] = side == Side.Right ? draft.right : draft.left
+fn withSteps(draft: Draft, side: Side, steps: Step[]) -> Draft = side == Side.Right ? draft with { right: steps } : draft with { left: steps }
+
+// === 注意の直し方 ===
+
+// 目数が合わない段の、直し方の案。輪が足りなければ減らし目の相手に掛け目を、余れば掛け目の相手に2目一度を足す
+type Remedy = { name: string, note: string, row: number, columns: number[], symbol: Symbol }
+
+fn remedies(fabric: Fabric, number: number) -> Remedy[]:
+  let cells = rowAt(fabric.rows, number - 1).map(r => placed(r, startOf(fabric.right, number))).flat()
+  let missing = sum(noticesAt(fabric.rows, number - 1).map(n => n.used - n.made))
+  let uneven = cells.filter(p => missing > 0 ? balanceOf(p.stitch) > 0 : balanceOf(p.stitch) < 0)
+  // 注意の数だけ、右から直す
+  let chosen = uneven.slice(0, max(missing, -1 * missing))
+  let balanced = !chosen.isEmpty() && sum(chosen.map(p => balanceOf(p.stitch))) == missing
+  let plains = cells.filter(p => p.stitch.symbol == Symbol.Knit || p.stitch.symbol == Symbol.Purl).map(p => p.column)
+  let partners = chosen.map(p => [p.column + 1, p.column - 1].filter(c => plains.includes(c)).slice(0, 1)).flat()
+  let paired = balanced && partners.length == chosen.length ? [missing > 0 ? Remedy(name="掛け目を足す", note="減らした目のとなりで増やし、目数を保ちます", row=number, columns=partners, symbol=Symbol.YarnOver) : Remedy(name="2目一度を足す", note="増やした目のとなりで減らし、目数を保ちます", row=number, columns=partners, symbol=Symbol.K2tog)] : []
+  let undone = balanced ? [Remedy(name="表目に戻す", note=missing > 0 ? "減らし目をやめます" : "増し目をやめます", row=number, columns=chosen.map(p => p.column), symbol=Symbol.Knit)] : []
+  paired.concat(undone)
+
+fn noticeWords(notice: Notice) -> string = notice.used > notice.made ? `下の段の目は${notice.made}目ですが、この段は${notice.used}目を使います。${notice.used - notice.made}目足りません。` : `下の段の目は${notice.made}目ですが、この段は${notice.used}目しか使いません。${notice.made - notice.used}目余ります。`
