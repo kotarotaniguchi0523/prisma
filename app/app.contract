@@ -1,5 +1,7 @@
 use { Edit, Job, started, advanced, finished, result } from "./chart/edit.contract"
-use { Chart, Work, shownChart, edited, samples, newWork, withChart, nextChartId, castOnly, chartOf } from "./chart/work.contract"
+use Chart, Work, shownChart, edited, newWork, withChart, nextChartId, castOnly, chartOf, cardOf from "./chart/work.contract"
+use { samples } from "./chart/samples.contract"
+use { At } from "./chart/shape.contract"
 use { WorkList } from "./screens/list.contract"
 use { Editor } from "./screens/editor.contract"
 use { NewWork, NewChart } from "./screens/new.contract"
@@ -29,10 +31,14 @@ fn receiving(work: Work, done: Working) -> Work:
 component App:
   state works = samples()
   state working: Working? = none
+  // ペンの線が、いま通っているマス。編集画面に置くと、ペンが動くたびに画面を全部描き直すので、ここに置く
+  state trail: At[] = []
 
   derive openId = parseNumber(params(nav, "id").at(0) ?? "") ?? 0
   derive work = works.filter(w => w.id == openId).concat(works).at(0) ?? newWork(0, "", castOnly(1))
   derive chart = shownChart(work)
+  // 部品の中の derive は、読むたびに計算し直される。大きい図の見本が遅くならないように、ここで求めておく
+  derive cards = works.filter(w => !w.erased).map(w => cardOf(w))
   derive busy = working != none
 
   action putWork(changed: Work):
@@ -54,6 +60,8 @@ component App:
   // 反転した図は、同じ作品に新しい図として足す（仮決め60）。下書きは、向きが合わなくなるので写さない
   action flipChart:
     begin(Working(job=started(Edit.FlipAll, chart.now.fabric), work=work.id, into=chartOf(nextChartId(work), `${chart.name}（反転）`, chart.now.fabric), fresh=true))
+  action follow(cells: At[]):
+    trail = cells
   action keepWorking:
     match working:
       case some(w)
@@ -75,9 +83,12 @@ component App:
 
   provide:
     works
+    cards
     work
     chart
     busy
+    trail
+    follow
     putWork
     putChart
     flipChart

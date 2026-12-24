@@ -1,5 +1,11 @@
 // どの画面でも使う部品。押せるものは、縦横とも44以上にする。
 
+// 編集画面の置き方。上の帯、左の道具、道具の中身、下の欄
+fn barTall() -> number = 56
+fn toolsWide() -> number = 72
+fn paletteWide() -> number = 152
+fn panelTall() -> number = 136
+
 style Middle:
   display="flex"  align-items="center"  justify-content="center"
 

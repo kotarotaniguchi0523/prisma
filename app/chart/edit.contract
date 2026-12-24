@@ -1,7 +1,7 @@
 use { Symbol, cellsWide } from "./symbol.contract"
 use { Stitch, Row, Spot, plain, reversed, rowAt, stitchesAt, knitOver, loopsOf, reconnected, turned, filled, castOn, many, markOf, repeatIn } from "./fabric.contract"
 use { Edge, Step, edgeOf, At, Block, Repeat, Fabric, cutRow, cutCells, aligned, unfit, rowsOf, spotWithin } from "./shape.contract"
-use { Cell, cellsOf, startOf } from "./placement.contract"
+use Cell, cellsOf, startOf, arranged, placed from "./placement.contract"
 use { mirroredPart, mirroredStitch, mirroredLeft, mirroredRight } from "./mirror.contract"
 
 // 編み地の直し。domain の ranges.sou、rows.sou、repeat.sou、mirror.sou、edges.sou にあたる。
@@ -36,14 +36,14 @@ fn turnoutsAt(edit: Edit, fabric: Fabric, number: number) -> Turnout[]:
 // いちばん上の段から、往復編みで表目の段を足していった時の number 段め（仮決め61）
 fn plainOver(fabric: Fabric, number: number) -> Row:
   let last = fabric.rows.at(-1) ?? castOn(1, 1)
-  filled(turnedBy(last, number - fabric.rows.length), many(Symbol.Knit, loopsOf(last).length).map((s, i) => plain(fabric.nextId + number * 1000 + 500 + i, s)))
+  filled(turnedBy(last, number - fabric.rows.length) with { id: fabric.nextId + number * 1000 }, many(Symbol.Knit, loopsOf(last).length).map((s, i) => plain(fabric.nextId + number * 1000 + 500 + i, s)))
 fn topped(edit: Edit, row: Row, number: number) -> Turnout[] = match edit {
   case Shape(right, left, height) => [Turnout(row=cutRow(row, number, right, left, (row.stitches.at(0)?.id ?? 0) - 500), changed=true)],
   case _ => [Turnout(row=row, changed=true)],
 }
 
 fn turnoutsOf(edit: Edit, fabric: Fabric, row: Row, number: number, firstId: number) -> Turnout[] = match edit {
-  case Dye(targets, yarn) => [Turnout(row=dyedRow(row, targets, number, startOf(fabric.right, number), yarn), changed=false)],
+  case Dye(targets, yarn) => [Turnout(row=dyedRow(row, targets, number, yarn), changed=false)],
   case TurnRow(target) => [Turnout(row=number == target ? turned(row) : row, changed=false)],
   case InsertRow(rows, marks) => inserted(renumbered(turnedBy(row, countBelow(rows, number)), marks, 1), rows.includes(number), firstId),
   case RemoveRow(rows, marks) => rows.includes(number) ? [] : [Turnout(row=renumbered(turnedBy(row, countBelow(rows, number)), marks, -1), changed=rows.includes(number - 1))],
@@ -51,7 +51,7 @@ fn turnoutsOf(edit: Edit, fabric: Fabric, row: Row, number: number, firstId: num
   case Shape(right, left, height) => cutCells(right, number) + cutCells(left, number) == 0 ? [Turnout(row=row, changed=false)] : [Turnout(row=cutRow(row, number, right, left, firstId), changed=true)],
   case Grow(rows) => [Turnout(row=row, changed=false)],
   case FlipAll => [],
-  case _ => rewritten(row, targetsOf(edit, fabric, row, number), number, startOf(fabric.right, number), firstId).map(t => t with { row: tiledBy(edit, fabric, t.row, number) }),
+  case _ => rewritten(row, targetsOf(edit, fabric, row, number), number, firstId).map(t => t with { row: tiledBy(edit, fabric, t.row, number) }),
 }
 
 // === 1段の一部を置き換える ===
@@ -69,10 +69,10 @@ fn covering(targets: Target[], cell: Cell, column: number) -> Target[] = targets
 fn placeIn(target: Target, cell: Cell, column: number) -> number = target.mark < 10000 ? column : target.mark == cell.stitch.spot.mark ? cell.stitch.spot.column + cell.nth : 0
 fn targetsFor(targets: Target[], row: Row, number: number) -> Target[] = targets.filter(t => t.mark == number || row.marks.includes(t.mark))
 
-fn rewritten(row: Row, targets: Target[], number: number, start: number, firstId: number) -> Turnout[]:
+fn rewritten(row: Row, targets: Target[], number: number, firstId: number) -> Turnout[]:
   let here = targetsFor(targets, row, number)
   let own = here.isEmpty() ? [] : cellsOf(row.stitches)
-  let laid = own.map((c, p) => covering(here, c, start + p).map(t => contentIn(t, placeIn(t, c, start + p) - t.first)).flat().concat([c]).slice(0, 1)).flat()
+  let laid = own.map((c, p) => covering(here, c, row.start + p).map(t => contentIn(t, placeIn(t, c, row.start + p) - t.first)).flat().concat([c]).slice(0, 1)).flat()
   [here.isEmpty() ? Turnout(row=row, changed=false) : Turnout(row=filled(row, laid.map((c, p) => stitchFrom(laid, c, p, own.slice(p, p + 1), firstId)).flat()), changed=true)]
 
 // 置いた後のマスを、また目に戻す。under は、そのマスにもともとあった目
@@ -88,13 +88,13 @@ fn leftOver(stitch: Stitch, under: Cell, cell: Cell) -> Stitch = cell.stitch.id 
 fn named(cell: Cell, id: number) -> Stitch = cell.nth == 0 ? cell.stitch : cell.stitch with { id: id, parents: [], spot: spotWithin(cell.stitch, cell.nth) }
 
 // 編み方はそのままで、目に印を付けたり外したりする
-fn touched(row: Row, targets: Target[], number: number, start: number) -> bool[]:
+fn touched(row: Row, targets: Target[], number: number) -> bool[]:
   let here = targetsFor(targets, row, number)
   let cells = here.isEmpty() ? [] : cellsOf(row.stitches)
-  let hits = cells.map((c, p) => !covering(here, c, start + p).isEmpty())
+  let hits = cells.map((c, p) => !covering(here, c, row.start + p).isEmpty())
   cells.map((c, p) => c.nth == 0 ? [hits.slice(p, p + cellsWide(c.stitch.symbol)).some(h => h)] : []).flat()
-fn dyedRow(row: Row, targets: Target[], number: number, start: number, yarn: number) -> Row:
-  let hits = touched(row, targets, number, start)
+fn dyedRow(row: Row, targets: Target[], number: number, yarn: number) -> Row:
+  let hits = touched(row, targets, number)
   row with { stitches: row.stitches.map((s, i) => hits.at(i) == some(true) ? s with { yarn: yarn } : s) }
 // 切れた記号の印を外して、今の記号に決める
 
@@ -112,7 +112,7 @@ fn runsOf(fabric: Fabric, cells: At[]) -> Run[]:
   let heads = range(sorted.length).filter(i => i == 0 || floor((sorted.at(i) ?? 0) / 1000) != floor((sorted.at(i - 1) ?? 0) / 1000))
   joinedRuns(distinct(heads.map((head, k) => keysAt(fabric, floor((sorted.at(head) ?? 0) / 1000), sorted.slice(head, heads.at(k + 1) ?? sorted.length))).flat()))
 fn keysAt(fabric: Fabric, number: number, keys: number[]) -> number[]:
-  let start = startOf(fabric.right, number)
+  let start = startOf(fabric, number)
   let own = cellsOf(stitchesAt(fabric.rows, number - 1))
   keys.map(key => key % 1000 < start ? [] : own.slice(key % 1000 - start, key % 1000 - start + 1).map(c => keyOf(c, number, key % 1000))).flat()
 // 模様か編み地のどのマスかを、並べ替えられる1つの数にしたもの
@@ -132,7 +132,7 @@ fn symbolRun(run: Run, limit: Run, width: number) -> Run[]:
   let first = min(run.first, limit.last - count * width + 1)
   count < 1 ? [] : [Run(mark=run.mark, first=first, last=first + count * width - 1)]
 // そこに置ける、いちばん右と左のマス
-fn limitOf(fabric: Fabric, mark: number) -> Run = mark < 10000 ? Run(mark=mark, first=startOf(fabric.right, mark), last=startOf(fabric.right, mark) + sum(rowAt(fabric.rows, mark - 1).map(r => r.width)) - 1) : Run(mark=mark, first=1, last=sum(fabric.repeats.filter(r => r.id == repeatIn(mark)).map(r => r.columns)))
+fn limitOf(fabric: Fabric, mark: number) -> Run = mark < 10000 ? Run(mark=mark, first=startOf(fabric, mark), last=startOf(fabric, mark) + sum(rowAt(fabric.rows, mark - 1).map(r => r.width)) - 1) : Run(mark=mark, first=1, last=sum(fabric.repeats.filter(r => r.id == repeatIn(mark)).map(r => r.columns)))
 
 // === 囲んだ所を直す ===
 
@@ -144,7 +144,7 @@ fn blockOf(cells: At[]) -> Block:
 
 // 囲んだ1段の中身。囲みの端で欠けた交差は、表目にする
 fn piece(fabric: Fabric, block: Block, number: number) -> Stitch[]:
-  let first = block.column - startOf(fabric.right, number)
+  let first = block.column - startOf(fabric, number)
   let cells = cellsOf(stitchesAt(fabric.rows, number - 1)).slice(max(0, first), max(0, first + block.columns))
   cells.map((c, p) => stitchFrom(cells, c, p, [c], 0)).flat()
 
@@ -178,7 +178,7 @@ fn pieceOf(fabric: Fabric, block: Block, number: number, content: Content) -> Ce
   content == Content.Bare ? contentOf(Symbol.Knit, 1) : cellsOf((content == Content.Flipped ? flipped(stitches) : stitches).map(s => s with { id: -1 - s.id }))
 
 fn runsAt(fabric: Fabric, number: number, column: number, columns: number) -> Run[]:
-  let start = startOf(fabric.right, number)
+  let start = startOf(fabric, number)
   joinedRuns(cellsOf(stitchesAt(fabric.rows, number - 1)).slice(max(0, column - start), max(0, column + columns - start)).map((c, i) => keyOf(c, number, max(column, start) + i)))
 fn targetsAt(fabric: Fabric, number: number, column: number, columns: number, content: Cell[]) -> Target[]:
   let runs = runsAt(fabric, number, column, columns)
@@ -187,7 +187,7 @@ fn targetsAt(fabric: Fabric, number: number, column: number, columns: number, co
 
 // くり返しにした所の目に、模様のどこかを書き込む
 fn tiledBy(edit: Edit, fabric: Fabric, row: Row, number: number) -> Row = match edit {
-  case RepeatBlock(block, across, up) => number < block.row || number >= block.row + block.rows * up ? row : filled(row, cellsOf(row.stitches).map((c, p) => c.nth > 0 ? [] : [spotted(c.stitch, startOf(fabric.right, number) + p - block.column, block.columns, across, markOf(nextRepeat(fabric), (number - block.row) % block.rows + 1))]).flat()),
+  case RepeatBlock(block, across, up) => number < block.row || number >= block.row + block.rows * up ? row : filled(row, cellsOf(row.stitches).map((c, p) => c.nth > 0 ? [] : [spotted(c.stitch, row.start + p - block.column, block.columns, across, markOf(nextRepeat(fabric), (number - block.row) % block.rows + 1))]).flat()),
   case _ => row,
 }
 fn spotted(stitch: Stitch, offset: number, columns: number, across: number, mark: number) -> Stitch = offset < 0 || offset >= columns * across ? stitch : stitch with { spot: Spot(mark=mark, column=offset % columns + 1) }
@@ -204,10 +204,12 @@ fn refusalOf(fabric: Fabric, edit: Edit) -> string = match edit {
 fn stampRefusal(fabric: Fabric, block: Block, to: At) -> string = !fits(fabric, block, cornerOf(block), 1, 1) ? "囲みが、編み地からはみ出しています。" : to.row < 2 ? "作り目の段には置けません。" : !fits(fabric, block, to, 1, 1) ? "ここには収まりません。" : overlapping(fabric, block, to) ? "くり返した模様の、同じ所を2回含んでいます。1模様ぶんまでにしてください。" : ""
 fn fits(fabric: Fabric, block: Block, to: At, across: number, up: number) -> bool = to.row + block.rows * up - 1 <= fabric.rows.length && range(block.rows * up).every(v => fitsRow(fabric, to.row + v, to.column, to.column + block.columns * across - 1))
 fn fitsRow(fabric: Fabric, number: number, first: number, last: number) -> bool = first >= limitOf(fabric, number).first && last <= limitOf(fabric, number).last
-// 1模様の同じ位置を2度直すと、どちらを残すか決められない（仮決め52）
+// 1模様の同じ位置を2度直すと、どちらを残すか決められない（仮決め52）。同じ模様の段は、いちばん下の1つだけを見る
 fn overlapping(fabric: Fabric, block: Block, to: At) -> bool:
-  let runs = sortBy(range(block.rows).map(v => runsAt(fabric, to.row + v, to.column, block.columns)).flat().filter(r => r.mark >= 10000), r => r.mark * 1000 + r.first)
-  runs.some((r, i) => i > 0 && runs.slice(i - 1, i).some(before => before.mark == r.mark && before.last >= r.first))
+  let marks = fabric.rows.slice(to.row - 1, to.row - 1 + block.rows).map(r => r.marks)
+  let all = marks.flat()
+  range(marks.length).filter(v => !marks.slice(0, v).some(m => some(m) == marks.at(v))).some(v => twiceIn(runsAt(fabric, to.row + v, to.column, block.columns).filter(r => r.mark >= 10000), all))
+fn twiceIn(runs: Run[], marks: number[]) -> bool = runs.some((r, i) => marks.filter(m => m == r.mark).length > 1 || runs.slice(0, i).some(e => e.mark == r.mark && e.first <= r.last && e.last >= r.first))
 
 // === 段を差し込む、消す ===
 
@@ -215,8 +217,8 @@ fn overlapping(fabric: Fabric, block: Block, to: At) -> bool:
 fn marksAt(fabric: Fabric, number: number) -> number[] = rowAt(fabric.rows, number - 1).map(r => r.marks).flat()
 
 // 同じ模様の中で、marks より上の段の目は、模様の何段めかも変わる
-fn renumbered(row: Row, marks: number[], delta: number) -> Row = row.marks.some(m => marks.some(e => above(m, e))) ? filled(row, row.stitches.map(s => marks.some(e => above(s.spot.mark, e)) ? s with { spot: s.spot with { mark: s.spot.mark + delta } } : s)) : row
-fn above(mark: number, edited: number) -> bool = repeatIn(mark) == repeatIn(edited) && mark > edited
+fn renumbered(row: Row, marks: number[], delta: number) -> Row = row.marks.some(m => marks.some(e => higher(m, e))) ? filled(row, row.stitches.map(s => marks.some(e => higher(s.spot.mark, e)) ? s with { spot: s.spot with { mark: s.spot.mark + delta } } : s)) : row
+fn higher(mark: number, edited: number) -> bool = repeatIn(mark) == repeatIn(edited) && mark > edited
 
 // 選んだ段のすぐ上に、地糸の表目の段を差し込む（仮決め59）
 fn inserted(row: Row, here: bool, firstId: number) -> Turnout[] = [Turnout(row=row, changed=false)].concat(here ? [Turnout(row=knitOver(row, firstId), changed=true)] : [])
@@ -314,7 +316,7 @@ fn result(job: Job) -> Fabric:
     case _ => base,
   }
   // 目が1つも残っていない模様は、もうくり返しではない
-  next with { repeats: next.repeats.filter(r => rows.some(row => row.marks.some(m => repeatIn(m) == r.id))) }
+  arranged(next with { repeats: next.repeats.filter(r => rows.some(row => row.marks.some(m => repeatIn(m) == r.id))) })
 
 fn shiftedAll(fabric: Fabric, rows: number[], marks: number[], delta: number) -> Fabric = fabric with {
   right: shifted(fabric.right, rows, delta),
@@ -330,6 +332,8 @@ fn applied(edit: Edit, fabric: Fabric) -> Fabric:
   let job = Job(edit=edit, source=fabric, done=[], first=1, next=1, last=heightOf(edit, fabric.rows.length))
   result(job with { done: workedRows(edit, fabric, 1, job.last) })
 
-fn tornIn(fabric: Fabric, block: Block) -> bool = range(block.rows).some(r => piece(fabric, block, block.row + r).some(s => s.torn != none))
+// 切れた記号のある段だけを、マスまで調べる
+fn tornIn(fabric: Fabric, block: Block) -> bool = fabric.rows.slice(block.row - 1, block.row - 1 + block.rows).filter(r => r.stitches.some(s => s.torn != none)).some(r => placed(r).some(p => p.stitch.torn != none && p.column >= block.column && p.column < block.column + block.columns))
 
+// 切れた記号を、いまの表目のままに決める。そのマスだけに、表目を描き直すのと同じ
 fn settle(at: At) -> Edit = Edit.Draw([Target(mark=at.row, first=at.column, last=at.column, content=contentOf(Symbol.Knit, 0))])

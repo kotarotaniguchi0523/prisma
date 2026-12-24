@@ -2,7 +2,7 @@ use { Symbol, nameOf, cellsWide } from "../chart/symbol.contract"
 use { glyphOf } from "../chart/draw.contract"
 use { Yarn, nextYarn } from "../chart/work.contract"
 use { tintOf } from "./chart.contract"
-use { Key, Middle, Choice } from "./controls.contract"
+use Key, Middle, Choice, paletteWide from "./controls.contract"
 
 // 選んだ道具の中身。記号は、編む人が考える「何をするか」の順に並べる
 
@@ -19,7 +19,7 @@ fn groups() -> Group[] = [
 component Palette(gap: number):
   slot
   view:
-    column width=152 flex-shrink=0 box-sizing="border-box" background-color="panel" border-right-style="solid" border-right-width=1 border-right-color="rule":
+    column width=paletteWide() flex-shrink=0 box-sizing="border-box" background-color="panel" border-right-style="solid" border-right-width=1 border-right-color="rule":
       scroll flex=1 min-height=0:
         column padding="12px 8px 24px" gap=gap:
           children

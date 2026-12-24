@@ -2,24 +2,33 @@
 # Linux の Exact で画面を映して、画像に撮る。
 #   tools/preview.sh build                 アプリを作り直す
 #   tools/preview.sh shot URL OUT [操作…]  URL を開き、操作をしてから撮る
+# 作り直す時の DARK=1 は暗い画面、SIZE=820x1180 は縦向き。撮る時も同じ SIZE を渡す。
 # 操作は xdotool の引数を1つの文字列で渡す。例: "mousemove 600 400 click 1"（座標は、枠のぶん右へ4、下へ51 ずれる）
 # Linux 版は、状態で変わる線（path の d）と、シートで開く画面を断る。
 # 線は linux-preview.patch を当てた Exact で描き、シートの指定はここで外す。見た目の確認だけに使い、iPad 版とは別に扱う。
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 exact=${EXACT_LINUX:-/root/exact/target/host-dev/exact}
-work=/tmp/amizu-preview
+work=${WORK:-/tmp/amizu-preview}
 size=${SIZE:-1180x820}
+# 写しの1行を置き換える。元の行が変わっていたら、だまって通さずに止める
+swap() { python3 -c 'import sys
+path, old, new = sys.argv[1:]
+text = open(path).read()
+if old not in text: sys.exit(f"{path} に、置き換える行がない: {old}")
+open(path, "w").write(text.replace(old, new))' "$work/app/$1" "$2" "$3"; }
 case $1 in
   build)
     # target は残す。消すと、部品の組み立てに毎回何分もかかる
     mkdir -p "$work/app"; find "$work/app" -mindepth 1 -maxdepth 1 ! -name target -exec rm -rf {} +
     cp -r "$here/app/." "$work/app/"
-    sed -i 's/ navigationPresentation="modal"//' "$work"/app/screens/*.contract
+    swap ui/controls.contract ' navigationPresentation="modal"' ''
     # ペンの面のような自作の部品と、スイッチは、Linux では一緒に使えない。スイッチは絵だけにする
-    sed -i 's/input type="checkbox" switch checked=value change=on aria-label=label testId=id/box width=51 height=31 border-radius=16 background-color=(value ? "chosen" : "rule.strong")/' "$work/app/ui/controls.contract"
+    swap ui/controls.contract 'input type="checkbox" switch checked=value change=on aria-label=label testId=id' 'box width=51 height=31 border-radius=16 background-color=(value ? "chosen" : "rule.strong")'
     # Linux 版は、窓の大きさを聞けない。画像と同じ大きさだと答えておく
-    sed -i "s/resource screen = exactViewport() as shape Screen/derive screen = Screen(width=${size%x*}, height=${size#*x})/" "$work/app/screens/editor.contract"
+    swap screens/editor.contract 'resource screen = exactViewport() as shape Screen' "derive screen = Screen(width=${size%x*}, height=${size#*x})"
+    # DARK=1 なら、暗い画面の色だけで作る
+    if [ -n "${DARK:-}" ]; then sed -i -E 's/light-dark\([^,]+, *([^)]+)\)/light-dark(\1, \1)/' "$work/app/app.forma"; fi
     cd "$work/app" && CARGO_PROFILE_DEV_OPT_LEVEL=2 "$exact" dev linux --once | sed -n 's/^Run //p' > "$work/program"
     cat "$work/program" ;;
   shot)

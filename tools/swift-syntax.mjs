@@ -1,7 +1,8 @@
-// SwiftLint と swiftc をここに入れられないので、構文だけを tree-sitter で確かめる。型や規則は Mac で確かめる
+// SwiftLint と swiftc をここに入れられないので、構文だけを tree-sitter で確かめる。型や規則は Mac で確かめる。
+// 先に、どこかのフォルダーで npm install tree-sitter tree-sitter-swift をして、その場所を PARSERS で渡す
 import { createRequire } from "module";
 import fs from "fs";
-const req = createRequire("/tmp/swifttools/diff/");
+const req = createRequire(`${process.env.PARSERS ?? "/tmp/swifttools/diff"}/`);
 const Parser = req("tree-sitter");
 const parser = new Parser();
 parser.setLanguage(req("tree-sitter-swift"));

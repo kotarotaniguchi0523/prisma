@@ -22,10 +22,10 @@ type Block = { row: number, column: number, rows: number, columns: number }
 // 1模様の大きさ。どの目がどの模様から来たかは、目が spot で覚えている
 type Repeat = { id: number, rows: number, columns: number }
 
-// nextId は、次に作る目の名札。1段ごとに 1000 ずつ使う
-type Fabric = { rows: Row[], right: Edge, left: Edge, repeats: Repeat[], nextId: number }
+// nextId は、次に作る目の名札。1段ごとに 1000 ずつ使う。columns は、いちばん広い所までのマスの数
+type Fabric = { rows: Row[], columns: number, right: Edge, left: Edge, repeats: Repeat[], nextId: number }
 
-fn fabricOf(rows: Row[], nextId: number) -> Fabric = Fabric(rows=rows, right=straightEdge(), left=straightEdge(), repeats=[], nextId=nextId)
+fn fabricOf(rows: Row[], nextId: number) -> Fabric = Fabric(rows=rows, columns=sortBy(rows.map(r => r.width), n => n).at(-1) ?? 1, right=straightEdge(), left=straightEdge(), repeats=[], nextId=nextId)
 
 fn stepLabel(step: Step) -> string = match step {
   case Narrow(every, count, times) => `${every}-${count}-${times}`,

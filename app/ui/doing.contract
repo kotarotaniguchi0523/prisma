@@ -1,0 +1,47 @@
+use { At, Block, Side, Step } from "../chart/shape.contract"
+
+// 編集画面で、いま何をしているか。app-state/tools-knitting.sou の「していること」にあたる。
+// 段は番号でなく、段の名札で覚える。くり返した模様に段を差し込むと、番号がずれるため
+
+enum Doing =
+  Drawing
+  | Dyeing(yarn: number)
+  | Sketching
+  | Enclosing
+  | Enclosed(block: Block)
+  | Placing(block: Block, copying: bool)
+  | RowPicked(row: number)
+  | Shaping(side: Side)
+  | TornPicked(at: At)
+  | Noticed(row: number)
+
+// 左の道具のうち、どれを選んでいることになるか
+enum Tool = Symbols | Yarns | Sketch | Range | EdgeShape
+fn toolOf(doing: Doing) -> Tool = match doing {
+  case Drawing => Tool.Symbols,
+  case Dyeing(yarn) => Tool.Yarns,
+  case Sketching => Tool.Sketch,
+  case Enclosing => Tool.Range,
+  case Enclosed(block) => Tool.Range,
+  case Placing(block, copying) => Tool.Range,
+  case Shaping(side) => Tool.EdgeShape,
+  case RowPicked(row) => Tool.Symbols,
+  case TornPicked(at) => Tool.Symbols,
+  case Noticed(row) => Tool.Symbols,
+}
+
+// 取り消した後にすること。段や囲みはもう無いかもしれないので、選ぶのをやめる。選んだ道具は変えない
+fn afterUndo(doing: Doing) -> Doing = match doing {
+  case Enclosed(block) => Doing.Enclosing,
+  case Placing(block, copying) => Doing.Enclosing,
+  case RowPicked(row) => Doing.Drawing,
+  case TornPicked(at) => Doing.Drawing,
+  case Noticed(row) => Doing.Drawing,
+  case _ => doing,
+}
+
+// 端の数字を作っている途中。決めるまでは、編み地を変えない
+type Draft = { right: Step[], left: Step[], keep: number }
+fn emptyDraft() -> Draft = Draft(right=[], left=[], keep=1)
+fn draftSteps(draft: Draft, side: Side) -> Step[] = side == Side.Right ? draft.right : draft.left
+fn withSteps(draft: Draft, side: Side, steps: Step[]) -> Draft = side == Side.Right ? draft with { right: steps } : draft with { left: steps }

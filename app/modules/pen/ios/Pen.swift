@@ -28,7 +28,8 @@ private final class PenCanvas: LocalPen_PenCanvas {
   override func update(_ props: Props) {
     let next = ShownSketch(text: props.sketch, corner: corner(of: props))
     surface.corner = next.corner
-    surface.isSketching = props.mode == "sketch"
+    surface.cell = CGSize(width: props.cellWidth, height: props.cellHeight)
+    surface.isSketching = props.sketching
     surface.isErasing = props.erasing
     // 自分が送った下書きが戻ってきただけなら、描き直さない
     guard next != shownSketch else { return }
@@ -83,12 +84,14 @@ private enum PenSignal {
 private final class PenSurface: UIView, PKCanvasViewDelegate {
   var report: ((PenSignal) -> Void)?
   var corner = CGAffineTransform.identity
+  var cell = CGSize.zero
   var isSketching = false { didSet { applyMode() } }
   var isErasing = false { didSet { applyMode() } }
 
   private let sketch = PKCanvasView()
   private let stroke = StrokeRecognizer()
   private var isShowing = false
+  private var hoveredCell: Cell?
 
   init() {
     super.init(frame: .zero)
@@ -104,6 +107,7 @@ private final class PenSurface: UIView, PKCanvasViewDelegate {
 
     stroke.allowedTouchTypes = penTouchTypes
     stroke.report = { [weak self] signal in self?.report?(signal) }
+    stroke.cellAt = { [weak self] point in self?.cellAt(point) }
     addGestureRecognizer(stroke)
 
     let hover = UIHoverGestureRecognizer(target: self, action: #selector(hovered))
@@ -166,21 +170,30 @@ private final class PenSurface: UIView, PKCanvasViewDelegate {
 
   @objc private func hovered(_ recognizer: UIHoverGestureRecognizer) {
     let isNear = recognizer.state == .began || recognizer.state == .changed
-    report?(.hovered(isNear ? recognizer.location(in: self) : nil))
+    let point = isNear ? recognizer.location(in: self) : nil
+    let next = point.flatMap(cellAt)
+    // 同じマスの上にいる間は、何も変わらない
+    guard next != hoveredCell else { return }
+    hoveredCell = next
+    report?(.hovered(point))
   }
 
-  // 少し広がるたびに倍率を伝え、そこから数え直す
+  private func cellAt(_ point: CGPoint) -> Cell? { cellUnder(point, corner: corner, cell: cell) }
+
+  // 倍率を伝えるたびに図を描き直すので、1割変わるごとと、指を離した時だけ伝える
   @objc private func pinched(_ recognizer: UIPinchGestureRecognizer) {
-    guard recognizer.state == .changed || recognizer.state == .ended else { return }
-    guard abs(recognizer.scale - 1) > 0.03 else { return }
+    let isOver = recognizer.state == .ended
+    guard isOver || recognizer.state == .changed else { return }
+    guard abs(recognizer.scale - 1) > (isOver ? 0 : 0.1) else { return }
     report?(.zoomed(recognizer.scale))
     recognizer.scale = 1
   }
 }
 
-// ペン1本の線を、画面が間引いた点も含めて集める
+// ペン1本の線を、画面が間引いた点も含めて集める。残すのは、新しいマスに入った点だけ
 private final class StrokeRecognizer: UIGestureRecognizer {
   var report: ((PenSignal) -> Void)?
+  var cellAt: ((CGPoint) -> Cell?)?
   private var points: [CGPoint] = []
 
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -195,8 +208,13 @@ private final class StrokeRecognizer: UIGestureRecognizer {
 
   override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
     guard let touch = touches.first else { return }
-    points += (event.coalescedTouches(for: touch) ?? [touch]).map { $0.location(in: view) }
+    let moved = (event.coalescedTouches(for: touch) ?? [touch]).map { $0.location(in: view) }
+    let longer = moved.reduce(points) { line, point in
+      line.last.flatMap { cellAt?($0) } == cellAt?(point) ? line : line + [point]
+    }
     state = .changed
+    guard longer.count > points.count else { return }
+    points = longer
     report?(.tracing(points))
   }
 
@@ -228,6 +246,19 @@ private let fingerTouchTypes = [UITouch.TouchType.direct.rawValue as NSNumber]
   private let penTouchTypes = [UITouch.TouchType.pencil.rawValue as NSNumber]
   private let penOnlyPolicy = PKCanvasViewDrawingPolicy.pencilOnly
 #endif
+
+private struct Cell: Equatable {
+  let row: Int
+  let column: Int
+}
+
+// 編み地の右下の角から数えたマス。同じマスかどうかを比べるためだけに使う
+private func cellUnder(_ point: CGPoint, corner: CGAffineTransform, cell: CGSize) -> Cell? {
+  guard cell.width > 0, cell.height > 0 else { return nil }
+  return Cell(
+    row: Int(((corner.ty - point.y) / cell.height).rounded(.down)),
+    column: Int(((corner.tx - point.x) / cell.width).rounded(.down)))
+}
 
 private func pointsText(_ points: [CGPoint]) -> String {
   points.map { "\(rounded($0.x)),\(rounded($0.y))" }.joined(separator: " ")

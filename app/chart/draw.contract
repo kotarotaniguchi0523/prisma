@@ -1,8 +1,7 @@
-use { Symbol } from "./symbol.contract"
-use { Row, rowAt } from "./fabric.contract"
-use { Edge, At, Fabric } from "./shape.contract"
-use { Placed, placed, startOf } from "./placement.contract"
-use { Block } from "./shape.contract"
+use { Symbol, loopsMade } from "./symbol.contract"
+use { Row } from "./fabric.contract"
+use { At, Block, Edge, Fabric } from "./shape.contract"
+use { Placed, placed, startsOf } from "./placement.contract"
 
 // 記号と編み図の線。SVG の path の文字列を作る。左上が原点になるのは、ここから先だけ。
 // iPad の SVG は viewBox を後から変えられないので、拡大の倍率も、ここで座標に掛ける。
@@ -10,7 +9,9 @@ use { Block } from "./shape.contract"
 // columns と rows は、編み図全体のマスと段の数。wide と tall は、画面での1マスの幅と高さ
 type Sheet = { columns: number, rows: number, wide: number, tall: number }
 
-fn sheetOf(fabric: Fabric, ratio: number, zoom: number) -> Sheet = Sheet(columns=sortBy(fabric.rows.map((r, i) => startOf(fabric.right, i + 1) + r.width - 1), n => n).at(-1) ?? 1, rows=fabric.rows.length, wide=44 * zoom, tall=44 * ratio * zoom)
+fn sheetOf(fabric: Fabric, ratio: number, zoom: number) -> Sheet = Sheet(columns=fabric.columns, rows=fabric.rows.length, wide=44 * zoom, tall=44 * ratio * zoom)
+// 100%の紙が、width と height に収まる倍率
+fn zoomToFit(fabric: Fabric, ratio: number, width: number, height: number) -> number = min(width / sheetWide(sheetOf(fabric, ratio, 1)), height / sheetTall(sheetOf(fabric, ratio, 1)))
 
 // 編み地を囲む太い線が切れないように、紙の外側に余白を置く
 fn margin(sheet: Sheet) -> number = sheet.wide / 8
@@ -84,31 +85,26 @@ fn strand(foot: number, cy: number, move: number, purl: bool, over: bool, u: num
 
 // === 1段ぶんの線 ===
 
-type RowInk = { grid: string, tens: string, lines: string, dots: string, torn: string }
+// どれも、段の左上を原点にして描く。まとめて返すと、1つ描くたびに全部を計算し直すので、線の種類ごとに分ける
+fn rowLines(sheet: Sheet, row: Row) -> string = placed(row).filter(p => p.stitch.symbol != Symbol.BindOff).map(p => inkOf(sheet, p).line).join("")
+fn rowDots(sheet: Sheet, row: Row) -> string = placed(row).filter(p => loopsMade(p.stitch.symbol) == 0).map(p => inkOf(sheet, p).dot).join("")
+fn inkOf(sheet: Sheet, at: Placed) -> Glyph = glyphOf(at.stitch.symbol, leftOf(sheet, at.column, at.width) + sheet.wide / 2, sheet.tall / 2, sheet.wide / 44)
+// 切れた記号の印
+fn rowTorn(sheet: Sheet, row: Row) -> string = row.stitches.some(s => s.torn != none) ? placed(row).filter(p => p.stitch.torn != none).map(p => `M${n2(leftOf(sheet, p.column, p.width))} 0h${n2(sheet.wide * 0.32)}l${n2(sheet.wide * -0.32)} ${n2(sheet.wide * 0.32)}z`).join("") : ""
 
-// 段の左上を原点にして描く
-fn rowInk(sheet: Sheet, row: Row, number: number, start: number) -> RowInk:
-  let stitches = placed(row, start)
-  let u = sheet.wide / 44
-  let glyphs = stitches.map(p => glyphOf(p.stitch.symbol, leftOf(sheet, p.column, p.width) + sheet.wide / 2, sheet.tall / 2, u))
-  RowInk(
-    grid=rowGrid(sheet, stitches),
-    tens=rowTens(sheet, number, start, start + row.width),
-    lines=glyphs.map(g => g.line).join(""),
-    dots=glyphs.map(g => g.dot).join(""),
-    torn=stitches.filter(p => p.stitch.torn != none).map(p => `M${n2(leftOf(sheet, p.column, p.width))} 0h${n2(14 * u)}l${n2(-14 * u)} ${n2(14 * u)}z`).join(""))
-
-fn rowGrid(sheet: Sheet, stitches: Placed[]) -> string = `M${n2(stitches.slice(-1).map(p => leftOf(sheet, p.column, p.width)).at(0) ?? 0)} 0H${n2(stitches.slice(0, 1).map(p => leftOf(sheet, p.column, 0)).at(0) ?? 0)}${stitches.map(p => `M${n2(leftOf(sheet, p.column, p.width))} 0v${n2(sheet.tall)}`).join("")}`
+fn rowGrid(sheet: Sheet, row: Row) -> string = `M${n2(leftOf(sheet, row.start, row.width))} 0H${n2(leftOf(sheet, row.start, 0))}${placed(row).map(p => `M${n2(leftOf(sheet, p.column, p.width))} 0v${n2(sheet.tall)}`).join("")}`
 
 // 10目と10段ごとの、少し濃い線
-fn rowTens(sheet: Sheet, number: number, start: number, end: number) -> string:
+fn rowTens(sheet: Sheet, row: Row, number: number) -> string:
+  let start = row.start
+  let end = row.start + row.width
   let across = number % 10 == 0 ? `M${n2(leftOf(sheet, end, 0))} 0H${n2(leftOf(sheet, start, 0))}` : ""
   `${across}${range(max(0, floor((end - 2) / 10) + 1)).map(n => n * 10 + 1).filter(c => c > start && c < end).map(c => `M${n2(leftOf(sheet, c, 0))} 0v${n2(sheet.tall)}`).join("")}`
 
 // 地糸でない糸のマス
-fn rowDye(sheet: Sheet, row: Row, start: number, yarn: number) -> string = placed(row, start).filter(p => p.stitch.yarn == yarn).map(p => box(leftOf(sheet, p.column, p.width), 0, p.width * sheet.wide, sheet.tall)).join("")
+fn rowDye(sheet: Sheet, row: Row, yarn: number) -> string = placed(row).filter(p => p.stitch.yarn == yarn).map(p => box(leftOf(sheet, p.column, p.width), 0, p.width * sheet.wide, sheet.tall)).join("")
 // 糸の印。白黒で印刷しても見分けられるように、糸ごとに向きの違う短い線を、マスの右下に引く
-fn rowMarks(sheet: Sheet, row: Row, start: number, yarn: number) -> string = placed(row, start).filter(p => p.stitch.yarn == yarn).map(p => yarnMark(yarn, leftOf(sheet, p.column, 0) - sheet.wide * 0.2, sheet.tall * 0.8, sheet.wide / 44)).join("")
+fn rowMarks(sheet: Sheet, row: Row, yarn: number) -> string = placed(row).filter(p => p.stitch.yarn == yarn).map(p => yarnMark(yarn, leftOf(sheet, p.column, 0) - sheet.wide * 0.2, sheet.tall * 0.8, sheet.wide / 44)).join("")
 fn yarnMark(yarn: number, x: number, y: number, u: number) -> string = yarn % 3 == 0 ? `${from(x, y, -3, 0, u)}${by("h", 6, u)}` : yarn % 3 == 1 ? `${from(x, y, 0, -3, u)}${by("v", 6, u)}` : `${from(x, y, -3, 3, u)}${to(6, -6, u)}`
 fn box(x: number, y: number, width: number, height: number) -> string = `M${n2(x)} ${n2(y)}h${n2(width)}v${n2(height)}h${n2(-1 * width)}z`
 
@@ -116,8 +112,8 @@ fn box(x: number, y: number, width: number, height: number) -> string = `M${n2(x
 
 type Span = { row: number, right: number, left: number }
 
-fn outline(sheet: Sheet, rows: Row[], right: Edge) -> string:
-  let spans = rows.map((r, i) => Span(row=i + 1, right=startOf(right, i + 1), left=startOf(right, i + 1) + r.width - 1))
+fn outline(sheet: Sheet, rows: Row[]) -> string:
+  let spans = rows.map((r, i) => Span(row=i + 1, right=r.start, left=r.start + r.width - 1))
   let up = spans.map(e => `H${n2(leftOf(sheet, e.right, 0))}V${n2(topOf(sheet, e.row))}`).join("")
   let down = spans.map((e, i) => spans.at(-1 - i) ?? e).map(e => `H${n2(leftOf(sheet, e.left, 1))}V${n2(topOf(sheet, e.row) + sheet.tall)}`).join("")
   spans.isEmpty() ? "" : `M${n2(leftOf(sheet, spans.at(0)?.left ?? 1, 1))} ${n2(topOf(sheet, 0))}${up}${down}z`
@@ -125,11 +121,11 @@ fn outline(sheet: Sheet, rows: Row[], right: Edge) -> string:
 // なぞったマスと、選んだ段
 fn rowPart(sheet: Sheet, row: number, column: number, columns: number) -> string = blockBox(sheet, Block(row=row, column=column, rows=1, columns=columns))
 fn cellsBox(sheet: Sheet, cells: At[]) -> string = cells.map(c => rowPart(sheet, c.row, c.column, 1)).join("")
-fn rowBox(sheet: Sheet, rows: Row[], right: Edge, number: number) -> string = rowAt(rows, number - 1).map(r => rowPart(sheet, number, startOf(right, number), r.width)).join("")
+fn rowBox(sheet: Sheet, rows: Row[], id: number) -> string = rows.map((r, i) => r.id == id ? rowPart(sheet, i + 1, r.start, r.width) : "").join("")
 
-// 端を切ると無くなるマス
-fn cutAway(sheet: Sheet, right: Edge, left: Edge) -> string = range(sheet.rows).map(i => cutBoxes(sheet, i + 1, startOf(right, i + 1) - 1, startOf(left, i + 1) - 1)).join("")
-fn cutBoxes(sheet: Sheet, row: number, right: number, left: number) -> string = `${right > 0 ? rowPart(sheet, row, 1, right) : ""}${left > 0 ? rowPart(sheet, row, sheet.columns - left + 1, left) : ""}`
+// 端を切ると無くなるマス。右端のぶんと、左端のぶん
+fn cutRight(sheet: Sheet, right: Edge) -> string = startsOf(right, sheet.rows).map((start, i) => start > 1 ? rowPart(sheet, i + 1, 1, start - 1) : "").join("")
+fn cutLeft(sheet: Sheet, left: Edge) -> string = startsOf(left, sheet.rows).map((start, i) => start > 1 ? rowPart(sheet, i + 1, sheet.columns - start + 2, start - 1) : "").join("")
 
 // 画面の点が、どのマスか。編み地の外なら、段かマスが範囲から外れる
 fn cellAt(sheet: Sheet, x: number, y: number) -> At = At(row=sheet.rows - floor((y - margin(sheet)) / sheet.tall), column=sheet.columns - floor((x - margin(sheet)) / sheet.wide))

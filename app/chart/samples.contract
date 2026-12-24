@@ -1,0 +1,108 @@
+use { Symbol, cellsWide } from "./symbol.contract"
+use { Spot, Stitch, castOn, turned, plain, reconnected, notices, many, sentences, filled, markOf } from "./fabric.contract"
+use { At, Step, Fabric, Repeat, Block, fabricOf } from "./shape.contract"
+use { Edit, Job, applied, started, advanced, finished, result, insertAbove, removeAt, drawOn, shapeTo, refusalOf } from "./edit.contract"
+use { Chart, Version, Work, baseYarn, castOnly, chartOf, dyedYarns, edited, newWork } from "./work.contract"
+
+// 見本の作品と、見本を使った確かめ。編集画面は、ここの作品から始まる
+
+// 表目だけの、往復編みの編み地
+fn plainFabric(stitches: number, rows: number) -> Fabric = applied(Edit.Grow(rows), castOnly(stitches))
+
+// 作り目の段の上に、1模様を across 回と up 回並べる。right と left は、模様の外側に置く表目
+fn tiled(pattern: Symbol[][], across: number, up: number, right: number, left: number) -> Fabric:
+  let columns = sum((pattern.at(0) ?? []).map(s => cellsWide(s)))
+  let first = castOn(right + left + across * columns, 1)
+  // 1模様の段を先に作り、名札だけを替えて積む
+  let bodies = pattern.map((symbols, v) => filled(first, sideKnits(right).concat(range(across).map(n => tileRow(symbols, markOf(1, v + 1))).flat()).concat(sideKnits(left))))
+  let rows = [first].concat(range(pattern.length * up).map(i => bodies.slice(i % pattern.length, i % pattern.length + 1).map(body => (i % 2 == 0 ? turned(body) : body) with { id: (i + 1) * 1000, stitches: body.stitches.map((s, n) => s with { id: (i + 1) * 1000 + n }) })).flat())
+  fabricOf(range(rows.length).map(i => reconnected(rows, i)).flat(), (rows.length + 1) * 1000) with { repeats: [Repeat(id=1, rows=pattern.length, columns=columns)] }
+fn sideKnits(count: number) -> Stitch[] = many(Symbol.Knit, count).map(s => plain(0, s))
+fn tileRow(symbols: Symbol[], mark: number) -> Stitch[] = symbols.map((s, i) => plain(0, s) with { spot: Spot(mark=mark, column=1 + sum(symbols.slice(0, i).map(e => cellsWide(e)))) })
+
+// === 見本 ===
+
+// 掛け目と右上2目一度の、木の葉に見える透かし模様
+fn leafLace() -> Symbol[][] = [
+  many(Symbol.Knit, 8),
+  [Symbol.Knit, Symbol.YarnOver, Symbol.Ssk, Symbol.Knit, Symbol.Knit, Symbol.K2tog, Symbol.YarnOver, Symbol.Knit],
+  many(Symbol.Knit, 8),
+  [Symbol.Knit, Symbol.Knit, Symbol.YarnOver, Symbol.Ssk, Symbol.K2tog, Symbol.YarnOver, Symbol.Knit, Symbol.Knit],
+]
+fn rope() -> Symbol[][] = [
+  [Symbol.Purl, Symbol.Purl, Symbol.Knit, Symbol.Knit, Symbol.Knit, Symbol.Knit],
+  [Symbol.Purl, Symbol.Purl, Symbol.RightCross(2, 2, false, false)],
+  [Symbol.Purl, Symbol.Purl, Symbol.Knit, Symbol.Knit, Symbol.Knit, Symbol.Knit],
+  [Symbol.Purl, Symbol.Purl, Symbol.Knit, Symbol.Knit, Symbol.Knit, Symbol.Knit],
+]
+
+fn sampleOf(id: number, name: string, charts: Chart[]) -> Work = newWork(id, name, castOnly(1)) with { yarns: [baseYarn()].concat(dyedYarns().slice(0, 3)), charts: charts, sample: true }
+fn cutTo(square: Fabric, right: Step[], left: Step[], keep: number) -> Fabric:
+  let cut = shapeTo(square, right, left, keep)
+  applied(Edit.Shape(cut.right, cut.left, cut.height), square)
+
+fn samples() -> Work[]:
+  let slope = [Step.Straight(4), Step.Narrow(4, 1, 2), Step.Narrow(2, 1, 6)]
+  let sleeve = cutTo(tiled(leafLace(), 3, 7, 1, 1), slope, slope, 1)
+  let body = tiled(leafLace(), 4, 5, 2, 2)
+  let scarf = tiled(rope(), 4, 5, 2, 2)
+  [
+    sampleOf(1, "春のセーター", [chartOf(1, "袖", sleeve), chartOf(2, "身頃", body)]),
+    sampleOf(2, "なわ編みのマフラー", [chartOf(1, "本体", scarf)]),
+  ]
+
+assert notices(tiled(leafLace(), 2, 2, 1, 1).rows) == []
+assert notices(tiled(rope(), 2, 2, 1, 1).rows) == []
+assert notices(cutTo(tiled(leafLace(), 3, 7, 1, 1), [Step.Straight(4), Step.Narrow(4, 1, 2)], [Step.Straight(4), Step.Narrow(2, 1, 6)], 1).rows) == []
+assert notices(applied(Edit.Grow(20), tiled(rope(), 2, 2, 1, 1)).rows) == []
+assert notices(plainFabric(3, 4).rows) == []
+
+// === 直しの確かめ ===
+
+fn lace22() -> Fabric = tiled(leafLace(), 2, 2, 1, 1)
+fn cables22() -> Fabric = tiled(rope(), 2, 2, 1, 1)
+// 18目9段は、2回で終わる
+fn finishedBy(job: Job) -> Fabric = result(finished(job) ? job : advanced(job))
+
+assert notices(applied(insertAbove(lace22(), 3), lace22()).rows) == []
+assert applied(insertAbove(lace22(), 3), lace22()).rows.length == 11
+assert applied(insertAbove(lace22(), 3), lace22()).repeats == [Repeat(id=1, rows=5, columns=8)]
+assert applied(removeAt(lace22(), 3), lace22()).rows.length == 7
+assert notices(applied(removeAt(lace22(), 3), lace22()).rows) == []
+// くり返した模様の中に描くと、4つとも変わる
+fn plainTiles() -> Fabric = tiled([many(Symbol.Knit, 3), many(Symbol.Knit, 3)], 2, 2, 0, 0)
+assert sentences(applied(drawOn(plainTiles(), [At(row=5, column=5)], Symbol.Purl), plainTiles()).rows).slice(2) == ["3段め（表を見て）: 表目、裏目、表目×2、裏目、表目", "4段め（裏を見て）: 裏目×6", "5段め（表を見て）: 表目、裏目、表目×2、裏目、表目"]
+// 囲みの端で欠けた交差は、表目になる。写した先が模様の中なら、くり返した所にも写る
+assert sentences(applied(Edit.Copy(Block(row=3, column=4, rows=1, columns=3), At(row=5, column=8)), cables22()).rows).at(4) == some("5段め（表を見て）: 表目×14")
+// 何段かずつ進めても、1回で直した時と同じ
+assert finishedBy(started(Edit.FlipAll, lace22())) == applied(Edit.FlipAll, lace22())
+assert finishedBy(started(insertAbove(lace22(), 3), lace22())) == applied(insertAbove(lace22(), 3), lace22())
+
+// 編み地の外だけをなぞっても、取り消しは増えない
+assert edited(chartOf(1, "", lace22()), Version(fabric=applied(drawOn(lace22(), [At(row=30, column=1)], Symbol.Purl), lace22()), sketch="")).past == []
+assert edited(chartOf(1, "", lace22()), Version(fabric=applied(drawOn(lace22(), [At(row=3, column=1)], Symbol.Purl), lace22()), sketch="")).past.length == 1
+
+// === レビューで見つかった間違いの確かめ ===
+
+fn sentenceAt(edit: Edit, fabric: Fabric, number: number) -> string = sentences(applied(edit, fabric).rows).at(number - 1) ?? ""
+fn cross(count: number) -> Symbol = Symbol.RightCross(count, count, false, false)
+// 幅の広い記号は、重ならず、模様からもはみ出さない
+assert sentenceAt(drawOn(plainTiles(), [At(row=3, column=1), At(row=3, column=2), At(row=3, column=3)], cross(1)), plainTiles(), 3) == "3段め（表を見て）: 右上1目交差、表目、右上1目交差、表目"
+assert applied(drawOn(plainTiles(), [At(row=3, column=1)], cross(2)), plainTiles()).rows == plainTiles().rows
+assert sentenceAt(drawOn(plainFabric(8, 4), [At(row=3, column=1), At(row=3, column=3)], cross(2)), plainFabric(8, 4), 3) == "3段め（表を見て）: 右上2目交差、表目×4"
+// 囲んで直しても、くり返した所が全部変わる
+assert notices(applied(Edit.FlipBlock(Block(row=3, column=3, rows=1, columns=2)), lace22()).rows) == []
+assert sentenceAt(Edit.FlipBlock(Block(row=3, column=3, rows=1, columns=2)), lace22(), 7) == "7段め（表を見て）: 表目×2、左上2目一度、掛け目、表目×2、左上2目一度、掛け目、表目×2、左上2目一度、掛け目、表目×2、左上2目一度、掛け目、表目×2"
+// 収まらない所と、同じ模様を2回含む所には置けない
+assert refusalOf(plainFabric(6, 4), Edit.Move(Block(row=2, column=1, rows=2, columns=3), At(row=2, column=5))) != ""
+assert refusalOf(lace22(), Edit.Copy(Block(row=2, column=2, rows=8, columns=8), At(row=2, column=2))) != ""
+assert refusalOf(lace22(), Edit.Copy(Block(row=2, column=2, rows=4, columns=8), At(row=6, column=10))) == ""
+// 作り目の段には描けない
+assert applied(drawOn(plainFabric(4, 3), [At(row=1, column=2)], Symbol.K2tog), plainFabric(4, 3)).rows == plainFabric(4, 3).rows
+// 端で編み直した目は、くり返した所を直しても変わらない
+fn taperedTiles() -> Fabric = cutTo(plainTiles(), [Step.Narrow(2, 1, 1)], [], 0)
+assert sentenceAt(drawOn(taperedTiles(), [At(row=5, column=4), At(row=5, column=5), At(row=5, column=6)], Symbol.Purl), taperedTiles(), 3) == "3段め（表を見て）: 右上2目一度、裏目×4"
+// 左右を2回反転すると、くり返しも元に戻る
+assert applied(Edit.FlipAll, applied(Edit.FlipAll, lace22())).rows == lace22().rows
+// 同じ記号を重ねて描いても、取り消しは増えない
+assert edited(chartOf(1, "", lace22()), Version(fabric=applied(drawOn(lace22(), [At(row=3, column=1)], Symbol.Knit), lace22()), sketch="")).past == []

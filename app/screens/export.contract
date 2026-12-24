@@ -1,8 +1,6 @@
-use { Chart, Work, keptCharts } from "../chart/work.contract"
-use { usedSymbols } from "../chart/work.contract"
-use { sheetOf } from "../chart/draw.contract"
-use { sentences } from "../chart/fabric.contract"
-use { nameOf } from "../chart/symbol.contract"
+use { Chart, Work, keptCharts, usedNames } from "../chart/work.contract"
+use { sheetOf, zoomToFit } from "../chart/draw.contract"
+use { sentenceOf } from "../chart/fabric.contract"
 use { ChartSheet, PrintedRowNumbers, StitchNumbers } from "../ui/chart.contract"
 use { Dialog, Key, Switch, Quiet } from "../ui/controls.contract"
 
@@ -42,8 +40,7 @@ component Export:
 
 component Paper(work: Work, chart: Chart, numbers: bool, legend: bool, words: bool):
   derive fabric = chart.now.fabric
-  derive whole = sheetOf(fabric, work.ratio, 1)
-  derive sheet = sheetOf(fabric, work.ratio, min(0.6, 480 / max(1, whole.columns * whole.wide)))
+  derive sheet = sheetOf(fabric, work.ratio, min(0.6, zoomToFit(fabric, work.ratio, 480, 4000)))
   view:
     column gap=16 padding=32 background-color="paper" border-style="solid" border-width=1 border-color="rule" align-items="center":
       text `${work.name}　${chart.name}` font-size=17 font-weight=600 color="ink"
@@ -53,8 +50,8 @@ component Paper(work: Work, chart: Chart, numbers: bool, legend: bool, words: bo
           PrintedRowNumbers(sheet=sheet)
           StitchNumbers(sheet=sheet)
       if legend:
-        text usedSymbols(fabric).map(s => nameOf(s)).join("、") font-size=12 color="ink" line-height=1.6
+        text usedNames(fabric).join("、") font-size=12 color="ink" line-height=1.6
       if words:
         column gap=2 width="100%":
-          for sentence, i in sentences(fabric.rows) key=i:
-            text sentence font-size=12 color="ink" line-height=1.6
+          for row, i in fabric.rows key=row.id:
+            text sentenceOf(row, i + 1) font-size=12 color="ink" line-height=1.6

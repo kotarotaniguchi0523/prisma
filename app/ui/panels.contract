@@ -2,10 +2,11 @@ use { Symbol, nameOf, loopsUsed, loopsMade } from "../chart/symbol.contract"
 use { Row, Notice, sentenceOf } from "../chart/fabric.contract"
 use { Block, Fabric, Side, Step, stepLabel, At } from "../chart/shape.contract"
 use { Yarn } from "../chart/work.contract"
-use { Remedy, noticeWords, Doing } from "../chart/tool.contract"
+use { Remedy, noticeWords } from "../chart/remedy.contract"
+use { Doing } from "./doing.contract"
 use { tintOf } from "./chart.contract"
 use { Glyph } from "./palette.contract"
-use { Key, MainKey, Stepper, Quiet, Problem } from "./controls.contract"
+use Key, MainKey, Stepper, Quiet, Problem, panelTall from "./controls.contract"
 use { Edit, refusalOf, tornIn, settle } from "../chart/edit.contract"
 
 // 画面の下の欄。選んだものと、それにできることを出す
@@ -13,7 +14,7 @@ use { Edit, refusalOf, tornIn, settle } from "../chart/edit.contract"
 component Panel(title: string):
   slot
   view:
-    column height=136 flex-shrink=0 box-sizing="border-box" padding="12px 24px" gap=10 background-color="panel" border-top-style="solid" border-top-width=1 border-top-color="rule" justify-content="center":
+    column height=panelTall() flex-shrink=0 box-sizing="border-box" padding="12px 24px" gap=10 background-color="panel" border-top-style="solid" border-top-width=1 border-top-color="rule" justify-content="center":
       if title != "":
         text title role="heading" aria-level=2 font-size=15 font-weight=600 color="ink"
       children
@@ -94,13 +95,13 @@ component PlacePanel(copying: bool, cancel: action(), problem: string):
         else:
           Problem(words=problem)
 
-component RowPanel(row: Row, number: number, stitch: number, insert: Edit, remove: Edit, go: action(Doing), apply: action(Edit, Doing)):
+component RowPanel(row: Row, number: number, insert: Edit, remove: Edit, go: action(Doing), apply: action(Edit, Doing)):
   action insertRow:
-    apply(insert, Doing.RowPicked(stitch))
+    apply(insert, Doing.RowPicked(row.id))
   action removeRow:
     apply(remove, Doing.Drawing)
   action turn:
-    apply(Edit.TurnRow(number), Doing.RowPicked(stitch))
+    apply(Edit.TurnRow(number), Doing.RowPicked(row.id))
   view:
     Panel(title=""):
       text sentenceOf(row, number) font-size=15 color="ink" line-height=1.5 testId="sentence"
