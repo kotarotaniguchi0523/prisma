@@ -85,11 +85,15 @@ fn printedOn(printing: Printing, tries: number) -> Printing = match fabricIn(pri
   case none => printing,
 }
 
+// 段の線は上の端だけなので、下の紙に続く図では、1段下から描いて、いちばん下の線を引く。はみ出す所は clip で切れる
 fn rowsPrinted(printing: Printing, fabric: Fabric, tile: Tile, tries: number) -> Printing:
-  let first = tile.row + printing.row
-  let rows = fabric.rows.slice(first - 1, min(tile.row + tile.rows, first + rowsPerFrame(500, fabric.columns, tries)) - 1)
-  let next = printing with { row: printing.row + rows.length, paper: withLines(printing.paper, rows.map((r, i) => rowPrinted(printing, printing.tiles.length == 1 ? r : partOf(r, tile), tile, first + i)).flat()) }
-  next.row >= tile.rows ? tileEnded(next, fabric, tile) : next
+  let lowest = max(1, tile.row - 1)
+  let highest = tile.row + tile.rows - 1
+  let first = lowest + printing.row
+  let rows = fabric.rows.slice(first - 1, min(highest, first - 1 + rowsPerFrame(500, fabric.columns, tries)))
+  let parts = printing.tiles.length == 1 ? rows : rows.map(r => partOf(r, tile))
+  let next = printing with { row: printing.row + rows.length, paper: withLines(printing.paper, parts.map((r, i) => r.width == 0 ? [] : rowPrinted(printing, r, tile, first + i)).flat()) }
+  first + rows.length > highest ? tileEnded(next, fabric, tile) : next
 // 段のうち、この1枚に入る目。端の線と、2枚にまたがる記号のために、両がわに1目ずつ多く取る
 fn partOf(row: Row, tile: Tile) -> Row:
   let cells = placed(row).filter(p => p.column <= tile.column + tile.columns && p.column + p.width >= tile.column)
