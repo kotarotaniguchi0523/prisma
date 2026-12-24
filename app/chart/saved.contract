@@ -104,8 +104,8 @@ fn rowIn(line: string, number: number) -> Row[]:
 fn stitchText(s: Stitch) -> string = s.yarn == 1 && s.torn == none && s.spot.mark == 0 ? codeOf(s.symbol) : `${codeOf(s.symbol)}/${s.yarn}/${tornText(s.torn)}/${s.spot.mark}/${s.spot.column}`
 fn stitchIn(parts: string[], id: number, codes: string[], symbols: Symbol[]) -> Stitch:
   let stitch = plain(id, symbols.at(codes.indexOf(parts.at(0) ?? "")) ?? Symbol.Knit)
-  let torn = codes.indexOf(parts.at(2) ?? "")
-  parts.length == 1 ? stitch : stitch with { yarn: numberIn(parts, 1), torn: torn < 0 ? none : symbols.at(torn), spot: Spot(mark=numberIn(parts, 3), column=numberIn(parts, 4)) }
+  let torn = parts.at(2) ?? ""
+  parts.length == 1 ? stitch : stitch with { yarn: numberIn(parts, 1), torn: torn == "" ? none : symbols.at(codes.indexOf(torn)), spot: Spot(mark=numberIn(parts, 3), column=numberIn(parts, 4)) }
 fn tornText(torn: Symbol?) -> string = match torn { case some(symbol) => codeOf(symbol), case none => "" }
 
 // === 作品 ===

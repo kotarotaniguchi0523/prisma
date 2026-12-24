@@ -3,11 +3,11 @@ use { Dialog, Key, Stepper, Quiet } from "../ui/controls.contract"
 
 // 新しい作品と、新しい図。作り目の数を決めたら、すぐ編集画面で形を作る
 
-component NameField(label: string, name: string, on: action(string)):
+component NameField(label: string, name: string, on: action(string), id: string = "name"):
   view:
     column gap=6:
       text label font-size=13 color="ink.quiet"
-      input value=name input=on aria-label=label testId="name" height=44 box-sizing="border-box" padding="0 12px" font-size=17 color="ink" background-color="panel.raised" border-style="solid" border-width=1 border-color="rule" border-radius="radius.key"
+      input value=name input=on aria-label=label testId=id height=44 box-sizing="border-box" padding="0 12px" font-size=17 color="ink" background-color="panel.raised" border-style="solid" border-width=1 border-color="rule" border-radius="radius.key"
 
 component NewWork:
   inject:
@@ -27,6 +27,7 @@ component NewChart:
     chart: Chart
     addChart: action(string, number, number)
     flipChart: action()
+    isMaking: bool
     busy: bool
   action close:
     nav = back(nav)
@@ -37,7 +38,7 @@ component NewChart:
     flipChart()
     nav = back(nav)
   view:
-    FabricForm(title="図を足す", done="足す", label="図の名前", off=busy, on=create, close=close):
+    FabricForm(title="図を足す", done="足す", label="図の名前", off=isMaking, on=create, close=close):
       column gap=8 align-items="flex-start":
         Key(label=`「${chart.name}」を左右反転して足す`, on=flip, id="flip-chart", off=busy)
         Quiet(words="右前と左前、右袖と左袖のように、向きだけが違う図を作る時に使います。")

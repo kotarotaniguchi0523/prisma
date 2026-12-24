@@ -32,6 +32,8 @@ fn shownChart(work: Work) -> Chart = keptCharts(work).filter(c => c.id == work.s
 
 // まだない図なら、いちばん後ろに足す。どちらも、その図を見せる
 fn withChart(work: Work, changed: Chart) -> Work = work with { shown: changed.id, charts: work.charts.some(c => c.id == changed.id) ? work.charts.map(c => c.id == changed.id ? changed : c) : work.charts.concat([changed]) }
+// 新しい図を足す。もうあれば、題名はそのままにして見せるだけ
+fn withNewChart(work: Work, added: Chart) -> Work = work.charts.some(c => c.id == added.id) ? work with { shown: added.id } : withChart(work, added)
 fn nextChartId(work: Work) -> number = largest(work.charts.map(c => c.id)) + 1
 fn nextWorkId(works: Work[]) -> number = largest(works.map(w => w.id)) + 1
 fn largest(ids: number[]) -> number = max(0, sortBy(ids, n => n).at(-1) ?? 0)

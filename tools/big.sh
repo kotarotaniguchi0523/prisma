@@ -22,8 +22,8 @@ repeat() {
 for edit in "$@"; do
   echo "$columns 目 $rows 段 $edit"
   cat > app.contract <<P
-use { Symbol } from "./chart/symbol.contract"
-use { many } from "./chart/fabric.contract"
+use { Symbol, simpleSymbols } from "./chart/symbol.contract"
+use { filled, many } from "./chart/fabric.contract"
 use { At, Block, Drop, Edge, Fabric, Step, edgeOf } from "./chart/shape.contract"
 use { Edit, Job, advanced, drawOn, dyeOn, finished, insertAbove, removeAt, result, started } from "./chart/edit.contract"
 use { Reading, canvasRead, hasRead, hasWritten, readOn, readingOf, withWritten, writingOf, wroteOn } from "./chart/library.contract"
@@ -49,6 +49,9 @@ component App:
     canvas = canvasOf(1, 1, f)
   action write:
     writing = wroteOn(writing)
+  // 6色と20種類の記号が1目ずつ替わる編み地
+  action mix:
+    f = f with { rows: f.rows.map(r => filled(r, r.stitches.map((s, i) => s with { yarn: 2 + i % 6, symbol: simpleSymbols().slice(3, 23).at(i % 20) ?? Symbol.Knit }))) }
   action put:
     work = withWritten(work, writing)
   action open:
@@ -72,6 +75,7 @@ component App:
       button "hand" press=hand testId="hand"
       button "write" press=write testId="write"
       button "open" press=open testId="open"
+      button "mix" press=mix testId="mix"
       button "put" press=put testId="put"
       button "edits" press=edits testId="edits"
       button "read" press=read testId="read"
@@ -79,5 +83,7 @@ P
   exact open / 2>&1 | sed -n '/^error/,+2p'
   { repeat edit; press take; press tile; repeat edit; press take; } > /dev/null
   press ask; repeat edit; press take; press hand; repeat write; press put; press open; repeat read; repeat edits
+  # 1回で全部を塗り替えられる大きさの時だけ
+  if [ $((columns * rows)) -le 1300 ]; then echo "  色と記号を混ぜる"; press mix; press ask; repeat edit; press hand; repeat write; press put; press open; repeat read; fi
   exact close >/dev/null 2>&1 || true
 done

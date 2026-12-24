@@ -1,9 +1,9 @@
 use { Edit, Job, started, advanced, finished, result } from "./chart/edit.contract"
-use { Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCanvas, isSame, newWork, nextChartId, nextWorkId, shownChart, withChart } from "./chart/work.contract"
+use { Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCanvas, isSame, newWork, nextChartId, nextWorkId, shownChart, withChart, withNewChart } from "./chart/work.contract"
 use { samples } from "./chart/samples.contract"
 use { At, Fabric } from "./chart/shape.contract"
 use { workText } from "./chart/saved.contract"
-use { Reading, allSaved, asked, canvasRead, filesIn, hasRead, hasWritten, isBroken, isReadable, notSent, readOn, readingOf, sending, sent, unread, withWritten, withoutExpired, withoutRemovals, workFile, worksIn, writingOf, wroteOn } from "./chart/library.contract"
+use { Reading, allSaved, asked, canvasRead, filesIn, hasRead, hasPicture, hasWritten, isBroken, isWritable, isReadable, notSent, readOn, readingOf, sending, sent, unread, withWritten, withoutPictures, withoutExpired, withoutRemovals, workFile, worksIn, writingOf, wroteOn } from "./chart/library.contract"
 use { Shelf } from "./ui/shelf.contract"
 use { loadFiles, saveFile, removeFile } from "local/store"
 use { WorkList } from "./screens/list.contract"
@@ -63,16 +63,19 @@ component App:
   derive busy = isMaking || !isLoaded
   derive viewed = `${top(nav).id} ${chart.id}`
 
-  // 題名、色、消した印など、編み地と下書きのほかを変える。マスの縦横の比が変わったら、一覧の絵も描き直す
+  // 題名、色、消した印など、編み地と下書きのほかを変える
   action putWork(changed: Work):
     keep(changed.id)
-    canvases = canvases.map(c => c.work == changed.id && changed.ratio != work.ratio ? c with { isSaved: false } : c)
     works = works.map(w => w.id == changed.id ? changed : w)
   // 編み地と下書きを変える。読み終わっていない図は、変えない
   action putCanvas(changed: Canvas):
     if isLoaded:
       keep(changed.work)
       canvases = canvases.map(c => isSame(c, changed) ? changed : c)
+  // マスの縦横の比が変わると、一覧の絵も変わる
+  action setRatio(ratio: number):
+    canvases = canvases.map(c => c.work == openId ? c with { isSaved: false } : c)
+    putWork(withoutPictures(work with { ratio: ratio }))
   action eraseWork:
     putWork(work with { erasedAt: some(clock.epochAtZero + performanceNow()) })
   action eraseChart:
@@ -83,6 +86,8 @@ component App:
   action saveAgain:
     saving = asked(saving, [])
   action finishSending:
+    // 見本を書き終えた後なら、次からは置かない
+    hasBegun = hasBegun || saving.queue.isEmpty()
     saving = sent(saving)
   action sendWork(changed: Work):
     saving = sending(saving, changed.id, canvases)
@@ -97,7 +102,10 @@ component App:
             saving = saving with { writing: some(writingOf(unsaved, owner.ratio)) }
             canvases = canvases.map(c => isSame(c, unsaved) ? c with { isSaved: true } : c)
           case none
-            sendWork(owner)
+            if isWritable(owner):
+              sendWork(owner)
+            else:
+              saving = sent(sending(saving, id, []))
       case none
         saving = sending(saving, id, [])
         send removed = removeFile(name=workFile(id))
@@ -131,7 +139,6 @@ component App:
   action placeSamples:
     let first = samples()
     library = "open"
-    hasBegun = true
     works = first.works
     canvases = first.canvases
     saving = asked(saving, first.works.map(w => w.id)) with { pace: "now" }
@@ -151,7 +158,10 @@ component App:
         else:
           if hasRead(next):
             reading = none
-            canvases = canvases.concat([canvasRead(next)])
+            let hasPictures = hasPicture(works.find(w => w.id == current.canvas.work) ?? work, current.canvas.chart)
+            canvases = canvases.concat([canvasRead(next) with { isSaved: hasPictures }])
+            if !hasPictures:
+              keep(current.canvas.work)
           else:
             reading = some(next)
       case none
@@ -176,7 +186,7 @@ component App:
       keep(current.work)
       match next.title:
         case some(title)
-          works = works.map(w => w.id == current.work ? withChart(w, title) : w)
+          works = works.map(w => w.id == current.work ? withNewChart(w, title) : w)
           canvases = canvases.concat([current with { now: version, isSaved: false }])
         case none
           canvases = canvases.map(c => isSame(c, current) ? edited(current, version) : c)
@@ -194,11 +204,12 @@ component App:
       proceed(Working(job=started(edit, canvas.now.fabric), canvas=canvas, title=none))
   // 新しい図 title を、編み地 fabric を edit で直した形で足す
   action make(title: Chart, fabric: Fabric, edit: Edit):
-    if !busy:
+    if !isMaking:
       proceed(Working(job=started(edit, fabric), canvas=canvasOf(openId, title.id, fabric), title=some(title)))
   // 反転した図は、同じ作品に新しい図として足す（仮決め60）。下書きは、向きが合わなくなるので写さない
   action flipChart:
-    make(chartOf(nextChartId(work), `${chart.name}（反転）`), canvas.now.fabric, Edit.FlipAll)
+    if isLoaded:
+      make(chartOf(nextChartId(work), `${chart.name}（反転）`), canvas.now.fabric, Edit.FlipAll)
   // 編み地は、作り目の段だけを先に作り、残りの段を足していく
   action addChart(name: string, stitches: number, rows: number):
     make(chartOf(nextChartId(work), name), castOnly(stitches), Edit.Grow(rows))
@@ -220,7 +231,7 @@ component App:
     after(saving.pace == "now" ? 1 : 500, saveNext)
   task writeSteps when saving.writing != none:
     every(frame, writeOn)
-  task releaseSoon when saving.writing == none && canvases.some(c => c.work != openId && c.isSaved):
+  task releaseSoon when saving.writing == none && working == none && canvases.some(c => c.work != openId && c.isSaved):
     after(1, releaseCanvases)
   // 新しい図は、段がそろってから見せる
   task placeAtStart when !busy && top(nav).name == "work" && shownFromStart != viewed:
@@ -241,6 +252,7 @@ component App:
     trail
     follow
     putWork
+    setRatio
     putCanvas
     eraseWork
     eraseChart

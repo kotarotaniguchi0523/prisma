@@ -245,3 +245,36 @@ test "一覧に戻って、もう一度開いても、直した所が残って�
   clock +1000
   expect tree has "row-26"
   expect disabled "undo"
+
+test "直している途中で一覧に戻っても、直した所が残る":
+  at "/work/2"
+  clock +2000
+  tap "row-4"
+  tap "row-insert"
+  tap "back"
+  clock +3000
+  tap "work-2"
+  clock +1000
+  expect tree has "row-26"
+
+test "作っている途中で変えた図の名前は、そのまま残る":
+  clock +200
+  tap "new-work"
+  tap "rows-more"
+  tap "done"
+  tap "settings"
+  type "chart-name" "前身頃"
+  clock +2000
+  tap "done"
+  expect name "chart-1" == "前身頃"
+
+test "読めない図だけの作品にも、図を足せる":
+  answer call "loadFiles" with "=== work-3\namizu 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\n1\n1\n\n\nfl co zz"
+  clock +200
+  tap "work-3"
+  clock +200
+  tap "add-chart"
+  tap "done"
+  clock +1000
+  expect tree has "chart-2"
+  expect tree has "row-30"

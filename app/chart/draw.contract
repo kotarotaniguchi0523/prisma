@@ -103,7 +103,8 @@ fn rowTens(sheet: Sheet, row: Row, number: number) -> string:
   `${across}${range(max(0, floor((end - 2) / 10) + 1)).map(n => n * 10 + 1).filter(c => c > start && c < end).map(c => `M${n2(leftOf(sheet, c, 0))} 0v${n2(sheet.tall)}`).join("")}`
 
 // 地糸でない糸のマス
-fn rowDye(sheet: Sheet, row: Row, yarn: number, top: number) -> string = placed(row).filter(p => p.stitch.yarn == yarn).map(p => box(leftOf(sheet, p.column, p.width), top, p.width * sheet.wide, sheet.tall)).join("")
+fn rowDye(sheet: Sheet, row: Row, yarn: number) -> string = dyeBoxes(sheet, placed(row).filter(p => p.stitch.yarn == yarn), 0)
+fn dyeBoxes(sheet: Sheet, cells: Placed[], top: number) -> string = cells.map(p => box(leftOf(sheet, p.column, p.width), top, p.width * sheet.wide, sheet.tall)).join("")
 // 糸の印。白黒で印刷しても見分けられるように、糸ごとに形の違う小さな印を、マスの右下に置く
 fn rowMarks(sheet: Sheet, row: Row, yarn: number) -> string = placed(row).filter(p => p.stitch.yarn == yarn).map(p => yarnMark(yarn, leftOf(sheet, p.column, 0) - sheet.wide * 0.2, sheet.tall * 0.8, sheet.wide / 44)).join("")
 // 地糸の1に印はない。足せる糸は、2から7まで
@@ -152,8 +153,10 @@ fn blockBox(sheet: Sheet, block: Block) -> string = box(leftOf(sheet, block.colu
 fn pictureSheet(fabric: Fabric, ratio: number) -> Sheet = sheetOf(fabric, ratio, min(0.6, zoomToFit(fabric, ratio, 272, 184)))
 // マスが小さすぎると記号は読めないので、描かない
 fn hasInk(sheet: Sheet) -> bool = sheet.wide >= 4
+// 目を並べるのは1回だけにする。糸の数だけ並べ直すと、色の多い図で1回の計算の上限を超える
 fn dyesIn(sheet: Sheet, row: Row, number: number) -> Dye[]:
-  let yarns = row.stitches.filter((s, i) => s.yarn != 1 && row.stitches.at(i - 1)?.yarn != some(s.yarn) || s.yarn != 1 && i == 0).map(s => s.yarn)
-  yarns.filter((y, i) => yarns.indexOf(y) == i).map(y => Dye(yarn=y, d=rowDye(sheet, row, y, topOf(sheet, number))))
+  let dyed = placed(row).filter(p => p.stitch.yarn != 1)
+  distinctYarns(dyed.map(p => p.stitch.yarn)).map(y => Dye(yarn=y, d=dyeBoxes(sheet, dyed.filter(p => p.stitch.yarn == y), topOf(sheet, number))))
+fn distinctYarns(yarns: number[]) -> number[] = yarns.filter((y, i) => yarns.indexOf(y) == i)
 // 段ごとに集めた物を、色ごとにまとめる
 fn joinedDyes(dyes: Dye[]) -> Dye[] = range(6).map(i => i + 2).filter(y => dyes.some(e => e.yarn == y)).map(y => Dye(yarn=y, d=dyes.filter(e => e.yarn == y).map(e => e.d).join("")))
