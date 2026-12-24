@@ -143,6 +143,9 @@ component App:
   action removeNext:
     send removed = removeFile(name=expired.at(0) ?? "")
     expired = expired.slice(1)
+  // 図が画面より大きい時は、編み始めの右下から見せる
+  action showStart:
+    scrollIntoView("chart-start", block="end", inline="end")
   action proceed(next: Working):
     if finished(next.job):
       working = none
@@ -188,6 +191,8 @@ component App:
     after(500, saveNext)
   task writeSteps when writing != none:
     every(frame, keepWriting)
+  task startAtCastOn when isOpen && top(nav).name == "work" key=`${openId} ${chart.id}`:
+    after(50, showStart)
   task removeSoon when !expired.isEmpty() && !pending(removed):
     after(500, removeNext)
 

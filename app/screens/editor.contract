@@ -20,8 +20,10 @@ type Screen = { width: number, height: number }
 // 図のまわりの余白。段と目の数字も、ここに収まる
 fn aroundWide() -> number = 128
 fn aroundTall() -> number = 96
+// 縦向きでは、記号を1列に並べて、編み図を広く見せる
+fn isNarrow(screen: Screen) -> bool = screen.width < 900
 // 道具と欄を除いた所に、図の全体が収まる倍率。小さすぎると読めないので、40%で止める
-fn wholeZoom(fabric: Fabric, ratio: number, screen: Screen) -> number = max(0.4, min(1, floor(100 * zoomToFit(fabric, ratio, screen.width - toolsWide() - paletteWide() - aroundWide() - 24, screen.height - barTall() - panelTall() - aroundTall() - 8)) / 100))
+fn wholeZoom(fabric: Fabric, ratio: number, screen: Screen) -> number = max(0.4, min(1, floor(100 * zoomToFit(fabric, ratio, screen.width - toolsWide() - paletteWide(isNarrow(screen)) - aroundWide() - 24, screen.height - barTall() - panelTall() - aroundTall() - 8)) / 100))
 
 // 選んだ記号と糸は、図を切り替えても変えない。していることと倍率は、図が変わるたびに始めに戻す
 component Editor(id: string):
@@ -185,9 +187,9 @@ component ChartEditor(symbol: Symbol, yarn: number, erasing: bool, setSymbol: ac
           ToolKey(label="囲む", chosen=tool == Tool.Range, on=start(Doing.Enclosing), id="tool-range", d="M4 8V4H8M16 4H20V8M20 16V20H16M8 20H4V16")
           ToolKey(label="端", chosen=tool == Tool.EdgeShape, on=start(Doing.Shaping(Side.Right)), id="tool-edge", d="M6 21V12H9V8H12V4H18")
         if tool == Tool.Symbols:
-          SymbolPalette(symbol=symbol, on=pickSymbol)
+          SymbolPalette(narrow=isNarrow(screen), symbol=symbol, on=pickSymbol)
         if tool == Tool.Yarns:
-          YarnPalette(yarns=work.yarns, yarn=yarn, on=pickYarn, add=addYarn)
+          YarnPalette(narrow=isNarrow(screen), yarns=work.yarns, yarn=yarn, on=pickYarn, add=addYarn)
         column flex=1 min-width=0:
           box flex=1 min-height=0 position="relative":
             scroll width="100%" height="100%" overflow-x="auto" overflow-y="auto":
@@ -206,6 +208,7 @@ component ChartEditor(symbol: Symbol, yarn: number, erasing: bool, setSymbol: ac
                     CutCover(sheet=sheet, right=cut.right, left=cut.left)
                   RowNumbers(sheet=sheet, rows=fabric.rows, on=pickRow)
                   StitchNumbers(sheet=sheet)
+                  box id="chart-start" position="absolute" left=sheetWide(sheet) top=sheetTall(sheet) width=56 height=24
                   pen-canvas position="absolute" left=0 top=0 width=sheetWide(sheet) height=sheetTall(sheet) sketching=(doing == Doing.Sketching) erasing=erasing sketch=chart.now.sketch originX=leftOf(sheet, 1, 0) originY=topOf(sheet, 0) cellWidth=sheet.wide cellHeight=sheet.tall hovered=hovered tracing=tracing traced=traced cancelled=cancelled sketched=sketched zoomed=zoomBy undoing=undo redoing=redo
             ZoomKeys(zoom=zoom, on=zoomBy, whole=showWhole)
           match doing:

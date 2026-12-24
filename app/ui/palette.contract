@@ -16,17 +16,17 @@ fn groups() -> Group[] = [
   Group(name="止める", symbols=[Symbol.BindOff, Symbol.PurlBindOff]),
 ]
 
-component Palette(gap: number):
+component Palette(narrow: bool, gap: number):
   slot
   view:
-    column width=paletteWide() flex-shrink=0 box-sizing="border-box" background-color="panel" border-right-style="solid" border-right-width=1 border-right-color="rule":
+    column width=paletteWide(narrow) flex-shrink=0 box-sizing="border-box" background-color="panel" border-right-style="solid" border-right-width=1 border-right-color="rule":
       scroll flex=1 min-height=0:
         column padding="12px 8px 24px" gap=gap:
           children
 
-component SymbolPalette(symbol: Symbol, on: action(Symbol)):
+component SymbolPalette(narrow: bool, symbol: Symbol, on: action(Symbol)):
   view:
-    Palette(gap=16):
+    Palette(narrow=narrow, gap=16):
       for group in groups() key=group.name:
         column gap=6:
           text group.name font-size=12 color="ink.quiet" padding="0 2px"
@@ -48,12 +48,12 @@ component Glyph(symbol: Symbol, size: number):
       path d=glyph.line fill="none" stroke="ink" stroke-width=max(1.2, size / 20) stroke-linecap="round" stroke-linejoin="round"
       path d=glyph.dot fill="ink"
 
-component YarnPalette(yarns: Yarn[], yarn: number, on: action(number), add: action()):
+component YarnPalette(narrow: bool, yarns: Yarn[], yarn: number, on: action(number), add: action()):
   view:
-    Palette(gap=6):
+    Palette(narrow=narrow, gap=6):
       for choice in yarns key=choice.id:
-        button aria-label=choice.name aria-pressed=(choice.id == yarn) press=on(choice.id) testId=`yarn-${choice.id}` height=48 padding="0 10px" gap=10 style=[Middle, Choice(choice.id == yarn)] justify-content="flex-start" flex-direction="row":
+        button aria-label=choice.name aria-pressed=(choice.id == yarn) press=on(choice.id) testId=`yarn-${choice.id}` height=(narrow ? 56 : 48) padding=(narrow ? "0" : "0 10px") gap=(narrow ? 4 : 10) style=[Middle, Choice(choice.id == yarn)] justify-content=(narrow ? "center" : "flex-start") flex-direction=(narrow ? "column" : "row"):
           box width=24 height=24 box-sizing="border-box" border-radius=6 border-style="solid" border-width=1 border-color="rule.strong" background-color=tintOf(choice.tint)
-          text choice.name font-size=15 color="ink"
+          text choice.name font-size=(narrow ? 12 : 15) color="ink"
       if !nextYarn(yarns).isEmpty():
-        Key(label="糸を足す", on=add, id="add-yarn")
+        Key(label=(narrow ? "足す" : "糸を足す"), on=add, id="add-yarn")
