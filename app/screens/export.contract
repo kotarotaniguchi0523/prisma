@@ -54,7 +54,7 @@ component Export:
         Problem(words=`${unreadable.map(c => `「${c.name}」`).join("")}は読めなかったので、紙に入りません。`)
       if sum(wrong) > 0:
         Problem(words=`目数の合わない段が${sum(wrong)}段あります。このまま書き出すこともできます。`)
-      Quiet(words="A4 の紙に合わせて、図を1枚に収めます。")
+      Quiet(words="A4 の紙に合わせます。1マスが4ミリより小さくなる大きい図は、何枚かに分けます。")
       for printed, i in ready key=i:
         Paper(work=work, name=printed.name, fabric=printed.fabric, numbers=numbers, legend=legend, words=words)
 

@@ -67,34 +67,54 @@ private func savedPdf(_ pages: String, name: String) throws -> URL {
   return file
 }
 
+// 次の線と文字の原点と、線を描いてよい範囲
+private struct Place {
+  var origin = CGPoint.zero
+  var clip: CGRect?
+}
+
 // 1行に1つの指図を、上から順に描く。書き方は chart/print.contract の初めにある
 private func draw(_ pages: String, in pdf: UIGraphicsPDFRendererContext) {
-  _ = pages.split(separator: "\n").reduce(CGPoint.zero) { origin, line in
+  _ = pages.split(separator: "\n").reduce(into: Place()) { place, line in
     let parts = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+    let numbers = parts.dropFirst().map(number)
     switch (parts.first, parts.count) {
     case ("page", 3):
-      pdf.beginPage(
-        withBounds: CGRect(x: 0, y: 0, width: number(parts[1]), height: number(parts[2])), pageInfo: [:])
-      return .zero
+      pdf.beginPage(withBounds: CGRect(x: 0, y: 0, width: numbers[0], height: numbers[1]), pageInfo: [:])
+      place = Place()
     case ("at", 3):
-      return CGPoint(x: number(parts[1]), y: number(parts[2]))
+      place.origin = CGPoint(x: numbers[0], y: numbers[1])
+    case ("clip", 5):
+      place.clip = CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
     case ("fill", 3):
-      color(parts[1]).setFill()
-      path(parts[2], from: origin).fill()
+      let shape = path(parts[2], from: place.origin)
+      clipped(pdf.cgContext, to: place.clip) {
+        color(parts[1]).setFill()
+        shape.fill()
+      }
     case ("line", 4):
-      let line = path(parts[3], from: origin)
-      (line.lineWidth, line.lineCapStyle, line.lineJoinStyle) = (number(parts[2]), .round, .round)
-      color(parts[1]).setStroke()
-      line.stroke()
+      let shape = path(parts[3], from: place.origin)
+      (shape.lineWidth, shape.lineCapStyle, shape.lineJoinStyle) = (numbers[1], .round, .round)
+      clipped(pdf.cgContext, to: place.clip) {
+        color(parts[1]).setStroke()
+        shape.stroke()
+      }
     case ("text", 6):
       write(
-        parts[5], anchor: parts[1], size: number(parts[2]),
-        at: CGPoint(x: origin.x + number(parts[3]), y: origin.y + number(parts[4])))
+        parts[5], anchor: parts[1], size: numbers[1],
+        at: CGPoint(x: place.origin.x + numbers[2], y: place.origin.y + numbers[3]))
     default:
       break
     }
-    return origin
   }
+}
+
+// PDF では、いちど切り抜いた範囲を広げられない。描くたびに切り抜いて、すぐ元に戻す
+private func clipped(_ context: CGContext, to clip: CGRect?, _ body: () -> Void) {
+  context.saveGState()
+  if let clip { context.clip(to: clip) }
+  body()
+  context.restoreGState()
 }
 
 private func write(_ text: String, anchor: String, size: CGFloat, at point: CGPoint) {

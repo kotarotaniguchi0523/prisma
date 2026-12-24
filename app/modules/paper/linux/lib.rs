@@ -29,6 +29,7 @@ fn svg(page: &str) -> String {
         let parts: Vec<&str> = line.split('\t').collect();
         match parts.as_slice() {
             ["at", x, y] => (body, format!("{x} {y}")),
+            ["clip", x, y, w, h] => (body.clone() + &format!("</g><clipPath id='c{0}'><rect x='{x}' y='{y}' width='{w}' height='{h}'/></clipPath><g clip-path='url(#c{0})'>\n", body.len()), at),
             ["fill", color, d] => (body + &format!("<path transform='translate({at})' fill='{color}' d='{d}'/>\n"), at),
             ["line", color, width, d] => {
                 (body + &format!("<path transform='translate({at})' fill='none' stroke='{color}' stroke-width='{width}' stroke-linecap='round' stroke-linejoin='round' d='{d}'/>\n"), at)
@@ -40,5 +41,5 @@ fn svg(page: &str) -> String {
             _ => (body, at),
         }
     });
-    format!("<svg xmlns='http://www.w3.org/2000/svg' width='{wide}' height='{tall}' viewBox='0 0 {wide} {tall}'><rect width='100%' height='100%' fill='white'/>{body}</svg>")
+    format!("<svg xmlns='http://www.w3.org/2000/svg' width='{wide}' height='{tall}' viewBox='0 0 {wide} {tall}'><rect width='100%' height='100%' fill='white'/><g>{body}</g></svg>")
 }
