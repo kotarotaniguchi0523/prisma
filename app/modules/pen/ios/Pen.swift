@@ -17,6 +17,8 @@ final class PenModule: ExactModule {
 private final class PenCanvas: LocalPen_PenCanvas {
   private let surface = PenSurface()
   private var shownSketch: ShownSketch?
+  // 送ったけれど、まだ Contract から戻ってきていない下書き。古い順
+  private var sentSketches: [ShownSketch] = []
 
   override var view: UIView { surface }
 
@@ -31,9 +33,14 @@ private final class PenCanvas: LocalPen_PenCanvas {
     surface.cell = CGSize(width: props.cellWidth, height: props.cellHeight)
     surface.isSketching = props.sketching
     surface.isErasing = props.erasing
-    // 自分が送った下書きが戻ってきただけなら、描き直さない
+    // 自分が送った下書きが戻ってきただけなら、描き直さない。速く描くと、次の線を引いた後に、前の線までの下書きが戻る
+    if let returned = sentSketches.firstIndex(of: next) {
+      sentSketches.removeFirst(returned + 1)
+      return
+    }
     guard next != shownSketch else { return }
     shownSketch = next
+    sentSketches = []
     surface.show(drawing(from: next.text, corner: next.corner))
   }
 
@@ -52,9 +59,12 @@ private final class PenCanvas: LocalPen_PenCanvas {
       case .undoing: try emitUndoing()
       case .redoing: try emitRedoing()
       case .sketched(let drawing):
-        let text = sketchText(drawing, corner: surface.corner)
-        shownSketch = ShownSketch(text: text, corner: surface.corner)
-        try emitSketched(text)
+        let sent = ShownSketch(text: sketchText(drawing, corner: surface.corner), corner: surface.corner)
+        // 同じ下書きなら何も戻ってこないので、待たない
+        guard sent != shownSketch else { return }
+        shownSketch = sent
+        sentSketches.append(sent)
+        try emitSketched(sent.text)
       }
     } catch {
       NSLog("ペンの合図を送れませんでした: \(error)")

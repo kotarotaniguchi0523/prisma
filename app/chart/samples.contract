@@ -1,5 +1,5 @@
 use { Symbol, cellsWide } from "./symbol.contract"
-use { Spot, Stitch, castOn, turned, plain, reconnected, notices, many, sentences, filled, markOf } from "./fabric.contract"
+use { Notice, Spot, Stitch, castOn, turned, plain, reconnected, notices, many, sentences, filled, markOf } from "./fabric.contract"
 use { At, Step, Fabric, Repeat, Block, fabricOf } from "./shape.contract"
 use { Edit, Job, applied, started, advanced, finished, result, insertAbove, removeAt, drawOn, shapeTo, refusalOf } from "./edit.contract"
 use { Chart, Version, Work, baseYarn, castOnly, chartOf, dyedYarns, edited, newWork } from "./work.contract"
@@ -93,6 +93,15 @@ assert sentenceAt(drawOn(plainFabric(8, 4), [At(row=3, column=1), At(row=3, colu
 // 囲んで直しても、くり返した所が全部変わる
 assert notices(applied(Edit.FlipBlock(Block(row=3, column=3, rows=1, columns=2)), lace22()).rows) == []
 assert sentenceAt(Edit.FlipBlock(Block(row=3, column=3, rows=1, columns=2)), lace22(), 7) == "7段め（表を見て）: 表目×2、左上2目一度、掛け目、表目×2、左上2目一度、掛け目、表目×2、左上2目一度、掛け目、表目×2、左上2目一度、掛け目、表目×2"
+// 2目以上減らす段が編み終わりに来たら、いちばん上の段でも1段上へずらす
+fn stepped() -> Fabric = cutTo(tiled([many(Symbol.Knit, 10)], 2, 1, 0, 0), [], [Step.Narrow(2, 3, 2)], 1)
+assert stepped().left.drops.map(d => d.row) == [4, 6]
+assert stepped().rows.length == 6
+assert notices(stepped().rows) == []
+// 段を差し込んで向きが変わると、伏せ目が編み終わりに来る
+assert notices(applied(insertAbove(stepped(), 2), stepped()).rows) == [Notice.BoundAtEnd(3), Notice.BoundAtEnd(3)]
+// 目数の違う段があると、形に切れない
+assert shapeTo(tiled([many(Symbol.Knit, 6), [Symbol.K2tog].concat(many(Symbol.Knit, 5))], 1, 1, 0, 0), [], [], 1).uneven == [3]
 // 収まらない所と、同じ模様を2回含む所には置けない
 assert refusalOf(plainFabric(6, 4), Edit.Move(Block(row=2, column=1, rows=2, columns=3), At(row=2, column=5))) != ""
 assert refusalOf(lace22(), Edit.Copy(Block(row=2, column=2, rows=8, columns=8), At(row=2, column=2))) != ""

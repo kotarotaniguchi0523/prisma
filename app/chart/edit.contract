@@ -1,6 +1,6 @@
 use { Symbol, cellsWide } from "./symbol.contract"
 use { Stitch, Row, Spot, plain, reversed, rowAt, stitchesAt, knitOver, loopsOf, reconnected, turned, filled, castOn, many, markOf, repeatIn } from "./fabric.contract"
-use { Edge, Step, edgeOf, At, Block, Repeat, Fabric, cutRow, cutCells, aligned, unfit, rowsOf, spotWithin } from "./shape.contract"
+use { Edge, Step, edgeOf, At, Block, Repeat, Fabric, cutRow, cutCells, aligned, topDrop, unevenRows, unfit, rowsOf, spotWithin } from "./shape.contract"
 use Cell, cellsOf, startOf, arranged, placed from "./placement.contract"
 use { mirroredPart, mirroredStitch, mirroredLeft, mirroredRight } from "./mirror.contract"
 
@@ -235,13 +235,14 @@ fn insertAbove(fabric: Fabric, number: number) -> Edit = Edit.InsertRow(rowsOver
 // 1段だけの模様なら、選んだ段だけを消す（仮決め63）
 fn removeAt(fabric: Fabric, number: number) -> Edit = marksAt(fabric, number).some(m => fabric.repeats.some(r => r.id == repeatIn(m) && r.rows == 1)) ? Edit.RemoveOnlyRow(number) : Edit.RemoveRow(rowsOver(fabric, number, 1), marksAt(fabric, number))
 
-// 端の数字から、形を切る直しを作る。unfit は、減らす目が残っていない段。1つでもあれば切れない
-type Shaping = { right: Edge, left: Edge, height: number, unfit: number[] }
+// 端の数字から、形を切る直しを作る。uneven は作り目と目数の違う段、unfit は減らす目が残っていない段。1つでもあれば切れない
+type Shaping = { right: Edge, left: Edge, height: number, uneven: number[], unfit: number[] }
 fn shapeTo(square: Fabric, right: Step[], left: Step[], keep: number) -> Shaping:
-  let height = max(square.rows.length, 1 + max(rowsOf(right), rowsOf(left)))
-  let onRight = aligned(edgeOf(right, keep), Side.Right, square.rows, height)
-  let onLeft = aligned(edgeOf(left, keep), Side.Left, square.rows, height)
-  Shaping(right=onRight, left=onLeft, height=height, unfit=unfit(square.rows.at(0)?.width ?? 0, height, onRight, onLeft))
+  let onRight = aligned(edgeOf(right, keep), Side.Right, square.rows)
+  let onLeft = aligned(edgeOf(left, keep), Side.Left, square.rows)
+  // いちばん上の減らし目を1段ずらした時は、その段も要る
+  let height = max(max(square.rows.length, 1 + max(rowsOf(right), rowsOf(left))), max(topDrop(onRight), topDrop(onLeft)))
+  Shaping(right=onRight, left=onLeft, height=height, uneven=unevenRows(square.rows), unfit=unfit(square.rows.at(0)?.width ?? 0, height, onRight, onLeft))
 
 // === 何段かずつ進める ===
 

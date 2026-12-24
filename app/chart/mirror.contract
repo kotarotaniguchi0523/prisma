@@ -1,5 +1,5 @@
 use { Symbol, cellsWide, loopsUsed, loopsMade, mirrorOf } from "./symbol.contract"
-use { Loop, Stitch, Spot, Row, castOn, addRow, many, reversed, rowAt, stitchesAt, notices, sentences, filled, nowhere, repeatIn } from "./fabric.contract"
+use { Loop, Stitch, Spot, Row, castOn, addRow, many, reversed, rowAt, stitchesAt, notices, sentences, filled, nowhere, repeatIn, edgeBindOffs } from "./fabric.contract"
 use { Drop, Edge, Repeat } from "./shape.contract"
 
 // 編み地全体の左右反転。domain/mirror.sou を写したもの。
@@ -22,17 +22,11 @@ fn mirroredStitch(stitch: Stitch) -> Stitch = stitch with { symbol: mirrorOf(sti
 fn flipSpot(stitch: Stitch, repeats: Repeat[]) -> Spot = stitch.spot.mark == 0 ? stitch.spot : stitch.spot with { column: sum(repeats.filter(r => r.id == repeatIn(stitch.spot.mark)).map(r => r.columns)) + 2 - stitch.spot.column - cellsWide(stitch.symbol) }
 fn flipLoop(loop: Loop, crosses: Stitch[]) -> Loop = loop with { nth: sum(crosses.filter(c => c.id == loop.stitch).map(c => loopsMade(c.symbol) - 1)) + 2 - loop.nth }
 
-fn isBindOff(symbol: Symbol) -> bool = loopsMade(symbol) == 0
 fn isPlain(stitch: Stitch) -> bool = loopsUsed(stitch.symbol) == 1 && loopsMade(stitch.symbol) == 1
 
 // 端で一度に増減するのは20目までなので、端の近くだけを見る
 fn rightEnd(rows: Row[], i: number) -> Stitch[] = stitchesAt(rows, i).slice(0, 60)
 fn leftEnd(rows: Row[], i: number) -> Stitch[] = reversed(stitchesAt(rows, i).slice(-60))
-
-// 端に続く伏せ目の数。1目だけの伏せ目と、段を全部伏せる伏せ止めは動かさない
-fn edgeBindOffs(fromEdge: Stitch[]) -> number:
-  let run = fromEdge.map(s => isBindOff(s.symbol)).indexOf(false)
-  run >= 2 ? run : 0
 
 fn turnsAt(rows: Row[], i: number) -> bool = i >= 0 && rows.slice(i, i + 2).map(r => r.direction).join(">") == "右から左>左から右"
 

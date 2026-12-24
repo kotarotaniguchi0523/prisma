@@ -1,5 +1,4 @@
-use { nameOf } from "./symbol.contract"
-use { castOn } from "./fabric.contract"
+use { castOn, unique } from "./fabric.contract"
 use { Fabric, fabricOf } from "./shape.contract"
 
 // 作品と図。app-state/screens.sou と foundation.sou にあたる。
@@ -39,8 +38,7 @@ fn undone(chart: Chart) -> Chart = chart.past.isEmpty() ? chart : chart with { n
 fn redone(chart: Chart) -> Chart = chart.future.isEmpty() ? chart : chart with { now: chart.future.at(0) ?? chart.now, past: [chart.now].concat(chart.past), future: chart.future.slice(1) }
 
 // 図に出てくる記号の名前を、1つずつ。凡例に使う
-fn usedNames(fabric: Fabric) -> string[] = unique(fabric.rows.map(r => unique(r.stitches.filter((s, i) => r.stitches.at(i - 1)?.symbol != some(s.symbol) || i == 0).map(s => nameOf(s.symbol)))).flat())
-fn unique(names: string[]) -> string[] = names.filter((name, i) => names.indexOf(name) == i)
+fn usedNames(fabric: Fabric) -> string[] = unique(fabric.rows.map(r => r.names).flat())
 
 // 新しい編み地は、作り目の段だけから始める
 fn castOnly(stitches: number) -> Fabric = fabricOf([castOn(stitches, 1)], 1000)

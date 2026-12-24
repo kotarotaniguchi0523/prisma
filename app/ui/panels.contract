@@ -158,9 +158,9 @@ component TornPanel(name: string, at: At, go: action(Doing), apply: action(Edit,
         Key(label="あとで決める", on=go(Doing.Drawing), id="torn-later")
         Quiet(words="半分だけの記号は編めないので、表目を入れてあります。ほかの記号にするなら、左の記号で上からなぞってください。")
 
-component NoticePanel(notice: Notice, remedies: Remedy[], apply: action(Remedy), close: action()):
+component NoticePanel(number: number, notices: Notice[], remedies: Remedy[], apply: action(Remedy), close: action()):
   view:
-    Panel(title=`${notice.row}段め: ${noticeWords(notice)}`):
+    Panel(title=`${number}段め: ${notices.map(n => noticeWords(n)).join("")}`):
       row gap=8 align-items="center":
         for remedy, i in remedies key=remedy.name:
           button aria-label=remedy.name press=apply(remedy) testId=`remedy-${i}` min-height=56 box-sizing="border-box" padding="6px 14px" gap=10 border-radius="radius.key" background-color="panel.raised" border-style="solid" border-width=1 border-color="rule" flex-direction="row" display="flex" align-items="center":

@@ -8,8 +8,15 @@ use { placedAt } from "./placement.contract"
 type Remedy = { name: string, note: string, row: number, columns: number[], symbol: Symbol }
 
 fn remedies(fabric: Fabric, number: number) -> Remedy[]:
+  let missing = sum(noticesAt(fabric.rows, number).map(n => missingIn(n)))
+  missing == 0 ? [] : remediesFor(fabric, number, missing)
+fn missingIn(notice: Notice) -> number = match notice {
+  case CountOff(made, used) => used - made,
+  case BoundAtEnd(count) => 0,
+}
+
+fn remediesFor(fabric: Fabric, number: number, missing: number) -> Remedy[]:
   let cells = placedAt(fabric, number)
-  let missing = sum(noticesAt(fabric.rows, number).map(n => n.used - n.made))
   let count = max(missing, -1 * missing)
   // 端の減らし目は、編み地の形なので直さない
   let inner = cells.filter(p => !atEdge(fabric, number, p.column))
@@ -27,4 +34,7 @@ fn atEdge(fabric: Fabric, number: number, column: number) -> bool:
   let row = limitOf(fabric, number)
   droppedAt(fabric.right, number) > 0 && column - row.first <= fabric.right.keep || droppedAt(fabric.left, number) > 0 && row.last - column <= fabric.left.keep
 
-fn noticeWords(notice: Notice) -> string = notice.used > notice.made ? `下の段の目は${notice.made}目ですが、この段は${notice.used}目を使います。${notice.used - notice.made}目足りません。` : `下の段の目は${notice.made}目ですが、この段は${notice.used}目しか使いません。${notice.made - notice.used}目余ります。`
+fn noticeWords(notice: Notice) -> string = match notice {
+  case CountOff(made, used) => used > made ? `下の段の目は${made}目ですが、この段は${used}目を使います。${used - made}目足りません。` : `下の段の目は${made}目ですが、この段は${used}目しか使いません。${made - used}目余ります。`,
+  case BoundAtEnd(count) => `編み終わりの端で${count}目伏せています。続けて伏せられるのは、編み始めの端だけです。`,
+}

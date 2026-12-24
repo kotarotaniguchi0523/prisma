@@ -119,7 +119,7 @@ test "消した図は、元に戻せる":
   expect tree missing "chart-1"
   tap "settings"
   tap "restore-chart-1"
-  tap "close"
+  tap "done"
   expect tree has "chart-1"
 
 test "左右どちらかに数字があれば、形に切れる":
@@ -131,3 +131,21 @@ test "左右どちらかに数字があれば、形に切れる":
   tap "side-left"
   expect enabled "shape-decide"
 
+
+test "図を足すと、前の図で囲んだ所や端の数字は残らない":
+  at "/work/2"
+  tap "tool-edge"
+  tap "step-narrow"
+  expect text "steps" == "2-1-4"
+  tap "add-chart"
+  tap "done"
+  clock +1000
+  expect text "symbol-name" == "表目"
+  tap "tool-edge"
+  expect text "steps" == "数字はまだありません"
+
+test "図を替えても、選んだ記号は変わらない":
+  at "/work/1"
+  tap "symbol-裏目"
+  tap "chart-2"
+  expect text "symbol-name" == "裏目"

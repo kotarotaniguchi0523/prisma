@@ -31,6 +31,8 @@ type Row = {
   marks: number[],
   used: number,
   made: number,
+  // 出てくる記号の名前を、1つずつ
+  names: string[],
   // いちばん右の目のマス。端の形から分かる数で、placement.contract の arranged だけが書く
   start: number,
 }
@@ -42,7 +44,10 @@ fn rowAt(rows: Row[], i: number) -> Row[] = i < 0 ? [] : rows.slice(i, i + 1)
 fn stitchesAt(rows: Row[], i: number) -> Stitch[] = rowAt(rows, i).map(r => r.stitches).flat()
 fn widthOf(stitches: Stitch[]) -> number = sum(stitches.map(s => cellsWide(s.symbol)))
 // 段の目を入れ替える
-fn filled(row: Row, stitches: Stitch[]) -> Row = row with { stitches: stitches, width: widthOf(stitches), marks: marksIn(stitches), used: sum(stitches.map(s => loopsUsed(s.symbol))), made: sum(stitches.map(s => loopsMade(s.symbol))) }
+fn filled(row: Row, stitches: Stitch[]) -> Row = row with { stitches: stitches, width: widthOf(stitches), marks: marksIn(stitches), used: sum(stitches.map(s => loopsUsed(s.symbol))), made: sum(stitches.map(s => loopsMade(s.symbol))), names: namesIn(stitches) }
+// 同じ記号が続く所は、1つにまとめてから数える
+fn namesIn(stitches: Stitch[]) -> string[] = unique(stitches.filter((s, i) => i == 0 || stitches.at(i - 1)?.symbol != some(s.symbol)).map(s => nameOf(s.symbol)))
+fn unique(names: string[]) -> string[] = names.filter((name, i) => names.indexOf(name) == i)
 fn marksIn(stitches: Stitch[]) -> number[]:
   let marks = stitches.map(s => s.spot.mark)
   let changes = marks.filter((m, i) => m > 0 && (i == 0 || marks.at(i - 1) != some(m)))
@@ -50,7 +55,7 @@ fn marksIn(stitches: Stitch[]) -> number[]:
 
 // === 段を編み足す ===
 
-fn castOn(count: number, firstId: number) -> Row = Row(id=firstId, side="表段", direction="右から左", width=count, marks=[], used=0, made=count, start=1, stitches=range(count).map(i => plain(firstId + i, Symbol.CastOn)))
+fn castOn(count: number, firstId: number) -> Row = Row(id=firstId, side="表段", direction="右から左", width=count, marks=[], used=0, made=count, names=[nameOf(Symbol.CastOn)], start=1, stitches=range(count).map(i => plain(firstId + i, Symbol.CastOn)))
 
 // すぐ下の段の輪を1本ずつ拾う、表目だけの段。模様の上なら、同じ模様の1つ上の段の目になる
 fn knitOver(below: Row, firstId: number) -> Row = filled(above(below, firstId), below.stitches.map(s => loopsFrom(s.id, loopsMade(s.symbol)).map(l => plain(0, Symbol.Knit) with { parents: [l], spot: s.spot.mark == 0 ? s.spot : Spot(mark=s.spot.mark + 1, column=s.spot.column + l.nth - 1) })).flat().map((s, i) => s with { id: firstId + i }))
@@ -82,11 +87,24 @@ fn reconnected(rows: Row[], i: number) -> Row[] = rowAt(rows, i).map(row => i ==
 
 // === 注意 ===
 
-type Notice = { row: number, made: number, used: number }
+// CountOff は、下の段が渡す目の数と、この段が使う目の数が違う。BoundAtEnd は、編み終わりの端で伏せている
+enum Notice = CountOff(made: number, used: number) | BoundAtEnd(count: number)
 
-fn noticeBetween(below: Row, row: Row, number: number) -> Notice[] = below.made == row.used ? [] : [Notice(row=number, made=below.made, used=row.used)]
-fn noticesAt(rows: Row[], number: number) -> Notice[] = rowAt(rows, number - 2).map(below => rowAt(rows, number - 1).map(row => noticeBetween(below, row, number)).flat()).flat()
+// below は、下の段。作り目の段では空
+fn noticesOf(below: Row[], row: Row) -> Notice[]:
+  let late = isBoundAtEnd(row) ? edgeBindOffs(endEdge(row)) : 0
+  below.filter(b => b.made != row.used).map(b => Notice.CountOff(b.made, row.used)).concat(late > 0 ? [Notice.BoundAtEnd(late)] : [])
+fn noticesAt(rows: Row[], number: number) -> Notice[] = rowAt(rows, number - 1).map(row => noticesOf(rowAt(rows, number - 2), row)).flat()
 fn notices(rows: Row[]) -> Notice[] = range(rows.length).map(i => noticesAt(rows, i + 1)).flat()
+
+// 端で一度に増減するのは20目までなので、端の近くだけを見る
+fn endEdge(row: Row) -> Stitch[] = row.direction == "右から左" ? reversed(row.stitches.slice(-60)) : row.stitches.slice(0, 60)
+fn isBoundAtEnd(row: Row) -> bool = (row.direction == "右から左" ? row.stitches.slice(-1) : row.stitches.slice(0, 1)).some(s => isBindOff(s.symbol))
+fn isBindOff(symbol: Symbol) -> bool = loopsMade(symbol) == 0
+// 端に続く伏せ目の数。1目だけの伏せ目と、段を全部伏せる伏せ止めは、端の減らし目に数えない
+fn edgeBindOffs(fromEdge: Stitch[]) -> number:
+  let run = fromEdge.map(s => isBindOff(s.symbol)).indexOf(false)
+  run >= 2 ? run : 0
 
 // === 文章 ===
 
@@ -123,4 +141,6 @@ fn lace() -> Row[]:
 
 assert notices(lace()).length === 0
 assert sentences(lace()).at(4) == some("5段め（表を見て）: 表目、左上2目一度、掛け目、表目、左上2目一度、掛け目、表目、左上2目一度、掛け目")
-assert notices([castOn(8, 1), addRow(castOn(8, 1), many(Symbol.Knit, 6).concat([Symbol.Ssk, Symbol.Knit]), 9)]) == [Notice(row=2, made=8, used=9)]
+assert notices([castOn(8, 1), addRow(castOn(8, 1), many(Symbol.Knit, 6).concat([Symbol.Ssk, Symbol.Knit]), 9)]) == [Notice.CountOff(8, 9)]
+// 右から左へ編む段で、左端の2目を伏せている
+assert noticesOf([], addRow(addRow(castOn(4, 1), many(Symbol.Purl, 4), 5), [Symbol.Knit, Symbol.Knit, Symbol.BindOff, Symbol.BindOff], 9)) == [Notice.BoundAtEnd(2)]

@@ -30,6 +30,8 @@ fn toolOf(doing: Doing) -> Tool = match doing {
   case Noticed(row) => Tool.Symbols,
 }
 
+fn isTorn(doing: Doing) -> bool = match doing { case TornPicked(at) => true, case _ => false }
+
 // 取り消した後にすること。段や囲みはもう無いかもしれないので、選ぶのをやめる。選んだ道具は変えない
 fn afterUndo(doing: Doing) -> Doing = match doing {
   case Enclosed(block) => Doing.Enclosing,

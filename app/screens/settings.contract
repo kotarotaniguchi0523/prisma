@@ -28,7 +28,7 @@ component Settings:
   action close:
     nav = back(nav)
   view:
-    Dialog(title="作品の設定", done="できた", off=false, on=close, close=close):
+    Dialog(title="作品の設定", done="できた", off=false, on=close, close=close, cancels=false):
       NameField(label="作品の名前", name=work.name, on=rename)
       NameField(label="見ている図の名前", name=chart.name, on=renameChart)
       column gap=8:

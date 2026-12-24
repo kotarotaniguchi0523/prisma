@@ -1,11 +1,11 @@
 use { Symbol, nameOf } from "../chart/symbol.contract"
-use { Row, noticesAt, rowAt, noticeBetween } from "../chart/fabric.contract"
+use { Row, noticesAt, noticesOf, rowAt } from "../chart/fabric.contract"
 use { At, Edge, Fabric, Side, Step } from "../chart/shape.contract"
-use { Edit, blockOf, drawOn, dyeOn, insertAbove, removeAt, refusalOf, shapeTo } from "../chart/edit.contract"
+use { Edit, Shaping, blockOf, drawOn, dyeOn, insertAbove, removeAt, refusalOf, shapeTo } from "../chart/edit.contract"
 use { Chart, Work, nextYarn, edited, keptCharts, redone, undone, baseYarn } from "../chart/work.contract"
 use { Sheet, blockBox, cellsAlong, cellsBox, rowBox, sheetOf, sheetTall, sheetWide, topOf, leftOf, cutRight, cutLeft, zoomToFit } from "../chart/draw.contract"
-use { Doing, Tool, afterUndo, draftSteps, emptyDraft, toolOf, withSteps } from "../ui/doing.contract"
-use { Remedy, remedies } from "../chart/remedy.contract"
+use { Doing, Tool, afterUndo, isTorn, draftSteps, emptyDraft, toolOf, withSteps } from "../ui/doing.contract"
+use { Remedy, noticeWords, remedies } from "../chart/remedy.contract"
 use { stitchAt } from "../chart/placement.contract"
 use { ChartSheet, Over, StitchNumbers, labelled } from "../ui/chart.contract"
 use { SymbolPalette, YarnPalette } from "../ui/palette.contract"
@@ -22,7 +22,33 @@ fn aroundTall() -> number = 96
 // 道具と欄を除いた所に、図の全体が収まる倍率。小さすぎると読めないので、40%で止める
 fn wholeZoom(fabric: Fabric, ratio: number, screen: Screen) -> number = max(0.4, min(1, floor(100 * zoomToFit(fabric, ratio, screen.width - toolsWide() - paletteWide() - aroundWide() - 24, screen.height - barTall() - panelTall() - aroundTall() - 8)) / 100))
 
+// 選んだ記号と糸は、図を切り替えても変えない。していることと倍率は、図が変わるたびに始めに戻す
 component Editor(id: string):
+  inject:
+    chart: Chart
+  state symbol = Symbol.Knit
+  state yarn = 1
+  state erasing = false
+  action setSymbol(chosen: Symbol):
+    symbol = chosen
+  action setYarn(chosen: number):
+    yarn = chosen
+  action setErasing(on: bool):
+    erasing = on
+  action close:
+    nav = back(nav)
+  action addChart:
+    nav = push(nav, path("chart", id))
+  action openSettings:
+    nav = push(nav, path("settings", id))
+  action openExport:
+    nav = push(nav, path("export", id))
+  view:
+    box navigationBar="none" position="absolute" inset=0 background-color="desk":
+      for shown in [chart.id] key=shown:
+        ChartEditor(symbol=symbol, yarn=yarn, erasing=erasing, setSymbol=setSymbol, setYarn=setYarn, setErasing=setErasing, close=close, addChart=addChart, openSettings=openSettings, openExport=openExport)
+
+component ChartEditor(symbol: Symbol, yarn: number, erasing: bool, setSymbol: action(Symbol), setYarn: action(number), setErasing: action(bool), close: action(), addChart: action(), openSettings: action(), openExport: action()):
   inject:
     work: Work
     chart: Chart
@@ -33,9 +59,6 @@ component Editor(id: string):
     trail: At[]
     follow: action(At[])
   state doing = Doing.Drawing
-  state symbol = Symbol.Knit
-  state yarn = 1
-  state erasing = false
   // まだ広げても縮めてもいない時は、図の全体が見える大きさにする
   state chosenZoom: number? = none
   // 移す所や写す所に置けなかった理由
@@ -59,18 +82,7 @@ component Editor(id: string):
     case _ => "",
   }
 
-  action close:
-    nav = back(nav)
-  action addChart:
-    nav = push(nav, path("chart", id))
-  action openSettings:
-    nav = push(nav, path("settings", id))
-  action openExport:
-    nav = push(nav, path("export", id))
   action show(chartId: number):
-    doing = Doing.Drawing
-    draft = emptyDraft()
-    chosenZoom = none
     putWork(work with { shown: chartId })
   action undo:
     if !busy:
@@ -89,10 +101,12 @@ component Editor(id: string):
     placeProblem = ""
     doing = next
   action pickSymbol(chosen: Symbol):
-    symbol = chosen
-    doing = Doing.Drawing
+    setSymbol(chosen)
+    // 切れた記号を選んでいる時は、そのままなぞって入れ替えられるように、選んだままにする
+    if !isTorn(doing):
+      doing = Doing.Drawing
   action pickYarn(chosen: number):
-    yarn = chosen
+    setYarn(chosen)
     doing = Doing.Dyeing(chosen)
   action addYarn:
     putWork(work with { yarns: work.yarns.concat(nextYarn(work.yarns)) })
@@ -130,14 +144,12 @@ component Editor(id: string):
         case Shaping(side)
           doing = doing
         case _
-          // 切れた記号を1つだけ軽くたたいた時は、描かずに、どうするかを聞く
-          if cells.length == 1 && stitchAt(fabric, at)?.torn != none:
+          // 切れた記号を1つだけ軽くたたいた時は、描かずに、どうするかを聞く。もう一度たたいたら描く
+          if cells.length == 1 && stitchAt(fabric, at)?.torn != none && doing != Doing.TornPicked(at):
             doing = Doing.TornPicked(at)
           else:
             doing = Doing.Drawing
             editFabric(drawOn(fabric, cells, symbol))
-  action setErasing(on: bool):
-    erasing = on
   action editThen(edit: Edit, next: Doing):
     if !busy:
       doing = next
@@ -161,7 +173,7 @@ component Editor(id: string):
     putChart(edited(chart, chart.now with { sketch: drawing }))
 
   view:
-    column navigationBar="none" position="absolute" inset=0 background-color="desk":
+    column width="100%" height="100%":
       TopBar(work=work, chart=chart, busy=busy, close=close, show=show, add=addChart, undo=undo, redo=redo, settings=openSettings, share=openExport)
       row flex=1 min-height=0:
         column width=toolsWide() flex-shrink=0 box-sizing="border-box" padding="12px 8px" gap=8 background-color="panel" border-right-style="solid" border-right-width=1 border-right-color="rule":
@@ -212,16 +224,19 @@ component Editor(id: string):
               for row in rowAt(fabric.rows, number - 1) key=row.id:
                 RowPanel(row=row, number=number, insert=insertAbove(fabric, number), remove=removeAt(fabric, number), go=start, apply=editThen)
             case Shaping(side)
-              ShapePanel(blank=(draft.right.isEmpty() && draft.left.isEmpty()), side=side, steps=draftSteps(draft, side), keep=draft.keep, locked=locked, pick=pickSide, setKeep=setKeep, on=setSteps(side), decide=decideShape, skip=start(Doing.Drawing), problem=problemOf(cut.unfit))
+              ShapePanel(blank=(draft.right.isEmpty() && draft.left.isEmpty()), side=side, steps=draftSteps(draft, side), keep=draft.keep, locked=locked, pick=pickSide, setKeep=setKeep, on=setSteps(side), decide=decideShape, skip=start(Doing.Drawing), problem=problemOf(cut))
             case TornPicked(at)
               TornPanel(name=nameOf(stitchAt(fabric, at)?.torn ?? Symbol.Knit), at=at, go=start, apply=editThen)
             case Noticed(id)
-              for notice in noticesAt(fabric.rows, fabric.rows.map(r => r.id).indexOf(id) + 1) key=notice.row:
-                NoticePanel(notice=notice, remedies=remedies(fabric, notice.row), apply=applyRemedy, close=start(Doing.RowPicked(id)))
+              let number = fabric.rows.map(r => r.id).indexOf(id) + 1
+              NoticePanel(number=number, notices=noticesAt(fabric.rows, number), remedies=remedies(fabric, number), apply=applyRemedy, close=start(Doing.RowPicked(id)))
 
 fn numbersIn(points: string) -> number[] = points.split(" ").map(p => p.split(",").map(n => parseNumber(n) ?? 0)).flat()
 
-fn problemOf(unfit: number[]) -> string = match unfit.at(0) { case some(row) => `${row}段めで、減らす目が残っていません。`, case none => "" }
+fn problemOf(cut: Shaping) -> string = match cut.uneven.at(0) {
+  case some(row) => `${row}段めの目数が、作り目と違います。目数をそろえると、形に切れます。`,
+  case none => match cut.unfit.at(0) { case some(row) => `${row}段めで、減らす目が残っていません。`, case none => "" },
+}
 
 // 切ると無くなる所を、紙のまわりの色で覆う
 component CutCover(sheet: Sheet, right: Edge, left: Edge):
@@ -237,11 +252,12 @@ component RowNumbers(sheet: Sheet, rows: Row[], on: action(number, number)):
         RowNumber(row=row, below=rows.slice(max(0, i - 1), i), number=i + 1, top=topOf(sheet, i + 1), tall=sheet.tall, on=on(i + 1, row.id))
 
 component RowNumber(row: Row, below: Row[], number: number, top: number, tall: number, on: action()):
-  derive wrong = below.some(b => !noticeBetween(b, row, number).isEmpty())
+  derive notices = noticesOf(below, row)
+  derive wrong = !notices.isEmpty()
   view:
     // 小さく見ている時も、注意のある段だけは必ず出す
     if wrong || labelled(tall, number):
-      button aria-label=(wrong ? `${number}段め。目数が合っていません` : `${number}段め`) press=on testId=`row-${number}` position="absolute" left=0 top=top width=56 height=max(16, tall) flex-direction="row" display="flex" align-items="center" justify-content="flex-start" box-sizing="border-box" padding="0 6px" gap=4 border-radius=6 background-color=(wrong ? "alert.wash" : "transparent"):
+      button aria-label=`${number}段め${notices.map(n => `。${noticeWords(n)}`).join("")}` press=on testId=`row-${number}` position="absolute" left=0 top=top width=56 height=max(16, tall) flex-direction="row" display="flex" align-items="center" justify-content="flex-start" box-sizing="border-box" padding="0 6px" gap=4 border-radius=6 background-color=(wrong ? "alert.wash" : "transparent"):
         text `${number}` font-size=12 color=(wrong ? "alert" : "ink.quiet") font-variant-numeric="tabular-nums"
         if wrong:
           text "!" font-size=13 font-weight=700 color="alert"

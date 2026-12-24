@@ -20,14 +20,15 @@ style Choice(chosen: bool):
   background-color=(chosen ? "chosen.wash" : "panel.raised")
   border-color=(chosen ? "chosen" : "rule")
 
-// 作品の上に重ねて開く画面
-component Dialog(title: string, done: string, off: bool, on: action(), close: action()):
+// 作品の上に重ねて開く画面。直したことがすぐに入る画面では、やめても戻らないので、「やめる」を出さない
+component Dialog(title: string, done: string, off: bool, on: action(), close: action(), cancels: bool = true):
   slot
   view:
     column navigationBar="none" navigationPresentation="modal" position="absolute" inset=0 background-color="panel":
       row height=64 box-sizing="border-box" padding="0 20px" gap=12 align-items="center" flex-shrink=0 border-bottom-style="solid" border-bottom-width=1 border-bottom-color="rule":
-        Key(label="やめる", on=close, id="close")
-        text title role="heading" aria-level=2 flex=1 text-align="center" font-size=17 font-weight=600 color="ink"
+        if cancels:
+          Key(label="やめる", on=close, id="close")
+        text title role="heading" aria-level=2 flex=1 text-align=(cancels ? "center" : "left") font-size=17 font-weight=600 color="ink"
         MainKey(label=done, on=on, id="done", off=off)
       scroll flex=1 min-height=0:
         column padding=24 gap=24:
