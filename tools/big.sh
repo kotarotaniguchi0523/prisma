@@ -15,9 +15,11 @@ press() { exact press "$1" 2>&1 | grep -o 'refused because.*' | cut -c1-110 | se
 repeat() {
   local from=$(date +%s%N) count=0 over=0
   while [ $count -lt 400 ]; do
-    refused=$(press "$1"); count=$((count + 1))
-    # アプリと同じに、上限を超えたら少なくしてやり直す
-    if [ -n "$refused" ]; then over=$((over + 1)); press again; [ $over -gt 6 ] && { echo "$refused"; break; }; continue; fi
+    # アプリと同じに、進めるたびに数え、上限を超えたら少なくしてやり直す
+    press again; refused=$(press "$1"); count=$((count + 1))
+    [ -n "$refused" ] && over=$((over + 1))
+    [ $over -gt 6 ] && { echo "$refused"; break; }
+    [ -n "$refused" ] && continue
     exact show --json 2>/dev/null | grep -q "→$1 done" && break
   done
   echo "  $1: $count 回（やり直し $over 回）、$((($(date +%s%N) - from) / 1000000)) ms"
@@ -29,7 +31,7 @@ for kind in ${KINDS:-plain mix lace cross}; do
 use { Symbol, simpleSymbols } from "./chart/symbol.contract"
 use { addRow, castOn, filled, many } from "./chart/fabric.contract"
 use { At, Block, Drop, Edge, Fabric, Step, edgeOf, fabricOf } from "./chart/shape.contract"
-use { Edit, Job, advanced, drawOn, dyeOn, finished, insertAbove, refusalOf, removeAt, result, shapeRefusal, shapeTo, started } from "./chart/edit.contract"
+use { Edit, Job, advanced, finished, insertAbove, refusalOf, removeAt, result, shapeRefusal, shapeTo, started } from "./chart/edit.contract"
 use { remedies } from "./chart/remedy.contract"
 use { Reading, canvasRead, hasRead, hasWritten, readOn, readingOf, withWritten, writingOf, wroteOn } from "./chart/library.contract"
 use { Canvas, Version, canvasOf, castOnly, edited, newWork, shownChart } from "./chart/work.contract"

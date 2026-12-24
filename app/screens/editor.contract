@@ -1,7 +1,7 @@
 use { Symbol, nameOf } from "../chart/symbol.contract"
 use { Row, noticesAt, noticesOf, rowAt } from "../chart/fabric.contract"
 use { At, Edge, Fabric, Side, Step } from "../chart/shape.contract"
-use { Edit, blockOf, drawOn, dyeOn, insertAbove, removeAt, refusalOf, shapeRefusal, shapeTo } from "../chart/edit.contract"
+use { Edit, blockOf, insertAbove, removeAt, refusalOf, shapeRefusal, shapeTo } from "../chart/edit.contract"
 use { Canvas, Chart, Work, nextYarn, edited, keptCharts, redone, undone, baseYarn } from "../chart/work.contract"
 use { Sheet, blockBox, cellsAlong, cellsBox, rowBox, sheetOf, sheetTall, sheetWide, topOf, leftOf, cutRight, cutLeft, zoomToFit } from "../chart/draw.contract"
 use { Doing, Tool, afterUndo, isTorn, draftSteps, emptyDraft, toolOf, withSteps } from "../ui/doing.contract"
@@ -147,6 +147,7 @@ component ChartEditor:
   action traced(points: string):
     let cells = cellsAlong(sheet, numbersIn(points))
     let at = cells.at(0) ?? At(row=0, column=0)
+    // 描く時と塗る時は、直し終わるまで、なぞった所を見せておく
     follow([])
     if !cells.isEmpty() && !busy:
       match doing:
@@ -158,7 +159,8 @@ component ChartEditor:
             doing = Doing.Enclosing
             editFabric(edit)
         case Dyeing(chosen)
-          editFabric(dyeOn(fabric, cells, chosen))
+          follow(cells)
+          editFabric(Edit.Dye(cells, chosen))
         case Enclosing
           doing = Doing.Enclosed(blockOf(cells))
         case Enclosed(block)
@@ -173,13 +175,14 @@ component ChartEditor:
             doing = Doing.TornPicked(at)
           else:
             doing = Doing.Drawing
-            editFabric(drawOn(fabric, cells, symbol))
+            follow(cells)
+            editFabric(Edit.Draw(cells, symbol))
   action editThen(edit: Edit, next: Doing):
     if !busy:
       doing = next
       editFabric(edit)
   action applyRemedy(remedy: Remedy):
-    editThen(drawOn(fabric, remedy.columns.map(c => At(row=remedy.row, column=c)), remedy.symbol), Doing.Drawing)
+    editThen(Edit.Draw(remedy.columns.map(c => At(row=remedy.row, column=c)), remedy.symbol), Doing.Drawing)
 
   action pickSide(side: Side):
     doing = Doing.Shaping(side)

@@ -51,7 +51,7 @@ component App:
   mutation stored as shape string then startReading on failed(e):
     library = "unreadable"
   mutation saved as shape bool then finishSending on failed(e):
-    saving = notSent(saving)
+    saving = notSent(saving, saving.sending)
   mutation removed as shape bool then finishSending on failed(e):
     saving = withoutRemovals(saving, works)
 
@@ -127,7 +127,7 @@ component App:
     broken = broken.concat([canvas])
   action giveUpWriting(canvas: Canvas):
     canvases = canvases.map(c => isSame(c, canvas) ? c with { isSaved: false } : c)
-    saving = notSent(saving with { sending: canvas.work })
+    saving = notSent(saving, canvas.work)
   action closeGaveUp:
     gaveUp = false
   action writeOn:
@@ -176,20 +176,24 @@ component App:
   action readNext:
     match reading:
       case some(current)
-        if isStuck(current.tries) || isBroken(current, readOn(current)):
+        if isStuck(current.tries):
           giveUpReading(current.canvas)
         else:
-          let next = readOn(current)
-          if hasRead(next):
-            reading = none
-            let hasPictures = hasPicture(works.find(w => w.id == current.canvas.work) ?? work, current.canvas.chart)
-            canvases = canvases.concat([canvasRead(next) with { isSaved: hasPictures }])
-            if !hasPictures:
-              keep(current.canvas.work)
-          else:
-            reading = some(next)
+          passReading(current, readOn(current))
       case none
         reading = unread(work, canvases, broken).map(c => readingOf(work, c)).at(0)
+  action passReading(current: Reading, next: Reading):
+    if isBroken(current, next):
+      giveUpReading(current.canvas)
+    else:
+      if hasRead(next):
+        reading = none
+        let hasPictures = hasPicture(works.find(w => w.id == current.canvas.work) ?? work, current.canvas.chart)
+        canvases = canvases.concat([canvasRead(next) with { isSaved: hasPictures }])
+        if !hasPictures:
+          keep(current.canvas.work)
+      else:
+        reading = some(next)
   // ほかの作品の図は、写し終えたら手放す。次に開く時に、文字から読む
   action releaseCanvases:
     canvases = canvases.filter(c => c.work == openId || !c.isSaved)
@@ -244,6 +248,7 @@ component App:
     make(chartOf(nextChartId(work), name), castOnly(stitches), Edit.Grow(rows))
   action addWork(name: string, stitches: number, rows: number):
     if !isMaking:
+      gaveUp = false
       let added = newWork(nextWorkId(works), name)
       works = [added].concat(works)
       working = some(Working(job=started(Edit.Grow(rows), castOnly(stitches)), canvas=canvasOf(added.id, 1, castOnly(stitches)), title=some(shownChart(added))))

@@ -72,6 +72,7 @@ fn queued(queue: number[], works: number[]) -> number[] = queue.concat(works.fil
 // 作品 work を送り始める。canvases に、まだ写していない図が残っていれば、もう一度書く
 fn sending(saving: Saving, work: number, canvases: Canvas[]) -> Saving = saving with { queue: saving.queue.filter(w => w != work || canvases.some(c => c.work == work && !c.isSaved)), writing: none, sending: work }
 fn sent(saving: Saving) -> Saving = saving with { sending: 0, pace: saving.queue.isEmpty() ? "soon" : "now" }
-fn notSent(saving: Saving) -> Saving = saving with { queue: queued([saving.sending], saving.queue), sending: 0, pace: "held" }
+// 書けなかった作品は、後ろに並べ直す。ほかの作品まで書けなくならないように
+fn notSent(saving: Saving, work: number) -> Saving = saving with { queue: queued(saving.queue.filter(w => w != work), [work]), writing: none, sending: 0, pace: "held" }
 // 1つ消せなかったら、残りは次に開いた時に消す
 fn withoutRemovals(saving: Saving, works: Work[]) -> Saving = sent(saving with { queue: saving.queue.filter(id => works.some(w => w.id == id)) })

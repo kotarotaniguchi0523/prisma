@@ -10,8 +10,12 @@ use { mirroredPart, mirroredStitch, mirroredLeft, mirroredRight } from "./mirror
 // どの直しも「1段の答え」を出す関数で書き、下から何段かずつ、画面の1こまごとに進める。
 
 enum Edit =
-  Draw(targets: Target[])
-  | Dye(targets: Target[], yarn: number)
+  // なぞったマスに、記号を置く、糸の色を塗る
+  Draw(cells: At[], symbol: Symbol)
+  | Dye(cells: At[], yarn: number)
+  // 上の2つを、模様の中のマスに読み替えたもの
+  | Put(targets: Target[])
+  | Stain(targets: Target[], yarn: number)
   | Clear(block: Block)
   | Move(block: Block, to: At)
   | Copy(block: Block, to: At)
@@ -43,7 +47,7 @@ fn topped(edit: Edit, row: Row, number: number) -> Turnout[] = match edit {
 }
 
 fn turnoutsOf(edit: Edit, fabric: Fabric, row: Row, number: number, firstId: number) -> Turnout[] = match edit {
-  case Dye(targets, yarn) => [Turnout(row=dyedRow(row, targets, number, yarn), changed=false)],
+  case Stain(targets, yarn) => [Turnout(row=dyedRow(row, targets, number, yarn), changed=false)],
   case TurnRow(target) => [Turnout(row=number == target ? turned(row) : row, changed=false)],
   case InsertRow(rows, marks) => inserted(renumbered(turnedBy(row, countBelow(rows, number)), marks, 1), rows.includes(number), firstId),
   case RemoveRow(rows, marks) => rows.includes(number) ? [] : [Turnout(row=renumbered(turnedBy(row, countBelow(rows, number)), marks, -1), changed=rows.includes(number - 1))],
@@ -121,7 +125,8 @@ fn symbolTargets(fabric: Fabric, runs: Run[], symbol: Symbol) -> Target[]:
   let width = cellsWide(symbol)
   let content = contentOf(symbol, 0)
   let laid = runs.map(run => symbolRun(run, limitOf(fabric, run.mark), width)).flat()
-  laid.filter((r, i) => !laid.slice(0, i).some(e => e.mark == r.mark && e.last >= r.first)).map(r => Target(mark=r.mark, first=r.first, last=r.last, content=content))
+  // 右の段から順に並んでいるので、重なるとしたら、すぐ前のものだけ
+  laid.filter((r, i) => !laid.slice(max(0, i - 1), i).some(e => e.mark == r.mark && e.last >= r.first)).map(r => Target(mark=r.mark, first=r.first, last=r.last, content=content))
 fn symbolRun(run: Run, limit: Run, width: number) -> Run[]:
   let count = min(ceil((run.last - run.first + 1) / width), floor((limit.last - limit.first + 1) / width))
   let first = min(run.first, limit.last - count * width + 1)
@@ -160,7 +165,7 @@ fn stampsOf(edit: Edit) -> Stamp[] = match edit {
 
 // number 段めに関わる行き先。くり返した模様の中へ置くと、同じ模様の段がある、ほかの段にも関わる
 fn targetsOf(edit: Edit, fabric: Fabric, row: Row, number: number) -> Target[] = match edit {
-  case Draw(targets) => targets,
+  case Put(targets) => targets,
   case RepeatBlock(block, across, up) => number < block.row || number >= block.row + block.rows * up ? [] : [Target(mark=number, first=block.column, last=block.column + block.columns * across - 1, content=pieceOf(fabric, block, block.row + (number - block.row) % block.rows, Content.Same))],
   case _ => stampsOf(edit).map(s => rowsBehind(fabric, s, row, number).map(v => targetsAt(fabric, s.to.row + v, s.to.column, s.block.columns, pieceOf(fabric, s.block, s.block.row + v, s.content))).flat()).flat(),
 }
@@ -225,8 +230,11 @@ fn turnedBy(row: Row, times: number) -> Row = times % 2 == 0 ? row : turned(row)
 // === 直しを頼む ===
 
 // 作り目の段には描けない
-fn drawOn(fabric: Fabric, cells: At[], symbol: Symbol) -> Edit = Edit.Draw(symbolTargets(fabric, runsOf(fabric, cells.filter(c => c.row > 1)), symbol))
-fn dyeOn(fabric: Fabric, cells: At[], yarn: number) -> Edit = Edit.Dye(runsOf(fabric, cells).map(r => Target(mark=r.mark, first=r.first, last=r.last, content=[])), yarn)
+fn located(edit: Edit, fabric: Fabric) -> Edit = match edit {
+  case Draw(cells, symbol) => Edit.Put(symbolTargets(fabric, runsOf(fabric, cells.filter(c => c.row > 1)), symbol)),
+  case Dye(cells, yarn) => Edit.Stain(runsOf(fabric, cells).map(r => Target(mark=r.mark, first=r.first, last=r.last, content=[])), yarn),
+  case _ => edit,
+}
 fn insertAbove(fabric: Fabric, number: number) -> Edit = Edit.InsertRow(rowsOver(fabric, number, 1), marksAt(fabric, number))
 // 1段だけの模様なら、選んだ段だけを消す（仮決め63）
 fn removeAt(fabric: Fabric, number: number) -> Edit = marksAt(fabric, number).some(m => fabric.repeats.some(r => r.id == repeatIn(m) && r.rows == 1)) ? Edit.RemoveOnlyRow(number) : Edit.RemoveRow(rowsOver(fabric, number, 1), marksAt(fabric, number))
@@ -246,14 +254,15 @@ fn shapeRefusal(square: Fabric, cut: Shaping) -> string:
 
 // === 何段かずつ進める ===
 
-// done は、first から next の手前までの答え
-type Job = { edit: Edit, source: Fabric, done: Row[], next: number, last: number, first: number, tries: number }
+// 1こまめで、どの段をどう直すかを決め、次のこまから直していく。done は、first から next の手前までの答え
+type Job = { edit: Edit, source: Fabric, done: Row[], next: number, last: number, first: number, isPlanned: bool, tries: number }
 
-fn started(edit: Edit, fabric: Fabric) -> Job:
-  let height = heightOf(edit, fabric.rows.length)
-  let rows = rowsTouched(edit, fabric)
+fn started(edit: Edit, fabric: Fabric) -> Job = Job(edit=edit, source=fabric, done=[], first=1, next=1, last=0, isPlanned=false, tries=0)
+fn planned(job: Job) -> Job:
+  let edit = located(job.edit, job.source)
+  let rows = rowsTouched(edit, job.source)
   let first = max(1, rows.at(0) ?? 1)
-  Job(edit=edit, source=fabric, done=[], first=first, next=first, last=min(height, (rows.at(-1) ?? 0) + 1), tries=0)
+  job with { edit: edit, first: first, next: first, last: min(heightOf(edit, job.source.rows.length), (rows.at(-1) ?? 0) + 1), isPlanned: true, tries: settledTries(job.tries) }
 
 // 直した後の段数。段を足すのは、数字が今の段数より高い所まである時と、段数を決めて編み地を作る時だけ
 fn heightOf(edit: Edit, count: number) -> number = match edit {
@@ -264,8 +273,10 @@ fn heightOf(edit: Edit, count: number) -> number = match edit {
 
 // 直す段の範囲。すぐ上の段は、つながりだけを作り直す
 fn rowsTouched(edit: Edit, fabric: Fabric) -> number[] = match edit {
-  case Draw(targets) => rowsWith(fabric, 0, 0, targets.map(t => t.mark)),
-  case Dye(targets, yarn) => rowsWith(fabric, 0, 0, targets.map(t => t.mark)),
+  case Draw(cells, symbol) => [],
+  case Dye(cells, yarn) => [],
+  case Put(targets) => rowsWith(fabric, 0, 0, targets.map(t => t.mark)),
+  case Stain(targets, yarn) => rowsWith(fabric, 0, 0, targets.map(t => t.mark)),
   case TurnRow(row) => [row],
   case Clear(block) => rowsOver(fabric, block.row, block.rows),
   case Move(block, to) => distinct(rowsOver(fabric, block.row, block.rows).concat(rowsOver(fabric, to.row, block.rows))),
@@ -285,10 +296,11 @@ fn rowsWith(fabric: Fabric, first: number, count: number, marks: number[]) -> nu
   fabric.rows.map((r, i) => i + 1 >= first && i + 1 < first + count || kinds.includes(i + 1) || r.marks.some(m => kinds.includes(m)) ? i + 1 : 0).filter(n => n > 0)
 fn rowsOver(fabric: Fabric, first: number, count: number) -> number[] = rowsWith(fabric, first, count, fabric.rows.slice(first - 1, first - 1 + count).map(r => r.marks).flat())
 
-fn finished(job: Job) -> bool = job.next > job.last
+fn finished(job: Job) -> bool = job.isPlanned && job.next > job.last
+fn advanced(job: Job) -> Job = job.isPlanned ? worked(job) : planned(job)
 
 // いちばん重い直しは1目に60回ほど要素をたどるので、900目ぶんずつ進める。つながりを見るために、下の2段も一緒に作る
-fn advanced(job: Job) -> Job:
+fn worked(job: Job) -> Job:
   let widest = max(20, (job.source.rows.at(0)?.stitches ?? []).length)
   let count = min(max(1, rowsPerFrame(900, widest, job.tries) - 2), job.last - job.next + 1)
   job with { done: job.done.concat(workedRows(job.edit, job.source, job.next, count)), next: job.next + max(1, count), tries: settledTries(job.tries) }
@@ -330,10 +342,10 @@ fn shifted(edge: Edge, rows: number[], delta: number) -> Edge:
 
 // 小さい編み地を、1回で直す。見本とテストで使う
 fn applied(edit: Edit, fabric: Fabric) -> Fabric:
-  let job = Job(edit=edit, source=fabric, done=[], first=1, next=1, last=heightOf(edit, fabric.rows.length), tries=0)
-  result(job with { done: workedRows(edit, fabric, 1, job.last) })
+  let height = heightOf(edit, fabric.rows.length)
+  result(started(edit, fabric) with { done: workedRows(located(edit, fabric), fabric, 1, height), last: height })
 
 fn hasTorn(fabric: Fabric, block: Block) -> bool = fabric.rows.slice(block.row - 1, block.row - 1 + block.rows).some(r => r.torn.some(p => r.start + p >= block.column && r.start + p < block.column + block.columns))
 
 // 切れた記号を、いまの表目のままに決める。そのマスだけに、表目を描き直すのと同じ
-fn settle(at: At) -> Edit = Edit.Draw([Target(mark=at.row, first=at.column, last=at.column, content=contentOf(Symbol.Knit, 0))])
+fn settle(at: At) -> Edit = Edit.Put([Target(mark=at.row, first=at.column, last=at.column, content=contentOf(Symbol.Knit, 0))])

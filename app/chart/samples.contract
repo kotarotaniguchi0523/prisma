@@ -1,7 +1,7 @@
 use { Symbol, cellsWide } from "./symbol.contract"
 use { Notice, Spot, Stitch, castOn, turned, plain, reconnected, notices, many, sentences, filled, markOf } from "./fabric.contract"
 use { At, Step, Fabric, Repeat, Block, fabricOf } from "./shape.contract"
-use { Edit, Job, applied, started, advanced, finished, result, insertAbove, removeAt, drawOn, shapeTo, shapeRefusal, refusalOf } from "./edit.contract"
+use { Edit, Job, applied, started, planned, worked, result, insertAbove, removeAt, shapeTo, shapeRefusal, refusalOf } from "./edit.contract"
 use { chartText, chartIn, rowIn, rowText } from "./saved.contract"
 use { Canvas, Version, Work, baseYarn, canvasOf, castOnly, chartOf, dyedYarns, edited, newWork, redone, undone } from "./work.contract"
 
@@ -63,9 +63,9 @@ assert notices(plainFabric(3, 4).rows) == []
 
 fn lace22() -> Fabric = tiled(leafLace(), 2, 2, 1, 1)
 fn cables22() -> Fabric = tiled(rope(), 2, 2, 1, 1)
-// 18目9段は、1回で終わる
+// 18目9段は、決めるのに1回、直すのに1回で終わる
 fn refusedShape(square: Fabric, right: Step[]) -> string = shapeRefusal(square, shapeTo(square, right, [], 1))
-fn finishedBy(job: Job) -> Fabric = result(finished(job) ? job : advanced(job))
+fn finishedBy(job: Job) -> Fabric = result(worked(planned(job)))
 
 assert notices(applied(insertAbove(lace22(), 3), lace22()).rows) == []
 assert applied(insertAbove(lace22(), 3), lace22()).rows.length == 11
@@ -74,7 +74,7 @@ assert applied(removeAt(lace22(), 3), lace22()).rows.length == 7
 assert notices(applied(removeAt(lace22(), 3), lace22()).rows) == []
 // くり返した模様の中に描くと、4つとも変わる
 fn plainTiles() -> Fabric = tiled([many(Symbol.Knit, 3), many(Symbol.Knit, 3)], 2, 2, 0, 0)
-assert sentences(applied(drawOn(plainTiles(), [At(row=5, column=5)], Symbol.Purl), plainTiles()).rows).slice(2) == ["3段め（表を見て）: 表目、裏目、表目×2、裏目、表目", "4段め（裏を見て）: 裏目×6", "5段め（表を見て）: 表目、裏目、表目×2、裏目、表目"]
+assert sentences(applied(Edit.Draw([At(row=5, column=5)], Symbol.Purl), plainTiles()).rows).slice(2) == ["3段め（表を見て）: 表目、裏目、表目×2、裏目、表目", "4段め（裏を見て）: 裏目×6", "5段め（表を見て）: 表目、裏目、表目×2、裏目、表目"]
 // 囲みの端で欠けた交差は、表目になる。写した先が模様の中なら、くり返した所にも写る
 assert sentences(applied(Edit.Copy(Block(row=3, column=4, rows=1, columns=3), At(row=5, column=8)), cables22()).rows).at(4) == some("5段め（表を見て）: 表目×14")
 // 何段かずつ進めても、1回で直した時と同じ
@@ -82,17 +82,17 @@ assert finishedBy(started(Edit.FlipAll, lace22())) == applied(Edit.FlipAll, lace
 assert finishedBy(started(insertAbove(lace22(), 3), lace22())) == applied(insertAbove(lace22(), 3), lace22())
 
 // 編み地の外だけをなぞっても、取り消しは増えない
-assert edited(canvasOf(1, 1, lace22()), Version(fabric=applied(drawOn(lace22(), [At(row=30, column=1)], Symbol.Purl), lace22()), sketch="")).past == []
-assert edited(canvasOf(1, 1, lace22()), Version(fabric=applied(drawOn(lace22(), [At(row=3, column=1)], Symbol.Purl), lace22()), sketch="")).past.length == 1
+assert edited(canvasOf(1, 1, lace22()), Version(fabric=applied(Edit.Draw([At(row=30, column=1)], Symbol.Purl), lace22()), sketch="")).past == []
+assert edited(canvasOf(1, 1, lace22()), Version(fabric=applied(Edit.Draw([At(row=3, column=1)], Symbol.Purl), lace22()), sketch="")).past.length == 1
 
 // === レビューで見つかった間違いの確かめ ===
 
 fn sentenceAt(edit: Edit, fabric: Fabric, number: number) -> string = sentences(applied(edit, fabric).rows).at(number - 1) ?? ""
 fn cross(count: number) -> Symbol = Symbol.RightCross(count, count, false, false)
 // 幅の広い記号は、重ならず、模様からもはみ出さない
-assert sentenceAt(drawOn(plainTiles(), [At(row=3, column=1), At(row=3, column=2), At(row=3, column=3)], cross(1)), plainTiles(), 3) == "3段め（表を見て）: 右上1目交差、表目、右上1目交差、表目"
-assert applied(drawOn(plainTiles(), [At(row=3, column=1)], cross(2)), plainTiles()).rows == plainTiles().rows
-assert sentenceAt(drawOn(plainFabric(8, 4), [At(row=3, column=1), At(row=3, column=3)], cross(2)), plainFabric(8, 4), 3) == "3段め（表を見て）: 右上2目交差、表目×4"
+assert sentenceAt(Edit.Draw([At(row=3, column=1), At(row=3, column=2), At(row=3, column=3)], cross(1)), plainTiles(), 3) == "3段め（表を見て）: 右上1目交差、表目、右上1目交差、表目"
+assert applied(Edit.Draw([At(row=3, column=1)], cross(2)), plainTiles()).rows == plainTiles().rows
+assert sentenceAt(Edit.Draw([At(row=3, column=1), At(row=3, column=3)], cross(2)), plainFabric(8, 4), 3) == "3段め（表を見て）: 右上2目交差、表目×4"
 // 囲んで直しても、くり返した所が全部変わる
 assert notices(applied(Edit.FlipBlock(Block(row=3, column=3, rows=1, columns=2)), lace22()).rows) == []
 assert sentenceAt(Edit.FlipBlock(Block(row=3, column=3, rows=1, columns=2)), lace22(), 7) == "7段め（表を見て）: 表目×2、左上2目一度、掛け目、表目×2、左上2目一度、掛け目、表目×2、左上2目一度、掛け目、表目×2、左上2目一度、掛け目、表目×2"
@@ -110,14 +110,14 @@ assert refusalOf(plainFabric(6, 4), Edit.Move(Block(row=2, column=1, rows=2, col
 assert refusalOf(lace22(), Edit.Copy(Block(row=2, column=2, rows=8, columns=8), At(row=2, column=2))) != ""
 assert refusalOf(lace22(), Edit.Copy(Block(row=2, column=2, rows=4, columns=8), At(row=6, column=10))) == ""
 // 作り目の段には描けない
-assert applied(drawOn(plainFabric(4, 3), [At(row=1, column=2)], Symbol.K2tog), plainFabric(4, 3)).rows == plainFabric(4, 3).rows
+assert applied(Edit.Draw([At(row=1, column=2)], Symbol.K2tog), plainFabric(4, 3)).rows == plainFabric(4, 3).rows
 // 端で編み直した目は、くり返した所を直しても変わらない
 fn taperedTiles() -> Fabric = cutTo(plainTiles(), [Step.Narrow(2, 1, 1)], [], 0)
-assert sentenceAt(drawOn(taperedTiles(), [At(row=5, column=4), At(row=5, column=5), At(row=5, column=6)], Symbol.Purl), taperedTiles(), 3) == "3段め（表を見て）: 右上2目一度、裏目×4"
+assert sentenceAt(Edit.Draw([At(row=5, column=4), At(row=5, column=5), At(row=5, column=6)], Symbol.Purl), taperedTiles(), 3) == "3段め（表を見て）: 右上2目一度、裏目×4"
 // 左右を2回反転すると、くり返しも元に戻る
 assert applied(Edit.FlipAll, applied(Edit.FlipAll, lace22())).rows == lace22().rows
 // 同じ記号を重ねて描いても、取り消しは増えない
-assert edited(canvasOf(1, 1, lace22()), Version(fabric=applied(drawOn(lace22(), [At(row=3, column=1)], Symbol.Knit), lace22()), sketch="")).past == []
+assert edited(canvasOf(1, 1, lace22()), Version(fabric=applied(Edit.Draw([At(row=3, column=1)], Symbol.Knit), lace22()), sketch="")).past == []
 
 // === 保存の確かめ ===
 
@@ -150,4 +150,4 @@ fn drawnOnce() -> Canvas = edited(canvasOf(1, 1, lace22()), Version(fabric=appli
 assert undone(drawnOnce()).now == Version(fabric=lace22(), sketch="")
 assert redone(undone(drawnOnce())).now == drawnOnce().now
 // 1段の直しなら、多くても、直した段とその上の段だけを覚える
-assert edited(canvasOf(1, 1, plainFabric(4, 9)), Version(fabric=applied(drawOn(plainFabric(4, 9), [At(row=3, column=1)], Symbol.Purl), plainFabric(4, 9)), sketch="")).past.every(c => c.rows.length > 0 && c.rows.length <= 2)
+assert edited(canvasOf(1, 1, plainFabric(4, 9)), Version(fabric=applied(Edit.Draw([At(row=3, column=1)], Symbol.Purl), plainFabric(4, 9)), sketch="")).past.every(c => c.rows.length > 0 && c.rows.length <= 2)

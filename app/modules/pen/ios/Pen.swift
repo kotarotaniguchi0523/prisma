@@ -153,21 +153,22 @@ private final class PenSurface: UIView, PKCanvasViewDelegate {
     outside?.panGestureRecognizer.allowedTouchTypes = fingerTouchTypes
     scrolling = outside.map { scroll in
       [
-        scroll.observe(\.contentOffset) { [weak self] _, _ in self?.placeSketchNow() },
-        scroll.observe(\.bounds) { [weak self] _, _ in self?.placeSketchNow() },
+        scroll.observe(\.contentOffset) { [weak self] _, _ in
+          MainActor.assumeIsolated { self?.placeSketch() }
+        },
+        // 大きさが変わった時は、編み図の置き直しが済んでから合わせる
+        scroll.observe(\.bounds) { [weak self] _, _ in
+          Task { @MainActor in self?.placeSketch() }
+        },
       ]
     } ?? []
     placeSketch()
   }
 
-  // 動いた知らせは、いつも画面のスレッドで届く
-  private nonisolated func placeSketchNow() {
-    MainActor.assumeIsolated { placeSketch() }
-  }
-
   // 広げた編み図は、画面の何倍もの大きさになる。下書きの紙は、見えている所にだけ置く
   private func placeSketch() {
     let visible = visiblePart(of: self)
+    guard sketch.frame != visible || sketch.contentSize != bounds.size else { return }
     sketch.contentSize = bounds.size
     sketch.frame = visible
     sketch.contentOffset = visible.origin
