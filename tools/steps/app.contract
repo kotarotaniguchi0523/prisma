@@ -46,6 +46,8 @@ fn cases() -> Case[] = [
   Case(name="5段の左4目を残す", edit=Edit.Rest(block(5, 9, 1, 4))),
   Case(name="2目ゴム編みにする", edit=Edit.Draw(range(5).map(r => [3, 4, 7, 8, 11, 12].map(c => At(row=r + 2, column=c))).flat(), Symbol.Purl)),
   Case(name="裏目だけにする", edit=Edit.Draw(range(5).map(r => range(12).map(c => At(row=r + 2, column=c + 1))).flat(), Symbol.Purl)),
+  Case(name="2段だけゴム編みにする", edit=Edit.Draw([3, 4, 7, 8, 11, 12].map(c => At(row=2, column=c)), Symbol.Purl)),
+  Case(name="3段の3目を表目", edit=Edit.Draw([3, 7, 11].map(c => At(row=3, column=c)), Symbol.Knit)),
   Case(name="3段の裏目を2目一度", edit=Edit.Draw([4, 8, 12].map(c => At(row=3, column=c)), Symbol.P2tog)),
   Case(name="3段の裏目に戻す", edit=Edit.Draw([4, 8, 12].map(c => At(row=3, column=c)), Symbol.Purl)),
   Case(name="3段に並べて2目一度", edit=Edit.Draw([3, 4, 5].map(c => At(row=3, column=c)), Symbol.K2tog)),

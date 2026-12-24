@@ -74,10 +74,11 @@ fn drawn(number: number, columns: number[], symbol: Symbol) -> Edit = Edit.Draw(
 // なくす目。cells は空いたマスを抜いて並べた目なので、いちばん近い目がとなりに来る。
 // 同じ近さなら、減らし目と同じ表目か裏目を選び、それも同じなら左。目が重なって足りない分は、次に近い目で補う
 fn lostBeside(chosen: Placed[], cells: Placed[], first: number, last: number, count: number) -> number[]:
-  let near = chosen.map(at => nearestTo(at, cells.map(c => c.column).indexOf(at.column), cells, first, last))
+  let places = cells.map(c => c.column)
+  let near = chosen.map(at => nearestTo(at, places.indexOf(at.column), cells, first, last))
   let picked = distinct(near.map((columns, i) => columns.slice(0, balanceOf(chosen.at(i)?.stitch ?? plain(0, Symbol.K2tog)))).flat())
-  let spare = near.map(columns => columns.slice(1)).flat().filter(c => !picked.includes(c))
-  distinct(picked.concat(spare.filter((c, i) => spare.indexOf(c) == i).slice(0, max(0, count - picked.length))))
+  let spare = picked.length >= count ? [] : distinct(near.map(columns => columns.slice(1, 4)).flat()).filter(c => !picked.includes(c))
+  distinct(picked.concat(spare.slice(0, max(0, count - picked.length))))
 fn nearestTo(at: Placed, place: number, cells: Placed[], first: number, last: number) -> number[]:
   let begin = max(0, place - 6)
   let around = cells.slice(begin, place + 7).map((c, i) => Neighbour(at=c, steps=begin + i - place)).filter(n => n.at.width == 1 && loopsUsed(n.at.stitch.symbol) == 1 && n.at.column >= first && n.at.column <= last)

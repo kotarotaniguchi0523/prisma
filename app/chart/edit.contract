@@ -305,21 +305,26 @@ fn resized(edit: Edit, fabric: Fabric, row: Row, number: number, firstId: number
   // 休む目の間に足す目は、休む目になる
   let isWorked = next.added.map(c => (row.waitsRight.isEmpty() || c >= next.right) && (row.waitsLeft.isEmpty() || c <= next.left + 1))
   let fresh = next.added.filter((c, i) => isWorked.at(i) == some(true))
-  let laid = fresh.isEmpty() ? kept.flat() : range(cells.length + 1).map(p => freshAt(cells, p, fresh.filter(c => c == row.start + p).length, fresh.includes(row.start + p) ? wasAt(edit, fabric, row.start + p) : [], firstId).concat(kept.at(p) ?? [])).flat()
+  let laid = fresh.isEmpty() ? kept.flat() : range(cells.length + 1).map(p => freshAt(cells, p, fresh.filter(c => c == row.start + p).length, fresh.includes(row.start + p) ? underAt(edit, fabric, row.start + p) : [], firstId).concat(kept.at(p) ?? [])).flat()
   let resting = next.added.filter((c, i) => isWorked.at(i) == some(false))
   let rest = spots.filter(c => c > 0 && !next.gone.includes(c)).concat(resting)
   let empty = row with { waitsRight: waitingFor(rest.filter(c => c < next.right).length), waitsLeft: waitingFor(rest.filter(c => c > next.left).length), gaps: next.gaps }
   next == unresized(row) ? [Turnout(row=row, changed=false)] : [Turnout(row=filled(empty, laid.map((c, p) => stitchFrom(laid, c, p, [c], firstId)).flat()), changed=true)]
-// p のマスの手前に足す目。空いた列を埋めるなら、その下にあった表目か裏目（was）に合わせる。
-// ほかは、右どなりと同じ表目か裏目か伏せ目にする。右どなりが増し目なら、左どなりを見る
-fn freshAt(cells: Cell[], p: number, count: number, was: Stitch[], firstId: number) -> Cell[]:
-  let right = count == 0 ? [] : cells.slice(max(0, p - 1), p).filter(c => c.kind == "目" && loopsUsed(c.stitch.symbol) > 0)
-  let near = (right.isEmpty() && count > 0 ? cells.slice(p, p + 2).filter(c => c.kind == "目").slice(0, 1) : right).map(c => c.stitch)
-  let models = near.filter(s => s.symbol == Symbol.BindOff || s.symbol == Symbol.PurlBindOff).concat(was).concat(near)
-  let symbol = [Symbol.Purl, Symbol.BindOff, Symbol.PurlBindOff].find(s => models.at(0)?.symbol == some(s)) ?? Symbol.Knit
-  range(count).map(n => Cell(stitch=plain(firstId + 700 + p + n, symbol) with { yarn: near.at(0)?.yarn ?? 1 }, nth=0, kind="目"))
-fn wasAt(edit: Edit, fabric: Fabric, column: number) -> Stitch[] = match edit {
-  case Gain(first, columns) => rowAt(fabric.rows, first - 1).some(r => r.gaps.includes(column)) ? rowAt(fabric.rows, first - 2).map(r => laidOut(r).slice(column - r.start, column - r.start + 1).filter(c => c.kind == "目" && (c.stitch.symbol == Symbol.Knit || c.stitch.symbol == Symbol.Purl)).map(c => c.stitch)).flat() : [],
+// p のマスの手前に足す目。右どなりと同じ表目か裏目か伏せ目にする。右どなりが増し目なら、左どなりを見る。
+// 空いた列を埋める時は、両どなりが下の段（under）と同じ表目か裏目なら、模様の続きとみなして、下の段のその列に合わせる
+fn freshAt(cells: Cell[], p: number, count: number, under: Cell[], firstId: number) -> Cell[]:
+  let isHere = count > 0
+  let right = isHere ? cells.slice(max(0, p - 1), p).filter(c => c.kind == "目" && loopsUsed(c.stitch.symbol) > 0) : []
+  let left = isHere ? cells.slice(p, p + 2).filter(c => c.kind == "目").slice(0, 1) : []
+  let model = right.concat(left).at(0)?.stitch
+  let goesOn = under.length == 3 && under.every(c => c.kind == "目" && isKnitOrPurl(c.stitch)) && isLike(right, under.slice(0, 1)) && isLike(left, under.slice(2))
+  let symbol = [Symbol.Purl, Symbol.BindOff, Symbol.PurlBindOff].find(s => (goesOn ? under.slice(1, 2) : right.concat(left).slice(0, 1)).some(c => c.stitch.symbol == s)) ?? Symbol.Knit
+  range(count).map(n => Cell(stitch=plain(firstId + 700 + p + n, symbol) with { yarn: model?.yarn ?? 1 }, nth=0, kind="目"))
+fn isKnitOrPurl(stitch: Stitch) -> bool = stitch.symbol == Symbol.Knit || stitch.symbol == Symbol.Purl
+fn isLike(beside: Cell[], under: Cell[]) -> bool = beside.some(c => under.some(u => u.stitch.symbol == c.stitch.symbol))
+// 埋める列と、その両どなりの、空く前の段のマス
+fn underAt(edit: Edit, fabric: Fabric, column: number) -> Cell[] = match edit {
+  case Gain(first, columns) => rowAt(fabric.rows, first - 1).some(r => r.gaps.includes(column)) ? rowAt(fabric.rows, first - 2).map(r => laidOut(r).slice(max(0, column - r.start - 1), column - r.start + 2)).flat() : [],
   case _ => [],
 }
 
