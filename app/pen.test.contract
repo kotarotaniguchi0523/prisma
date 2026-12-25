@@ -145,6 +145,10 @@ test "減らす段は、ペンで上下にずらせて、取り消せる":
   // 取り消すのは、数字を作った順。右端に戻る
   emit "pen" undoing
   expect text "drops" == "3、5、7、11段めで減らします。"
+  emit "pen" undoing
+  expect text "drops" == "3、5、7、9段めで減らします。"
+  emit "pen" redoing
+  expect text "drops" == "3、5、7、11段めで減らします。"
   emit "pen" traced with "784,351.4 784,306.9"
   tap "shape-decide"
   clock +1000

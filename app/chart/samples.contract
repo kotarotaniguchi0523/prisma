@@ -1,6 +1,6 @@
 use { Symbol, cellsWide } from "./symbol.contract"
 use { Notice, Spot, Stitch, castOn, turned, plain, reconnected, notices, many, sentences, filled, markOf } from "./fabric.contract"
-use { At, Step, Fabric, Repeat, Block, fabricOf, stagesOf } from "./shape.contract"
+use { At, Step, Fabric, Repeat, Block, edgeOf, fabricOf, stagesOf } from "./shape.contract"
 use { Edit, Job, applied, started, planned, worked, result, insertAbove, removeAt, shapeTo, shapeRefusal, refusalOf } from "./edit.contract"
 use { chartText, chartIn, rowIn, rowText } from "./saved.contract"
 use { symbolChanges } from "./preview.contract"
@@ -47,7 +47,8 @@ fn cutTo(square: Fabric, right: Step[], left: Step[], keep: number) -> Fabric:
 
 fn samples() -> Samples:
   let slope = [Step.Straight(4), Step.Narrow(4, 1, 2), Step.Narrow(2, 1, 6)]
-  let sleeve = cutTo(tiled(leafLace(), 3, 7, 1, 1), slope, slope, 1)
+  // 1目ずつ減らすだけなので、段の向きは見なくてよい
+  let sleeve = applied(Edit.Shape(edgeOf(slope, 1), edgeOf(slope, 1), 29), tiled(leafLace(), 3, 7, 1, 1))
   let body = tiled(leafLace(), 4, 5, 2, 2)
   let scarf = tiled(rope(), 4, 5, 2, 2)
   let sweater = sampleOf(1, "春のセーター", [Title(name="袖", fabric=sleeve), Title(name="身頃", fabric=body)])

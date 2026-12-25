@@ -122,7 +122,7 @@ component ChartEditor:
   action show(chartId: number):
     follow([])
     putWork(work with { shown: chartId })
-  // 端の数字を作っている間は、先に数字を1つずつ戻す
+  // 端の数字を作っている間は、先に数字を1つずつ戻す。やり直す時も、数字が先になる
   action undo:
     dismiss()
     match lastDraft:

@@ -1,5 +1,5 @@
 use { Symbol, cellsWide, loopsUsed } from "./symbol.contract"
-use { Stitch, Row, Spot, castOn, reversed, rowAt, filled, nowhere, totalsBefore, waiting } from "./fabric.contract"
+use { Stitch, Row, Spot, castOn, reversed, rowAt, filled, nowhere, totalsBefore, distinct, waiting } from "./fabric.contract"
 
 // 端の減らし目。domain/edges.sou を写したもの。「2-1-4」「4段平」の数字から減らす段を割り出し、編み地をその形に切る。
 
@@ -73,8 +73,8 @@ fn droppedAt(edge: Edge, row: number) -> number = sum(edge.drops.filter(d => d.r
 
 fn aligned(edge: Edge, side: Side, rows: Row[]) -> Edge:
   let moved = edge.drops.map(d => d with { row: alignedRow(d, side, rows) })
-  // ずらした先にも減らし目があれば、1つにまとめる
-  edge with { drops: moved.map((d, i) => i > 0 && moved.at(i - 1)?.row == some(d.row) ? [] : [d with { count: sum(moved.slice(i, i + 2).filter(e => e.row == d.row).map(e => e.count)) }]).flat() }
+  // 同じ段に来た減らし目は、1つにまとめる
+  edge with { drops: distinct(moved.map(d => d.row)).map(row => Drop(row=row, count=sum(moved.filter(d => d.row == row).map(d => d.count)))) }
 // 端で2目以上を伏せられるのは、その端から編み始める段だけ。編み終わりに来たら、1段上へずらす
 fn alignedRow(drop: Drop, side: Side, rows: Row[]) -> number = drop.count >= 2 && !startsAt(rows, drop.row, side) && startsAt(rows, drop.row + 1, side) ? drop.row + 1 : drop.row
 // 足す段は、いちばん上の段から交互に向きが変わる
@@ -171,10 +171,13 @@ assert movedRows([Step.Narrow(3, 2, 1)], 5, 0) == [4]
 // 上へずらした後に足した数字は、ずらした段から数える。戻せば、もとどおりになる
 assert dropsIn(withStep(movedDrops([Step.Narrow(2, 1, 2), Step.Straight(4)], 5, 7), Step.Narrow(2, 1, 1))).map(d => d.row) == [3, 12, 14]
 assert withDropMoved(movedDrops([Step.Narrow(2, 1, 4)], 9, 2), Side.Right, [castOn(20, 1)], 11, -2) == stagesOf([Step.Narrow(2, 1, 4)])
+// 1つにまとまった減らし目は、段の向きが変わっても、下の段から並ぶ
+assert aligned(edgeOf([Step.Straight(1), Step.Narrow(2, 2, 1)], 1) with { drops: [Drop(row=4, count=2), Drop(row=4, count=1)] }, Side.Right, [castOn(4, 1)]).drops == [Drop(row=4, count=1), Drop(row=5, count=2)]
+// 9段めの右端は9マスめ、左端は20マスめ
+assert sideNear(At(row=9, column=13), 20, edgeOf([Step.Narrow(2, 2, 4)], 1), straightEdge()) == Side.Right
+assert sideNear(At(row=9, column=14), 20, edgeOf([Step.Narrow(2, 2, 4)], 1), straightEdge()) == Side.Left
 assert stepLabel(Step.Narrow(2, 1, 4)) == "2-1-4"
 // 同じ段に両端の減らし目が重なっても、足りなくなる段だけを返す
-assert sideNear(At(row=9, column=8), 20, edgeOf([Step.Narrow(2, 2, 4)], 1), straightEdge()) == Side.Right
-assert sideNear(At(row=9, column=15), 20, edgeOf([Step.Narrow(2, 2, 4)], 1), straightEdge()) == Side.Left
 assert unfit(10, 9, edgeOf([Step.Narrow(2, 1, 4)], 1), edgeOf([Step.Narrow(2, 1, 4)], 1)) == [9]
 assert unfit(20, 9, edgeOf([Step.Narrow(2, 1, 4)], 1), edgeOf([Step.Narrow(2, 1, 4)], 1)).length == 0
 assert unfit(20, 8, edgeOf([Step.Narrow(2, 1, 4)], 1), straightEdge()) == [9]

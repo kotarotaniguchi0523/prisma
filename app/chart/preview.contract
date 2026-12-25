@@ -20,24 +20,25 @@ fn placePreview(sheet: Sheet, block: Block, cells: At[]) -> Preview = touchOnly(
 // 記号を描く時と塗る時は、なぞった段だけを本当に直してみて、替わる目を見せる
 fn symbolPreview(sheet: Sheet, fabric: Fabric, cells: At[], symbol: Symbol) -> Preview = isTooLong(fabric, cells) ? cellsPreview(sheet, cells) : changesPreview(sheet, cells, symbolChanges(fabric, cells, symbol))
 // 塗っても、記号の線は変わらない
-fn dyePreview(sheet: Sheet, fabric: Fabric, cells: At[], yarn: number) -> Preview = isTooLong(fabric, cells) ? cellsPreview(sheet, cells) : changesPreview(sheet, cells, dyeChanges(fabric, cells, yarn)) with { line: "", dot: "" }
-fn changesPreview(sheet: Sheet, cells: At[], changes: Change[]) -> Preview:
+fn dyePreview(sheet: Sheet, fabric: Fabric, cells: At[], yarn: number) -> Preview = isTooLong(fabric, cells) ? cellsPreview(sheet, cells) : Preview(touched=cellsBox(sheet, cells), changed=changedBox(sheet, dyeChanges(fabric, cells, yarn)), line="", dot="")
+fn changedBox(sheet: Sheet, changes: ChangedStitch[]) -> string = changes.map(c => rowPart(sheet, c.row, c.placed.column, c.placed.width)).join("")
+fn changesPreview(sheet: Sheet, cells: At[], changes: ChangedStitch[]) -> Preview:
   let glyphs = changes.map(c => inkOf(sheet, c.placed, topOf(sheet, c.row)))
-  Preview(touched=cellsBox(sheet, cells), changed=changes.map(c => rowPart(sheet, c.row, c.placed.column, c.placed.width)).join(""), line=glyphs.map(g => g.line).join(""), dot=glyphs.map(g => g.dot).join(""))
+  Preview(touched=cellsBox(sheet, cells), changed=changedBox(sheet, changes), line=glyphs.map(g => g.line).join(""), dot=glyphs.map(g => g.dot).join(""))
 // ペンが動くたびに求めるので、長い線では、通ったマスだけを見せる。境目は、1回の計算の上限に届かない所を tools/big.sh で測った
 fn isTooLong(fabric: Fabric, cells: At[]) -> bool:
   let rows = touchedRows(cells).length
   rows > 60 || rows * fabric.columns + cells.length * 2 > 1500
 
-type Change = { row: number, placed: Placed }
-fn symbolChanges(fabric: Fabric, cells: At[], symbol: Symbol) -> Change[]:
+type ChangedStitch = { row: number, placed: Placed }
+fn symbolChanges(fabric: Fabric, cells: At[], symbol: Symbol) -> ChangedStitch[]:
   let targets = drawnTargets(fabric, cells, symbol)
   touchedRows(cells).map(number => rowAt(fabric.rows, number - 1).map(row => rewritten(row, targets, number, 1).map(t => changesIn(row, t.row, number)).flat()).flat()).flat()
-fn dyeChanges(fabric: Fabric, cells: At[], yarn: number) -> Change[]:
+fn dyeChanges(fabric: Fabric, cells: At[], yarn: number) -> ChangedStitch[]:
   let targets = dyedTargets(fabric, cells)
   touchedRows(cells).map(number => rowAt(fabric.rows, number - 1).map(row => changesIn(row, dyedRow(row, targets, number, yarn), number)).flat()).flat()
 fn touchedRows(cells: At[]) -> number[] = distinct(cells.map(c => c.row))
 // 記号も糸も、直しても段のマスの数を変えない
-fn changesIn(old: Row, new: Row, number: number) -> Change[]:
+fn changesIn(old: Row, new: Row, number: number) -> ChangedStitch[]:
   let before = laidOut(old)
-  placed(new).filter(p => before.slice(p.column - old.start, p.column - old.start + 1).some(c => c.nth > 0 || c.stitch.symbol != p.stitch.symbol || c.stitch.yarn != p.stitch.yarn)).map(p => Change(row=number, placed=p))
+  placed(new).filter(p => before.slice(p.column - old.start, p.column - old.start + 1).some(c => c.nth > 0 || c.stitch.symbol != p.stitch.symbol || c.stitch.yarn != p.stitch.yarn || c.stitch.torn != p.stitch.torn)).map(p => ChangedStitch(row=number, placed=p))
