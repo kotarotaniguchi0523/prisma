@@ -1,5 +1,5 @@
 use { Symbol, nameOf } from "../chart/symbol.contract"
-use { Row, noticedRows, noticesAt, noticesOf, rowAt } from "../chart/fabric.contract"
+use { Row, noticedRows, noticesAt, noticesOf, numberOf, rowAt } from "../chart/fabric.contract"
 use { At, Edge, Fabric, Side, Step, Stage, sideNear, withDropMoved, withStep } from "../chart/shape.contract"
 use { Edit, blockOf, insertAbove, removeAt, refusalOf, shapeRefusal, shapeTo } from "../chart/edit.contract"
 use { Canvas, Chart, Work, nextYarn, edited, keptCharts, redone, undone, baseYarn } from "../chart/work.contract"
@@ -167,18 +167,20 @@ component ChartEditor:
   action addYarn:
     putWork(work with { yarns: work.yarns.concat(nextYarn(work.yarns)) })
   action pickRow(number: number, row: number):
-    start(noticesAt(fabric.rows, number).isEmpty() ? Doing.RowPicked(row) : Doing.Noticed(row))
+    // 直している間の注意は、すぐに変わる
+    start(busy || noticesAt(fabric.rows, number).isEmpty() ? Doing.RowPicked(row) : Doing.Noticed(row))
 
   // 注意のある段を、見ている段から上へ順に見せる。いちばん上まで来たら、下に戻る
   action showNextNotice:
-    let shown = match doing { case Noticed(id) => fabric.rows.map(r => r.id).indexOf(id) + 1, case _ => 0 }
-    let next = noticed.find(n => n > shown) ?? (noticed.at(0) ?? 1)
-    match fabric.rows.at(next - 1):
+    let shown = match doing { case Noticed(id) => numberOf(fabric.rows, id), case RowPicked(id) => numberOf(fabric.rows, id), case _ => 0 }
+    let next = noticed.find(n => n > shown) ?? (noticed.at(0) ?? 0)
+    match fabric.rows.at(max(0, next - 1)):
       case some(row)
-        start(Doing.Noticed(row.id))
-        scrollIntoView(numberId(row.id), block="center", inline="nearest")
+        if !busy:
+          start(Doing.Noticed(row.id))
+          scrollIntoView(numberId(row.id), block="center", inline="nearest")
       case none
-        dismiss()
+        doing = doing
 
   // 下書きでは、ペンと消しゴムを入れ替える。ほかの時は、よく使う記号か糸を、ペン先のまわりに出す
   action summon(point: string):
@@ -333,7 +335,7 @@ component ChartEditor:
             case Placing(block, copying)
               PlacePanel(copying=copying, cancel=start(Doing.Enclosed(block)), problem=placeProblem)
             case RowPicked(id)
-              let number = fabric.rows.map(r => r.id).indexOf(id) + 1
+              let number = numberOf(fabric.rows, id)
               for row in rowAt(fabric.rows, number - 1) key=row.id:
                 RowPanel(row=row, number=number, insert=insertAbove(fabric, number), remove=removeAt(fabric, number), go=start, apply=editThen)
             case Shaping(side)
@@ -341,7 +343,7 @@ component ChartEditor:
             case TornPicked(at)
               TornPanel(name=nameOf(stitchAt(fabric, at)?.torn ?? Symbol.Knit), at=at, go=start, apply=editThen)
             case Noticed(id)
-              let number = fabric.rows.map(r => r.id).indexOf(id) + 1
+              let number = numberOf(fabric.rows, id)
               NoticePanel(number=number, notices=noticesAt(fabric.rows, number), remedies=remedies(fabric, number), apply=applyRemedy, close=start(Doing.RowPicked(id)))
 
 fn previewOf(sheet: Sheet, fabric: Fabric, doing: Doing, symbol: Symbol, yarn: number, cells: At[]) -> Preview = match toolOf(doing) {
@@ -402,7 +404,7 @@ component TopBar(show: action(number), undo: action(), redo: action(), undoable:
   view:
     // 窓を細くした時は、帯ごと横に動かせる
     scroll width="100%" height=barTall() flex-shrink=0 overflow-x="auto" overflow-y="hidden" box-sizing="border-box" background-color="panel" border-bottom-style="solid" border-bottom-width=1 border-bottom-color="rule":
-      row min-width="100%" height="100%" box-sizing="border-box" padding="0 16px" gap=8 align-items="center":
+      row min-width="100%" height="100%" box-sizing="border-box" padding="0 0 0 16px" gap=8 align-items="center":
         Key(label="一覧", on=close, id="back")
         text work.name role="heading" aria-level=1 font-size=17 font-weight=700 color="ink" padding="0 12px 0 8px" white-space="nowrap"
         scroll flex=1 min-width=120 overflow-x="auto" overflow-y="hidden":
@@ -414,11 +416,13 @@ component TopBar(show: action(number), undo: action(), redo: action(), undoable:
         Key(label="やり直し", on=redo, id="redo", off=!redoable)
         Key(label="設定", on=openSettings, id="settings")
         Key(label="書き出し", on=openExport, id="export")
+        // 帯がはみ出して動く時も、右の端をあける。すき間の8と合わせて16
+        box width=8 flex-shrink=0
 
-// 目数の合わない段の数。触れるたびに、次の段を見せる
+// 注意のある段の数。触れるたびに、次の段を見せる
 component NoticeKey(count: number, on: action()):
   view:
-    button aria-label=`目数の合わない段が${count}段。次の段を見る` press=on testId="next-notice" width=46 height=44 box-sizing="border-box" border-radius="radius.key" background-color="alert.wash" border-style="solid" border-width=1 border-color="alert" class=Pressable:
+    button aria-label=`注意のある段が${count}段。次の段を見る` press=on testId="next-notice" width=46 height=44 box-sizing="border-box" border-radius="radius.key" background-color="alert.wash" border-style="solid" border-width=1 border-color="alert" class=Pressable:
       text `! ${count}` font-size=15 font-weight=600 color="alert" font-variant-numeric="tabular-nums"
 
 // 図のまわりの余白に収まる、縦に細い形。図に重ならないようにする
