@@ -29,8 +29,8 @@ cd ..
 Exact と同じフォルダーに並べます。
 
 ```sh
-git clone https://github.com/kotarotaniguchi0523/tsukurime.git
-cd tsukurime/app
+git clone https://github.com/kotarotaniguchi0523/prisma.git
+cd prisma/app
 exact check ios   # 通る
 exact test        # 30本、失敗 0
 ```
@@ -80,7 +80,7 @@ axe draw 600,400 800,400 --udid <UDID>   # 線を1本引く
 
 ## 7. 本物の iPad で確かめる
 
-ここからは、谷口さんの Apple の開発者用の証明書と、iPad を登録したプロファイルが要ります。`exact` は、どちらも作りません。
+ここからは、自分の Apple の開発者用の証明書と、iPad を登録したプロファイルが要ります。`exact` は、どちらも作りません。
 
 ```sh
 exact build ios --sdk device --sign-identity <証明書の指紋> --provisioning-profile <プロファイルの場所>
