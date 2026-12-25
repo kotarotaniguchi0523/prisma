@@ -303,6 +303,7 @@ component App:
   // 図が画面より大きい時は、編み始めの右下から見せる。設定などから戻った時は、見ていた所のままにする
   action showStart:
     shownFromStart = viewed
+    follow([])
     scrollIntoView("chart-start", block="end", inline="end")
   action follow(cells: At[]):
     trail = cells

@@ -95,7 +95,10 @@ private enum PenSignal {
 // ペンは線を引き、指は図を動かす。1本指で動かすのは、外側にある Exact の scroll に任せる
 private final class PenSurface: UIView, PKCanvasViewDelegate, UIPencilInteractionDelegate {
   var report: ((PenSignal) -> Void)?
-  var corner = CGAffineTransform.identity
+  // なぞっている途中に段が増減したり、拡大したりしたら、もう通った点も、同じマスの上に残す
+  var corner = CGAffineTransform.identity {
+    didSet { if corner != oldValue { stroke.shift(by: oldValue.inverted().concatenating(corner)) } }
+  }
   var cell = CGSize.zero
   // 描いている途中に道具を入れ替えると、線が切れるかもしれない。変わった時だけ入れ替える
   var isSketching = false { didSet { if isSketching != oldValue { applyMode() } } }
@@ -228,6 +231,11 @@ private final class PenSurface: UIView, PKCanvasViewDelegate, UIPencilInteractio
   @objc private func redoTapped() { report?(.redoing) }
 
   @objc private func hovered(_ recognizer: UIHoverGestureRecognizer) {
+    // 触れた直後に「離れた」と届くと、なぞっている線が消える
+    guard !stroke.isTracing else {
+      hoveredCell = nil
+      return
+    }
     let isNear = recognizer.state == .began || recognizer.state == .changed
     let point = isNear ? recognizer.location(in: self) : nil
     penPoint = point ?? penPoint
@@ -281,7 +289,12 @@ private final class PenSurface: UIView, PKCanvasViewDelegate, UIPencilInteractio
 private final class StrokeRecognizer: UIGestureRecognizer {
   var report: ((PenSignal) -> Void)?
   var cellAt: ((CGPoint) -> Cell?)?
+  private(set) var isTracing = false
   private var points: [CGPoint] = []
+
+  func shift(by change: CGAffineTransform) {
+    points = points.map { $0.applying(change) }
+  }
 
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
     guard numberOfTouches == 1, let touch = touches.first else {
@@ -289,6 +302,7 @@ private final class StrokeRecognizer: UIGestureRecognizer {
       return
     }
     points = [touch.location(in: view)]
+    isTracing = true
     state = .began
     report?(.tracing(points))
   }
@@ -306,18 +320,22 @@ private final class StrokeRecognizer: UIGestureRecognizer {
   }
 
   override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+    isTracing = false
     state = .ended
     report?(.traced(points))
   }
 
   override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
     state = .cancelled
-    report?(.cancelled)
   }
 
   override func reset() {
     super.reset()
     points = []
+    // 途中で道具を替えて止められた時も、ここには必ず来る
+    guard isTracing else { return }
+    isTracing = false
+    report?(.cancelled)
   }
 }
 
