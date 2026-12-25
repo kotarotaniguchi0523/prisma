@@ -365,7 +365,7 @@ private func cellUnder(_ point: CGPoint, corner: CGAffineTransform, cell: CGSize
     column: Int(((corner.tx - point.x) / cell.width).rounded(.down)))
 }
 
-// ペン先のまわりに出す道具の輪の、真ん中から端まで。palette.contract の ringSize の半分
+// ペン先のまわりに出す道具の輪の、真ん中から端まで。palette.contract の aroundPen のいちばん遠い所
 private let ringReach: CGFloat = 102
 
 // 端から margin より内側に寄せた点。寄せる幅がなければ真ん中

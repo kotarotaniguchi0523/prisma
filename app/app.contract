@@ -346,7 +346,7 @@ component App:
     if !busy:
       start(workingOn(edit, canvas.now.fabric, openId, chart))
     else:
-      if canWait && keepsCells(edit):
+      if keepsCells(edit) && (strokeOf(edit).isEmpty() ? canMove : canWait):
         wait(Ask.Redraw(edit))
       else:
         trail = []

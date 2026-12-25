@@ -53,16 +53,16 @@ component Glyph(symbol: Symbol, size: number):
       path d=glyph.dot fill="ink"
 
 // ペン先のまわりに出す道具。8つを丸く並べ、いつも同じ向きに同じ物が来るようにする。画面からはみ出さない所は、Pen.swift が選ぶ
-fn ringSize() -> number = 204
+// left と top は、ペン先から、円いボタンの左上まで
 type Offset = { left: number, top: number }
-fn aroundPen() -> Offset[] = [Offset(left=76, top=0), Offset(left=130, top=22), Offset(left=152, top=76), Offset(left=130, top=130), Offset(left=76, top=152), Offset(left=22, top=130), Offset(left=0, top=76), Offset(left=22, top=22)]
+fn aroundPen() -> Offset[] = [Offset(left=-26, top=-102), Offset(left=28, top=-80), Offset(left=50, top=-26), Offset(left=28, top=28), Offset(left=-26, top=50), Offset(left=-80, top=28), Offset(left=-102, top=-26), Offset(left=-80, top=-80)]
 
 // 箱にまとめない。すき間がペンをさえぎり、次の線が編み図に届かなくなる
 component RingKey(x: number, y: number, place: number, name: string, chosen: bool, on: action()):
   slot
   derive at = aroundPen().at(place) ?? Offset(left=0, top=0)
   view:
-    button aria-label=name aria-pressed=chosen press=on testId=`near-${name}` position="absolute" left=x - ringSize() / 2 + at.left top=y - ringSize() / 2 + at.top width=52 height=52 style=[Pressable, Choice(chosen)] border-radius=26:
+    button aria-label=name aria-pressed=chosen press=on testId=`near-${name}` position="absolute" left=x + at.left top=y + at.top width=52 height=52 style=[Pressable, Choice(chosen)] border-radius=26:
       box width="100%" height="100%" display="flex" align-items="center" justify-content="center":
         children
 

@@ -171,7 +171,7 @@ fn cornerOf(block: Block) -> At = At(row=block.row, column=block.column)
 fn stampsOf(edit: Edit) -> Stamp[] = match edit {
   case Clear(block) => [Stamp(block=block, to=cornerOf(block), content=Content.Bare)],
   // 移した跡は地糸の表目に戻す（仮決め55）
-  case Move(block, to) => sameContent(block, to).concat(sameContent(block, to).map(s => Stamp(block=block, to=cornerOf(block), content=Content.Bare))),
+  case Move(block, to) => sameContent(block, to).map(s => [s, Stamp(block=block, to=cornerOf(block), content=Content.Bare)]).flat(),
   case Copy(block, to) => sameContent(block, to),
   case FlipBlock(block) => [Stamp(block=block, to=cornerOf(block), content=Content.Flipped)],
   case _ => [],

@@ -1,10 +1,10 @@
 use { Symbol, nameOf } from "../chart/symbol.contract"
 use { Row, noticedRows, noticesAt, noticesOf, numberOf, rowAt } from "../chart/fabric.contract"
 use { At, Edge, Fabric, Side, Step, Stage, withStep } from "../chart/shape.contract"
-use { Edit, Shaping, blockOf, insertAbove, removeAt, refusalOf, shapeRefusal, shapeTo } from "../chart/edit.contract"
+use { Edit, Shaping, blockOf, insertAbove, removeAt, refusalOf, shapeRefusal } from "../chart/edit.contract"
 use { Band, Canvas, Chart, Work, nextYarn, edited, keptCharts, baseYarn } from "../chart/work.contract"
 use { Sheet, blockBox, cellsAlong, rowBox, sheetOf, sheetTall, sheetWide, topOf, leftOf, cutRight, cutLeft, zoomToFit } from "../chart/draw.contract"
-use { Doing, Draft, Tool, Viewing, heldIn, turnedTo, released, isLooking, isTorn, landingOf, Recent, draftStages, drafted, draggedDraft, emptyDrafts, redrafted, undrafted, firstRecent, withRecent, toolOf, heldYarn, pickedRow, withStages } from "../ui/doing.contract"
+use Doing, Draft, Tool, Viewing, heldIn, turnedTo, released, isLooking, isTorn, landingOf, Recent, draftStages, drafted, draggedDraft, emptyDrafts, redrafted, undrafted, firstRecent, withRecent, toolOf, heldYarn, pickedRow, withStages, cutOf, draggedCut from "../ui/doing.contract"
 use { Remedy, noticeWords, remedies } from "../chart/remedy.contract"
 use { Preview, blockPreview, cellsPreview, dyePreview, landingPreview, symbolPreview } from "../chart/preview.contract"
 use { stitchAt } from "../chart/placement.contract"
@@ -231,30 +231,23 @@ component ChartEditor:
     else:
       let cells = cellsAlong(sheet, numbersIn(points))
       // ペン先の道具を出している時に1マスだけ触れたら、しまうだけにする
-      if summoned.isEmpty() || cells.length > 1:
-        passStroke(cells)
-      else:
-        follow([])
+      passStroke(!summoned.isEmpty() && cells.length < 2 ? [] : cells)
       dismiss()
   action passStroke(cells: At[]):
     let at = cells.at(0) ?? At(row=0, column=0)
     // 描く時と塗る時は、直し終わるまで、なぞった所を見せておく
     follow([])
     if !cells.isEmpty():
-      match held:
-        case Placing(block, copying)
+      match tool:
+        case Range
           place(cells)
-        case Dyeing(chosen)
+        case Yarns
           turn(held)
           follow(cells)
           editFabric(Edit.Dye(cells, yarn))
-        case Enclosing
-          turn(Doing.Enclosed(blockOf(cells)))
-        case Enclosed(block)
-          place(cells)
-        case Sketching
+        case Sketch
           dismiss()
-        case Shaping(side)
+        case EdgeShape
           let dragged = draggedDraft(fabric, drafts.now, cut, cells)
           if !locked:
             putDraft(dragged.side, dragged.draft)
@@ -290,12 +283,12 @@ component ChartEditor:
       editFabric(Edit.Shape(decided.right, decided.left, decided.height))
   action sketched(drawing: string):
     putCanvas(edited(canvas, canvas.now with { sketch: drawing }))
-  // 置いた所を囲んだままにして、続けてもう1つ写したり、ずらしたりできるようにする
+  // 囲むか、囲んだ所を置く。置いた所を囲んだままにして、続けてもう1つ写したり、ずらしたりできるようにする
   action place(cells: At[]):
     match landingOf(held, cells).at(0):
       case some(landing)
         let refusal = refusalOf(fabric, landing.edit)
-        let problem = refusal == "" && busy && !canMove ? "前の直しが終わるまで、少し待ってください。" : refusal
+        let problem = refusal == "" && !canMove ? "前の直しが終わるまで、少し待ってください。" : refusal
         placeProblem = problem
         if problem == "":
           turn(Doing.Enclosed(landing.block))
@@ -413,12 +406,6 @@ fn penWords(fabric: Fabric, doing: Doing, cells: At[], at: At) -> string:
   let landing = landingOf(doing, cells)
   let problem = landing.map(l => refusalOf(fabric, l.edit)).join("")
   problem != "" ? problem : toolOf(doing) == Tool.Range && landing.isEmpty() && cells.length > 1 ? sizeOf(blockOf(cells)) : `${at.row}段 ${at.column}目`
-
-fn cutOf(fabric: Fabric, draft: Draft) -> Shaping = shapeTo(fabric, draft.right, draft.left, draft.keep)
-// なぞっている間も、減らす段が止まる所を見せる
-fn draggedCut(fabric: Fabric, draft: Draft, cut: Shaping, cells: At[]) -> Shaping:
-  let dragged = cells.length > 1 ? draggedDraft(fabric, draft, cut, cells).draft : draft
-  dragged == draft ? cut : cutOf(fabric, dragged)
 
 fn numbersIn(points: string) -> number[] = points.split(" ").map(p => p.split(",").map(n => parseNumber(n) ?? 0)).flat()
 

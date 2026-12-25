@@ -1,6 +1,6 @@
 use { Symbol } from "../chart/symbol.contract"
 use { At, Block, Fabric, Side, Stage, sideNear, withDropMoved } from "../chart/shape.contract"
-use { Edit, Shaping, cornerOf, isIn, lastOf } from "../chart/edit.contract"
+use { Edit, Shaping, cornerOf, isIn, lastOf, shapeTo } from "../chart/edit.contract"
 
 // 編集画面で、いま何をしているか。app-state/tools-knitting.sou の「していること」にあたる。
 // 段は番号でなく、段の名札で覚える。くり返した模様に段を差し込むと、番号がずれるため
@@ -71,6 +71,12 @@ fn draggedDraft(fabric: Fabric, draft: Draft, cut: Shaping, cells: At[]) -> Draf
   let from = cells.at(0) ?? At(row=0, column=0)
   let side = sideNear(from, fabric.columns, cut.right, cut.left)
   DraftStep(side=side, draft=withStages(draft, side, withDropMoved(draftStages(draft, side), side, fabric.rows, from.row, (cells.at(-1) ?? from).row - from.row)))
+
+fn cutOf(fabric: Fabric, draft: Draft) -> Shaping = shapeTo(fabric, draft.right, draft.left, draft.keep)
+// なぞっている間も、減らす段が止まる所を見せる
+fn draggedCut(fabric: Fabric, draft: Draft, cut: Shaping, cells: At[]) -> Shaping:
+  let dragged = cells.length > 1 ? draggedDraft(fabric, draft, cut, cells).draft : draft
+  dragged == draft ? cut : cutOf(fabric, dragged)
 
 // 1枚の図の見方。図を切り替えても一覧に戻っても、アプリを閉じるまで覚えておく。
 // held は、段や印を見ている間も手に持っている道具。seenRow は、最後に見た段の名札で、次の注意はそこから上を探す。
