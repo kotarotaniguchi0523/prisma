@@ -152,7 +152,9 @@ component ShapePanel(blank: bool, side: Side, stages: Stage[], drops: Drop[], ke
         if problem != "":
           Problem(words=problem)
         if problem == "" && !drops.isEmpty():
-          Quiet(words=`${dropWords(drops)}その段からペンで上下になぞると、ずらせます。`, id="drops")
+          row gap=8:
+            Quiet(words=dropWords(drops), id="drops")
+            Quiet(words="その段からペンで上下になぞると、ずらせます。")
 
 fn dropWords(drops: Drop[]) -> string = drops.length <= 12 ? `${drops.map(d => `${d.row}`).join("、")}段めで減らします。` : `${drops.at(0)?.row ?? 0}段めから${drops.at(-1)?.row ?? 0}段めまでに、${drops.length}回減らします。`
 

@@ -1,5 +1,5 @@
 use { Symbol, nameOf, cellsWide } from "../chart/symbol.contract"
-use { Sheet, glyphOf, sheetTall, sheetWide } from "../chart/draw.contract"
+use { Sheet, glyphOf } from "../chart/draw.contract"
 use { Recent } from "./doing.contract"
 use { Yarn, nextYarn } from "../chart/work.contract"
 use { Over, tintOf } from "./chart.contract"
@@ -52,18 +52,16 @@ component Glyph(symbol: Symbol, size: number):
       path d=glyph.line fill="none" stroke="ink" stroke-width=max(1.2, size / 20) stroke-linecap="round" stroke-linejoin="round"
       path d=glyph.dot fill="ink"
 
-// ペン先のまわりに出す道具。8つを丸く並べ、いつも同じ向きに同じ物が来るようにする
+// ペン先のまわりに出す道具。8つを丸く並べ、いつも同じ向きに同じ物が来るようにする。画面からはみ出さない所は、Pen.swift が選ぶ
 fn ringSize() -> number = 204
 type Offset = { left: number, top: number }
 fn aroundPen() -> Offset[] = [Offset(left=76, top=0), Offset(left=130, top=22), Offset(left=152, top=76), Offset(left=130, top=130), Offset(left=76, top=152), Offset(left=22, top=130), Offset(left=0, top=76), Offset(left=22, top=22)]
-// 紙の端に近い時は、隠れないように内側へ寄せる
-fn ringEdge(place: number, size: number) -> number = size < ringSize() ? (size - ringSize()) / 2 : max(0, min(size - ringSize(), place - ringSize() / 2))
 
 component PenRing(sheet: Sheet, x: number, y: number, close: action()):
   slot
   view:
     button aria-label="閉じる" press=close testId="ring-close" style=Over(sheet) background-color="transparent"
-    box position="absolute" left=ringEdge(x, sheetWide(sheet)) top=ringEdge(y, sheetTall(sheet)) width=ringSize() height=ringSize() testId="ring":
+    box position="absolute" left=x - ringSize() / 2 top=y - ringSize() / 2 width=ringSize() height=ringSize() testId="ring":
       children
 
 component RingKey(place: number, name: string, chosen: bool, on: action()):

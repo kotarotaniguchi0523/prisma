@@ -1,12 +1,12 @@
 use { Symbol, nameOf } from "../chart/symbol.contract"
 use { Row, noticesAt, noticesOf, rowAt } from "../chart/fabric.contract"
-use { At, Edge, Fabric, Side, Step, withDropMoved, withStep } from "../chart/shape.contract"
+use { At, Edge, Fabric, Side, Step, Stage, sideNear, withDropMoved, withStep } from "../chart/shape.contract"
 use { Edit, blockOf, insertAbove, removeAt, refusalOf, shapeRefusal, shapeTo } from "../chart/edit.contract"
 use { Canvas, Chart, Work, nextYarn, edited, keptCharts, redone, undone, baseYarn } from "../chart/work.contract"
 use { Sheet, blockBox, cellsAlong, rowBox, sheetOf, sheetTall, sheetWide, topOf, leftOf, cutRight, cutLeft, zoomToFit } from "../chart/draw.contract"
-use { Doing, Tool, afterUndo, isTorn, PastDraft, Recent, draftStages, emptyDraft, Draft, firstRecent, withRecent, toolOf, withStages } from "../ui/doing.contract"
+use { Doing, Tool, afterUndo, isTorn, Recent, draftStages, drafted, emptyDrafts, redrafted, undrafted, firstRecent, withRecent, toolOf, withStages } from "../ui/doing.contract"
 use { Remedy, noticeWords, remedies } from "../chart/remedy.contract"
-use { cellsPreview, blockPreview, dyePreview, placePreview, symbolPreview, Preview } from "../chart/preview.contract"
+use { Preview, blockPreview, cellsPreview, dyePreview, placePreview, symbolPreview } from "../chart/preview.contract"
 use { stitchAt } from "../chart/placement.contract"
 use { ChartSheet, inkWidth, Over, StitchNumbers, labelled, tintOf } from "../ui/chart.contract"
 use { PenRing, RingSymbols, RingYarns, SymbolPalette, YarnPalette } from "../ui/palette.contract"
@@ -96,8 +96,7 @@ component ChartEditor:
   state placeProblem = ""
   // ペン先のまわりに道具を出している所
   state summoned: number[] = []
-  state draft = emptyDraft()
-  state pastDrafts: PastDraft[] = []
+  state drafts = emptyDrafts()
 
   resource screen = exactViewport() as shape Screen
 
@@ -107,9 +106,11 @@ component ChartEditor:
   derive tool = toolOf(doing)
   // いちど切った編み地は、もう一度は切れない
   derive locked = !(fabric.right.drops.isEmpty() && fabric.left.drops.isEmpty())
-  derive draftUndoable = tool == Tool.EdgeShape && !pastDrafts.isEmpty()
+  derive isDrafting = tool == Tool.EdgeShape && !locked
+  derive lastDraft = isDrafting ? drafts.past.at(-1) : none
+  derive nextDraft = isDrafting ? drafts.future.at(0) : none
   derive dye = work.yarns.find(y => y.id == yarn) ?? baseYarn()
-  derive cut = shapeTo(fabric, draft.right, draft.left, draft.keep)
+  derive cut = shapeTo(fabric, drafts.now.right, drafts.now.left, drafts.now.keep)
   derive selected = match doing {
     case Enclosed(block) => blockBox(sheet, block),
     case Placing(block, copying) => blockBox(sheet, block),
@@ -124,19 +125,24 @@ component ChartEditor:
   // 端の数字を作っている間は、先に数字を1つずつ戻す
   action undo:
     dismiss()
-    if draftUndoable:
-      undoDraft()
-    else:
-      undoCanvas()
-  action undoCanvas:
-    if !busy:
-      doing = afterUndo(doing)
-      putCanvas(undone(canvas))
+    match lastDraft:
+      case some(step)
+        doing = Doing.Shaping(step.side)
+        drafts = undrafted(drafts, step)
+      case none
+        if !busy:
+          doing = afterUndo(doing)
+          putCanvas(undone(canvas))
   action redo:
     dismiss()
-    if !busy:
-      doing = afterUndo(doing)
-      putCanvas(redone(canvas))
+    match nextDraft:
+      case some(step)
+        doing = Doing.Shaping(step.side)
+        drafts = redrafted(drafts, step)
+      case none
+        if !busy:
+          doing = afterUndo(doing)
+          putCanvas(redone(canvas))
   action zoomBy(scale: number):
     dismiss()
     chosenZoom = some(max(0.4, min(3, round(zoom * scale * 100) / 100)))
@@ -200,7 +206,7 @@ component ChartEditor:
             editFabric(edit)
         case Dyeing(chosen)
           follow(cells)
-          editFabric(Edit.Dye(cells, chosen))
+          editFabric(Edit.Dye(cells, yarn))
         case Enclosing
           doing = Doing.Enclosed(blockOf(cells))
         case Enclosed(block)
@@ -208,10 +214,10 @@ component ChartEditor:
         case Sketching
           doing = doing
         case Shaping(side)
-          // 右の半分をなぞったら右端の、左の半分なら左端の、減らす段をずらす
-          let touched = at.column * 2 <= fabric.columns + 1 ? Side.Right : Side.Left
-          doing = Doing.Shaping(touched)
-          moveDrop(touched, at.row, cells.at(-1)?.row ?? at.row)
+          let near = sideNear(at, fabric.columns, cut.right, cut.left)
+          if !locked:
+            doing = Doing.Shaping(near)
+            moveDrop(near, at.row, cells.at(-1)?.row ?? at.row)
         case _
           // 切れた記号を1つだけ軽くたたいた時は、描かずに、どうするかを聞く。もう一度たたいたら描く
           if cells.length == 1 && stitchAt(fabric, at)?.torn != none && doing != Doing.TornPicked(at):
@@ -229,31 +235,20 @@ component ChartEditor:
 
   action pickSide(side: Side):
     doing = Doing.Shaping(side)
-  action putDraft(side: Side, next: Draft):
-    if next != draft:
-      pastDrafts = pastDrafts.concat([PastDraft(draft=draft, side=side)])
-      draft = next
-  action undoDraft:
-    match pastDrafts.at(-1):
-      case some(past)
-        doing = Doing.Shaping(past.side)
-        draft = past.draft
-        pastDrafts = pastDrafts.slice(0, -1)
-      case none
-        pastDrafts = []
   action setKeep(side: Side, n: number):
-    putDraft(side, draft with { keep: n })
+    drafts = drafted(drafts, side, drafts.now with { keep: n })
+  action putStages(side: Side, stages: Stage[]):
+    drafts = drafted(drafts, side, withStages(drafts.now, side, stages))
   action addStep(side: Side, step: Step):
-    putDraft(side, withStages(draft, side, withStep(draftStages(draft, side), step)))
+    putStages(side, withStep(draftStages(drafts.now, side), step))
   // なぞり始めた段の減らし目を、なぞった分だけ上下にずらす
   action moveDrop(side: Side, from: number, to: number):
-    putDraft(side, withStages(draft, side, withDropMoved(draftStages(draft, side), side, fabric.rows, from, to - from)))
+    putStages(side, withDropMoved(draftStages(drafts.now, side), side, fabric.rows, from, to - from))
   action decideShape:
     let decided = cut
     if !busy:
       doing = Doing.Drawing
-      draft = emptyDraft()
-      pastDrafts = []
+      drafts = emptyDrafts()
       editFabric(Edit.Shape(decided.right, decided.left, decided.height))
   action sketched(drawing: string):
     putCanvas(edited(canvas, canvas.now with { sketch: drawing }))
@@ -261,7 +256,7 @@ component ChartEditor:
   view:
     column width="100%" height="100%":
       Troubles()
-      TopBar(show=show, undo=undo, redo=redo, undoable=(draftUndoable || !busy && !canvas.past.isEmpty()))
+      TopBar(show=show, undo=undo, redo=redo, undoable=(lastDraft != none || !busy && !canvas.past.isEmpty()), redoable=(nextDraft != none || !busy && !canvas.future.isEmpty()))
       row flex=1 min-height=0:
         column width=toolsWide() flex-shrink=0 box-sizing="border-box" padding="12px 8px" gap=8 background-color="panel" border-right-style="solid" border-right-width=1 border-right-color="rule":
           ToolKey(label="記号", chosen=tool == Tool.Symbols, on=start(Doing.Drawing), id="tool-symbols", d="M6 6L18 18M18 6L12 12L6 18")
@@ -284,11 +279,11 @@ component ChartEditor:
                     path d=selected fill="chosen" fill-opacity=0.16 stroke="chosen" stroke-width=2
                   // ペンが動くたびに変わる。部品にしたり、ほかの物と並べたりすると、編み図も全部描き直しになる
                   box style=Over(sheet):
-                    for preview in [previewOf(sheet, fabric, doing, tool, symbol, trail)] key=0:
+                    for preview in [previewOf(sheet, fabric, doing, symbol, yarn, trail)] key=0:
                       svg style=Over(sheet):
-                        path d=(tool == Tool.Symbols ? preview.box : "") fill="paper" fill-opacity=0.85
-                        path d=(tool == Tool.Yarns ? preview.box : "") fill=tintOf(dye.tint) fill-opacity=0.6
-                        path d=preview.box fill="chosen" fill-opacity=0.16 stroke="chosen" stroke-width=2
+                        path d=(tool == Tool.Symbols ? preview.changed : "") fill="paper" fill-opacity=0.85
+                        path d=(tool == Tool.Yarns ? preview.changed : "") fill=tintOf(dye.tint) fill-opacity=0.6
+                        path d=`${preview.changed}${preview.touched}` fill="chosen" fill-opacity=0.16 stroke="chosen" stroke-width=2
                         path d=preview.line fill="none" stroke="chosen" stroke-width=inkWidth(sheet) stroke-linecap="round" stroke-linejoin="round"
                         path d=preview.dot fill="chosen"
                   if !locked && tool == Tool.EdgeShape:
@@ -325,16 +320,21 @@ component ChartEditor:
               for row in rowAt(fabric.rows, number - 1) key=row.id:
                 RowPanel(row=row, number=number, insert=insertAbove(fabric, number), remove=removeAt(fabric, number), go=start, apply=editThen)
             case Shaping(side)
-              ShapePanel(blank=(draft.right.isEmpty() && draft.left.isEmpty()), side=side, stages=draftStages(draft, side), drops=(side == Side.Right ? cut.right : cut.left).drops, keep=draft.keep, locked=locked, pick=pickSide, setKeep=setKeep(side), add=addStep(side), back=undoDraft, blankBack=pastDrafts.isEmpty(), decide=decideShape, skip=start(Doing.Drawing), problem=shapeRefusal(fabric, cut))
+              ShapePanel(blank=(drafts.now.right.isEmpty() && drafts.now.left.isEmpty()), side=side, stages=draftStages(drafts.now, side), drops=(side == Side.Right ? cut.right : cut.left).drops, keep=drafts.now.keep, locked=locked, pick=pickSide, setKeep=setKeep(side), add=addStep(side), back=undo, blankBack=lastDraft == none, decide=decideShape, skip=start(Doing.Drawing), problem=shapeRefusal(fabric, cut))
             case TornPicked(at)
               TornPanel(name=nameOf(stitchAt(fabric, at)?.torn ?? Symbol.Knit), at=at, go=start, apply=editThen)
             case Noticed(id)
               let number = fabric.rows.map(r => r.id).indexOf(id) + 1
               NoticePanel(number=number, notices=noticesAt(fabric.rows, number), remedies=remedies(fabric, number), apply=applyRemedy, close=start(Doing.RowPicked(id)))
 
-fn previewOf(sheet: Sheet, fabric: Fabric, doing: Doing, tool: Tool, symbol: Symbol, cells: At[]) -> Preview = match doing {
-  case Placing(block, copying) => placePreview(sheet, block, cells),
-  case _ => tool == Tool.Symbols ? symbolPreview(sheet, fabric, cells, symbol) : tool == Tool.Yarns ? dyePreview(sheet, fabric, cells) : tool == Tool.Range ? blockPreview(sheet, cells) : cellsPreview(sheet, cells),
+fn previewOf(sheet: Sheet, fabric: Fabric, doing: Doing, symbol: Symbol, yarn: number, cells: At[]) -> Preview = match toolOf(doing) {
+  case Symbols => symbolPreview(sheet, fabric, cells, symbol),
+  case Yarns => dyePreview(sheet, fabric, cells, yarn),
+  case Range => match doing {
+    case Placing(block, copying) => placePreview(sheet, block, cells),
+    case _ => blockPreview(sheet, cells),
+  },
+  case _ => cellsPreview(sheet, cells),
 }
 
 fn numbersIn(points: string) -> number[] = points.split(" ").map(p => p.split(",").map(n => parseNumber(n) ?? 0)).flat()
@@ -370,7 +370,7 @@ component ToolKey(label: string, chosen: bool, on: action(), id: string, d: stri
         path d=d fill="none" stroke=(chosen ? "chosen" : "ink") stroke-width=1.8 stroke-linecap="round" stroke-linejoin="round"
       text label font-size=12 font-weight=(chosen ? 600 : 400) color=(chosen ? "chosen" : "ink")
 
-component TopBar(show: action(number), undo: action(), redo: action(), undoable: bool):
+component TopBar(show: action(number), undo: action(), redo: action(), undoable: bool, redoable: bool):
   inject:
     work: Work
     chart: Chart
@@ -390,7 +390,7 @@ component TopBar(show: action(number), undo: action(), redo: action(), undoable:
             Key(label=one.name, on=show(one.id), id=`chart-${one.id}`, chosen=(one.id == chart.id))
           Key(label="図を足す", on=openNewChart, id="add-chart")
       Key(label="取り消し", on=undo, id="undo", off=!undoable)
-      Key(label="やり直し", on=redo, id="redo", off=(busy || canvas.future.isEmpty()))
+      Key(label="やり直し", on=redo, id="redo", off=!redoable)
       Key(label="設定", on=openSettings, id="settings")
       Key(label="書き出し", on=openExport, id="export")
 

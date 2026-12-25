@@ -262,7 +262,7 @@ private final class PenSurface: UIView, PKCanvasViewDelegate, UIPencilInteractio
     let visible = self.visible
     let known = [point, penPoint].compactMap { $0 }.first(where: visible.contains)
     let center = CGPoint(x: visible.midX, y: visible.midY)
-    report?(.summoned(inside(known ?? center, visible, margin: 102)))
+    report?(.summoned(inside(known ?? center, visible, margin: ringReach)))
   }
 
   private func cellAt(_ point: CGPoint) -> Cell? { cellUnder(point, corner: corner, cell: cell) }
@@ -346,6 +346,9 @@ private func cellUnder(_ point: CGPoint, corner: CGAffineTransform, cell: CGSize
     row: Int(((corner.ty - point.y) / cell.height).rounded(.down)),
     column: Int(((corner.tx - point.x) / cell.width).rounded(.down)))
 }
+
+// ペン先のまわりに出す道具の輪の、真ん中から端まで。palette.contract の ringSize の半分
+private let ringReach: CGFloat = 102
 
 // 端から margin より内側に寄せた点。寄せる幅がなければ真ん中
 private func inside(_ point: CGPoint, _ rect: CGRect, margin: CGFloat) -> CGPoint {

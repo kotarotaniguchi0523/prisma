@@ -100,7 +100,6 @@ test "下書きは残り、取り消せる":
   emit "pen" undoing
   expect disabled "sketch-clear"
 
-
 test "ペンの軸をたたくと、ペン先のまわりから記号を選べる":
   clock +200
   emit "pen" summoned with "115.5,22"
@@ -134,18 +133,18 @@ test "減らす段は、ペンで上下にずらせて、取り消せる":
   // 40目30段が、45%で見えている。いちばん上の段の真ん中が 9.9 で、1段は 14.85
   tap "tool-edge"
   tap "step-narrow"
-  expect text "drops" == "3、5、7、9段めで減らします。その段からペンで上下になぞると、ずらせます。"
+  expect text "drops" == "3、5、7、9段めで減らします。"
   emit "pen" traced with "784,321.8 784,292.1"
-  expect text "drops" == "3、5、7、11段めで減らします。その段からペンで上下になぞると、ずらせます。"
+  expect text "drops" == "3、5、7、11段めで減らします。"
   // 上下の減らす段は、追い越さない
   emit "pen" traced with "784,351.4 784,232.7"
-  expect text "drops" == "3、5、10、11段めで減らします。その段からペンで上下になぞると、ずらせます。"
+  expect text "drops" == "3、5、10、11段めで減らします。"
   // 左の半分をなぞると、左端の数字に替わる
   emit "pen" traced with "20,321.8"
   expect text "steps" == "数字はまだありません"
   // 取り消すのは、数字を作った順。右端に戻る
   emit "pen" undoing
-  expect text "drops" == "3、5、7、11段めで減らします。その段からペンで上下になぞると、ずらせます。"
+  expect text "drops" == "3、5、7、11段めで減らします。"
   emit "pen" traced with "784,351.4 784,306.9"
   tap "shape-decide"
   clock +1000

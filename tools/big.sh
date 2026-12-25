@@ -1,5 +1,5 @@
 #!/bin/bash
-# 大きい編み地で、直す、書く、読むが Exact の上限（1回の計算で 65,536 個）に当たらないか、何ミリ秒かかるかを見る。
+# 大きい編み地で、ペンを離す前に見せる、直す、書く、読む、刷るが Exact の上限（1回の計算で 65,536 個）に当たらないか、何ミリ秒かかるかを見る。
 #   tools/big.sh 目 段 'Edit の式'…    式の中では、編み地を f と書く。例: tools/big.sh 200 201 'Edit.FlipAll' 'insertAbove(f, 3)'
 # KINDS で編み地を選ぶ。plain は8目8段のくり返しだけ、mix は6色と20種類の記号、mesh は1段おきに2目一度と掛け目、
 # lace はそれを全部の段に、cross は全部の段に1目の交差、gather は全部が2目一度。例: KINDS="lace cross" tools/big.sh 100 60 'Edit.FlipAll'
@@ -81,9 +81,9 @@ component App:
     drawn = strokes.at(stroke) ?? []
     stroke = (stroke + 1) % 4
   action symbols:
-    seen = symbolPreview(sheetOf(f, 0.75, 0.4), f, drawn, Symbol.Purl).line.length
+    seen = symbolPreview(sheetOf(f, 0.75, 0.4), f, drawn, Symbol.RightCross(1, 1, false, false)).line.length
   action dyes:
-    seen = dyePreview(sheetOf(f, 0.75, 0.4), f, drawn).box.length
+    seen = dyePreview(sheetOf(f, 0.75, 0.4), f, drawn, 2).changed.length
   action ask:
     tries = 0
     job = started($edit, f)

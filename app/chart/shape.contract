@@ -37,7 +37,6 @@ fn stepRows(step: Step) -> number = match step {
 }
 fn rowsOf(steps: Step[]) -> number = sum(steps.map(s => stepRows(s)))
 
-// 1段めの作り目から、数字の順に上へ数える
 fn dropsFrom(step: Step, base: number) -> Drop[] = match step {
   case Narrow(every, count, times) => range(times).map(n => Drop(row=base + every * (n + 1), count=count)),
   case Straight(rows) => [],
@@ -46,37 +45,39 @@ fn dropsFrom(step: Step, base: number) -> Drop[] = match step {
 // 形を決めるまでの、数字1つ分。数字だけでは減らす段まで決まらないので、割り出した段を後からずらせる。top は、数字がどの段まで進んだか
 type Stage = { step: Step, drops: Drop[], top: number }
 fn stageFrom(step: Step, base: number) -> Stage = Stage(step=step, drops=dropsFrom(step, base), top=base + stepRows(step))
+// 1段めの作り目から、数字の順に上へ数える
 fn stagesOf(steps: Step[]) -> Stage[] = steps.map((s, i) => stageFrom(s, 1 + rowsOf(steps.slice(0, i))))
 fn withStep(stages: Stage[], step: Step) -> Stage[] = stages.concat([stageFrom(step, topOfStages(stages))])
 fn dropsIn(stages: Stage[]) -> Drop[] = stages.map(s => s.drops).flat()
 fn topOfStages(stages: Stage[]) -> number = max(stages.at(-1)?.top ?? 1, dropsIn(stages).at(-1)?.row ?? 1)
 fn edgeOfStages(stages: Stage[], keep: number) -> Edge = Edge(drops=dropsIn(stages), keep=keep)
 
-// near の段か、そのすぐ上下で減らすなら、by 段だけ上へずらす。rows は、切る前の編み地の段
+// near の段か、そのすぐ上下で減らすなら、その段の減らし目を by 段だけ上へずらす。rows は、切る前の編み地の段
 fn withDropMoved(stages: Stage[], side: Side, rows: Row[], near: number, by: number) -> Stage[]:
-  let shown = dropsIn(stages).map(d => alignedRow(d, side, rows))
-  let touched = sortBy(range(shown.length).filter(i => distance(shown.at(i) ?? 0, near) <= 1), i => distance(shown.at(i) ?? 0, near))
-  touched.slice(0, 1).map(place => withRowAt(stages, place, movedRow(dropsIn(stages).at(place)?.count ?? 1, shown, place, by, side, rows))).at(0) ?? stages
-fn distance(a: number, b: number) -> number = max(a - b, b - a)
+  let shown = dropsIn(stages).map(d => d with { row: alignedRow(d, side, rows) })
+  let old = [near, near - 1, near + 1].find(row => shown.some(d => d.row == row)) ?? 0
+  let row = movedRow(shown, old, by, side, rows)
+  row == old ? stages : stages.map(s => s with { drops: s.drops.map(d => alignedRow(d, side, rows) == old ? d with { row: row } : d) })
 // 上下の減らす段は追い越さない。2目以上なら、その端から編み始める段だけに止まる。止まれる段がなければ動かさない
-fn movedRow(count: number, shown: number[], place: number, by: number, side: Side, rows: Row[]) -> number:
-  let old = shown.at(place) ?? 1
-  let canStop = range(3).map(i => old + by + (by > 0 ? -1 * i : i)).find(row => count < 2 || startsAt(rows, row, side)) ?? old
-  let below = place > 0 ? shown.at(place - 1) ?? 1 : 1
-  let row = max(below + 1, min(canStop, (shown.at(place + 1) ?? canStop + 1) - 1))
-  count < 2 || startsAt(rows, row, side) ? row : old
-fn withRowAt(stages: Stage[], place: number, row: number) -> Stage[] = stages.map((s, k) => s with { drops: s.drops.map((d, i) => dropsIn(stages.slice(0, k)).length + i == place ? d with { row: row } : d) })
+fn movedRow(shown: Drop[], old: number, by: number, side: Side, rows: Row[]) -> number:
+  let below = shown.filter(d => d.row < old).at(-1)?.row ?? 1
+  let above = shown.find(d => d.row > old)?.row ?? old + max(0, by) + 1
+  let aim = max(below + 1, min(old + by, above - 1))
+  let isSingle = sum(shown.filter(d => d.row == old).map(d => d.count)) == 1
+  range(3).map(i => by > 0 ? aim - i : aim + i).find(row => (by > 0 ? row > old : row < old) && (isSingle || startsAt(rows, row, side))) ?? old
+// 切った後の端が近いほう
+fn sideNear(at: At, columns: number, right: Edge, left: Edge) -> Side = at.column - droppedBefore(right, at.row) <= columns + 1 - droppedBefore(left, at.row) - at.column ? Side.Right : Side.Left
 
 fn droppedBefore(edge: Edge, row: number) -> number = sum(edge.drops.filter(d => d.row < row).map(d => d.count))
 fn droppedAt(edge: Edge, row: number) -> number = sum(edge.drops.filter(d => d.row == row).map(d => d.count))
 
-// 端で2目以上を伏せられるのは、その端から編み始める段だけ。編み終わりに来たら、1段上へずらす
-// 足す段は、いちばん上の段から交互に向きが変わる
 fn aligned(edge: Edge, side: Side, rows: Row[]) -> Edge:
   let moved = edge.drops.map(d => d with { row: alignedRow(d, side, rows) })
   // ずらした先にも減らし目があれば、1つにまとめる
   edge with { drops: moved.map((d, i) => i > 0 && moved.at(i - 1)?.row == some(d.row) ? [] : [d with { count: sum(moved.slice(i, i + 2).filter(e => e.row == d.row).map(e => e.count)) }]).flat() }
+// 端で2目以上を伏せられるのは、その端から編み始める段だけ。編み終わりに来たら、1段上へずらす
 fn alignedRow(drop: Drop, side: Side, rows: Row[]) -> number = drop.count >= 2 && !startsAt(rows, drop.row, side) && startsAt(rows, drop.row + 1, side) ? drop.row + 1 : drop.row
+// 足す段は、いちばん上の段から交互に向きが変わる
 fn startsAt(rows: Row[], row: number, side: Side) -> bool:
   let above = max(0, row - rows.length)
   let near = rowAt(rows, min(row, rows.length) - 1).some(r => r.direction == (side == Side.Right ? "右から左" : "左から右"))
@@ -162,11 +163,18 @@ assert movedRows([Step.Narrow(2, 1, 3)], 9, 1) == [3, 5, 7]
 // 2目以上の時は、となりとまとまる段や、編み始めでない段には止まらない
 assert movedRows([Step.Narrow(2, 2, 3)], 5, 1) == [3, 5, 7]
 assert movedRows([Step.Narrow(2, 2, 3)], 7, 3) == [3, 5, 9]
+assert movedRows([Step.Narrow(2, 2, 2), Step.Narrow(4, 2, 1)], 5, 9) == [3, 7, 9]
+// 1段にまとまった減らし目は、一緒に動く
+assert movedRows([Step.Narrow(3, 2, 1), Step.Narrow(1, 1, 1)], 5, 4) == [9, 9]
+// 触れただけなら、数字の段は変わらない
+assert movedRows([Step.Narrow(3, 2, 1)], 5, 0) == [4]
 // 上へずらした後に足した数字は、ずらした段から数える。戻せば、もとどおりになる
 assert dropsIn(withStep(movedDrops([Step.Narrow(2, 1, 2), Step.Straight(4)], 5, 7), Step.Narrow(2, 1, 1))).map(d => d.row) == [3, 12, 14]
 assert withDropMoved(movedDrops([Step.Narrow(2, 1, 4)], 9, 2), Side.Right, [castOn(20, 1)], 11, -2) == stagesOf([Step.Narrow(2, 1, 4)])
 assert stepLabel(Step.Narrow(2, 1, 4)) == "2-1-4"
 // 同じ段に両端の減らし目が重なっても、足りなくなる段だけを返す
+assert sideNear(At(row=9, column=8), 20, edgeOf([Step.Narrow(2, 2, 4)], 1), straightEdge()) == Side.Right
+assert sideNear(At(row=9, column=15), 20, edgeOf([Step.Narrow(2, 2, 4)], 1), straightEdge()) == Side.Left
 assert unfit(10, 9, edgeOf([Step.Narrow(2, 1, 4)], 1), edgeOf([Step.Narrow(2, 1, 4)], 1)) == [9]
 assert unfit(20, 9, edgeOf([Step.Narrow(2, 1, 4)], 1), edgeOf([Step.Narrow(2, 1, 4)], 1)).length == 0
 assert unfit(20, 8, edgeOf([Step.Narrow(2, 1, 4)], 1), straightEdge()) == [9]

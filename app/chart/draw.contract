@@ -1,4 +1,4 @@
-use { Symbol, cellsWide, loopsMade } from "./symbol.contract"
+use { Symbol, loopsMade } from "./symbol.contract"
 use { Row, distinct, waiting } from "./fabric.contract"
 use { At, Block, Edge, Fabric } from "./shape.contract"
 use { Placed, placed, startsOf, workedFrom, workedTo, tornColumns, waitingCells } from "./placement.contract"
@@ -89,9 +89,7 @@ fn strand(foot: number, cy: number, move: number, purl: bool, over: bool, u: num
 fn rowLines(sheet: Sheet, row: Row, top: number) -> string = placed(row).filter(p => p.stitch.symbol != Symbol.BindOff).map(p => inkOf(sheet, p, top).line).join("")
 // 塗りつぶすのは、上へ輪を渡さない伏せ目だけ
 fn rowDots(sheet: Sheet, row: Row, top: number) -> string = row.made == row.width ? "" : placed(row).filter(p => loopsMade(p.stitch.symbol) == 0).map(p => inkOf(sheet, p, top).dot).join("")
-fn inkOf(sheet: Sheet, at: Placed, top: number) -> Glyph = glyphAt(sheet, at.stitch.symbol, at.column, top)
-// 編み図の column マスめに置いた記号
-fn glyphAt(sheet: Sheet, symbol: Symbol, column: number, top: number) -> Glyph = glyphOf(symbol, leftOf(sheet, column, cellsWide(symbol)) + sheet.wide / 2, top + sheet.tall / 2, sheet.wide / 44)
+fn inkOf(sheet: Sheet, at: Placed, top: number) -> Glyph = glyphOf(at.stitch.symbol, leftOf(sheet, at.column, at.width) + sheet.wide / 2, top + sheet.tall / 2, sheet.wide / 44)
 // 切れた記号の印
 fn rowTorn(sheet: Sheet, row: Row) -> string = tornColumns(row).map(c => `M${n2(leftOf(sheet, c, 1))} 0h${n2(sheet.wide * 0.32)}l${n2(sheet.wide * -0.32)} ${n2(sheet.wide * 0.32)}z`).join("")
 
@@ -145,7 +143,7 @@ fn rowLedges(sheet: Sheet, row: Row, top: number, thick: number) -> string:
 
 // なぞったマスと、選んだ段
 fn rowPart(sheet: Sheet, row: number, column: number, columns: number) -> string = blockBox(sheet, Block(row=row, column=column, rows=1, columns=columns))
-fn cellsBox(sheet: Sheet, cells: At[], width: number) -> string = cells.map(c => rowPart(sheet, c.row, c.column, width)).join("")
+fn cellsBox(sheet: Sheet, cells: At[]) -> string = cells.map(c => rowPart(sheet, c.row, c.column, 1)).join("")
 fn rowBox(sheet: Sheet, rows: Row[], id: number) -> string = rows.map((r, i) => r.id == id ? rowPart(sheet, i + 1, r.start, r.width) : "").join("")
 
 // 端を切ると無くなるマス。右端のぶんと、左端のぶん

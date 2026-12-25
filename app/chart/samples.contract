@@ -3,8 +3,7 @@ use { Notice, Spot, Stitch, castOn, turned, plain, reconnected, notices, many, s
 use { At, Step, Fabric, Repeat, Block, fabricOf, stagesOf } from "./shape.contract"
 use { Edit, Job, applied, started, planned, worked, result, insertAbove, removeAt, shapeTo, shapeRefusal, refusalOf } from "./edit.contract"
 use { chartText, chartIn, rowIn, rowText } from "./saved.contract"
-use { symbolPreview } from "./preview.contract"
-use { Sheet, cellsBox, sheetOf } from "./draw.contract"
+use { symbolChanges } from "./preview.contract"
 use { Canvas, Version, Work, baseYarn, canvasOf, castOnly, chartOf, dyedYarns, edited, newWork, redone, undone } from "./work.contract"
 
 // 見本の作品と、見本を使った確かめ。見本の作品は、初めて開いた時だけ一覧に置く
@@ -156,14 +155,16 @@ assert edited(canvasOf(1, 1, plainFabric(4, 9)), Version(fabric=applied(Edit.Dra
 
 // === ペンを離す前に見せる形 ===
 
-fn paper44(fabric: Fabric) -> Sheet = sheetOf(fabric, 1, 1)
-fn previewBox(fabric: Fabric, row: number, column: number, symbol: Symbol) -> string = symbolPreview(paper44(fabric), fabric, [At(row=row, column=column)], symbol).box
-fn boxesAt(fabric: Fabric, row: number, columns: number[], width: number) -> string = cellsBox(paper44(fabric), columns.map(c => At(row=row, column=c)), width)
+// 1マスに描く時に、替わる目の右端のマスと幅
+fn changedAt(fabric: Fabric, row: number, column: number, symbol: Symbol) -> number[][] = symbolChanges(fabric, [At(row=row, column=column)], symbol).map(c => [c.placed.column, c.placed.width])
 
-assert previewBox(plainFabric(6, 4), 3, 2, Symbol.Purl) == boxesAt(plainFabric(6, 4), 3, [2], 1)
-// 作り目の段には置けない
-assert previewBox(plainFabric(6, 4), 1, 2, Symbol.Purl) == ""
+assert changedAt(plainFabric(6, 4), 3, 2, Symbol.Purl) == [[2, 1]]
+// 同じ記号なら、何も替わらない。作り目の段には置けない
+assert changedAt(plainFabric(6, 4), 3, 2, Symbol.Knit) == []
+assert changedAt(plainFabric(6, 4), 1, 2, Symbol.Purl) == []
 // 左端からはみ出す記号は、右へずれて入る
-assert previewBox(plainFabric(6, 4), 3, 6, Symbol.RightCross(2, 2, false, false)) == boxesAt(plainFabric(6, 4), 3, [3], 4)
-// くり返した模様では、同じ段の、同じ場所すべてに入る
-assert previewBox(cables22(), 3, 2, Symbol.Knit) == boxesAt(cables22(), 3, [2, 8], 1)
+assert changedAt(plainFabric(6, 4), 3, 6, cross(2)) == [[3, 4]]
+// くり返した模様では、同じ段の、同じ場所すべてが替わる
+assert changedAt(cables22(), 2, 2, Symbol.Knit) == [[2, 1], [8, 1]]
+// 交差の一部に描くと、残りは表目になる
+assert changedAt(cables22(), 3, 4, Symbol.Purl) == [[4, 1], [5, 1], [6, 1], [7, 1], [10, 1], [11, 1], [12, 1], [13, 1]]

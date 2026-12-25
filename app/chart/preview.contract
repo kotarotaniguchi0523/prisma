@@ -1,38 +1,43 @@
-use { Symbol, cellsWide } from "./symbol.contract"
+use { Symbol } from "./symbol.contract"
 use { Row, distinct, rowAt } from "./fabric.contract"
 use { At, Block, Fabric } from "./shape.contract"
-use { laidOut } from "./placement.contract"
-use { Target, blockOf, covering, dyedTargets, drawnTargets, placeIn, targetsFor } from "./edit.contract"
-use { Sheet, blockBox, cellsBox, glyphAt, topOf } from "./draw.contract"
+use { Placed, laidOut, placed } from "./placement.contract"
+use { blockOf, drawnTargets, dyedRow, dyedTargets, rewritten } from "./edit.contract"
+use { Sheet, blockBox, cellsBox, inkOf, rowPart, topOf } from "./draw.contract"
 
 // ペンを離したら、どこがどうなるか。近づけている間と、なぞっている間に見せる
 
-// box は変わる所のまわり、line と dot は置かれる記号
-type Preview = { box: string, line: string, dot: string }
+// touched はペンの通った所、changed は目が替わる所のまわり。line と dot は、替わった後の記号
+type Preview = { touched: string, changed: string, line: string, dot: string }
 
-fn boxOnly(box: string) -> Preview = Preview(box=box, line="", dot="")
-fn cellsPreview(sheet: Sheet, cells: At[]) -> Preview = boxOnly(cellsBox(sheet, cells, 1))
+fn touchOnly(box: string) -> Preview = Preview(touched=box, changed="", line="", dot="")
+fn cellsPreview(sheet: Sheet, cells: At[]) -> Preview = touchOnly(cellsBox(sheet, cells))
 // 囲む時は、四角に広げた後の形を見せる
-fn blockPreview(sheet: Sheet, cells: At[]) -> Preview = boxOnly(cells.isEmpty() ? "" : blockBox(sheet, blockOf(cells)))
+fn blockPreview(sheet: Sheet, cells: At[]) -> Preview = touchOnly(cells.isEmpty() ? "" : blockBox(sheet, blockOf(cells)))
 // 移す時と写す時は、ペン先のマスを右下の角にした形を見せる
-fn placePreview(sheet: Sheet, block: Block, cells: At[]) -> Preview = boxOnly(cells.slice(0, 1).map(at => blockBox(sheet, block with { row: at.row, column: at.column })).join(""))
-// 塗る時は、同じ段の、くり返した所も見せる
-fn dyePreview(sheet: Sheet, fabric: Fabric, cells: At[]) -> Preview = isTooLong(fabric, cells) ? cellsPreview(sheet, cells) : boxOnly(cellsBox(sheet, cornersAt(fabric, cells, dyedTargets(fabric, cells), 1), 1))
-// 幅の広い記号がずれて入る所も、同じ段の、くり返した所も、置かれるとおりに見せる
-fn symbolPreview(sheet: Sheet, fabric: Fabric, cells: At[], symbol: Symbol) -> Preview:
-  let width = cellsWide(symbol)
-  let corners = isTooLong(fabric, cells) ? [] : cornersAt(fabric, cells, drawnTargets(fabric, cells, symbol), width)
-  let glyphs = corners.map(c => glyphAt(sheet, symbol, c.column, topOf(sheet, c.row)))
-  isTooLong(fabric, cells) ? cellsPreview(sheet, cells) : Preview(box=cellsBox(sheet, corners, width), line=glyphs.map(g => g.line).join(""), dot=glyphs.map(g => g.dot).join(""))
+fn placePreview(sheet: Sheet, block: Block, cells: At[]) -> Preview = touchOnly(cells.slice(0, 1).map(at => blockBox(sheet, block with { row: at.row, column: at.column })).join(""))
+
+// 記号を描く時と塗る時は、なぞった段だけを本当に直してみて、替わる目を見せる
+fn symbolPreview(sheet: Sheet, fabric: Fabric, cells: At[], symbol: Symbol) -> Preview = isTooLong(fabric, cells) ? cellsPreview(sheet, cells) : changesPreview(sheet, cells, symbolChanges(fabric, cells, symbol))
+// 塗っても、記号の線は変わらない
+fn dyePreview(sheet: Sheet, fabric: Fabric, cells: At[], yarn: number) -> Preview = isTooLong(fabric, cells) ? cellsPreview(sheet, cells) : changesPreview(sheet, cells, dyeChanges(fabric, cells, yarn)) with { line: "", dot: "" }
+fn changesPreview(sheet: Sheet, cells: At[], changes: Change[]) -> Preview:
+  let glyphs = changes.map(c => inkOf(sheet, c.placed, topOf(sheet, c.row)))
+  Preview(touched=cellsBox(sheet, cells), changed=changes.map(c => rowPart(sheet, c.row, c.placed.column, c.placed.width)).join(""), line=glyphs.map(g => g.line).join(""), dot=glyphs.map(g => g.dot).join(""))
 // ペンが動くたびに求めるので、長い線では、通ったマスだけを見せる。境目は、1回の計算の上限に届かない所を tools/big.sh で測った
 fn isTooLong(fabric: Fabric, cells: At[]) -> bool:
-  let rows = distinct(cells.map(c => c.row)).length
-  rows > 60 || rows * fabric.columns + cells.length * 2 > 3000
+  let rows = touchedRows(cells).length
+  rows > 60 || rows * fabric.columns + cells.length * 2 > 1500
 
-// なぞった段で、置かれる記号の右端になるマス
-fn cornersAt(fabric: Fabric, cells: At[], targets: Target[], width: number) -> At[] = distinct(cells.map(c => c.row)).map(number => rowAt(fabric.rows, number - 1).map(row => rowCorners(row, targetsFor(targets, row, number), number, width)).flat()).flat()
-// 模様の中では、くり返した所すべてを探す。段の左端で欠ける記号は、見せない。模様の外なら、置く所はもう決まっている
-fn rowCorners(row: Row, targets: Target[], number: number, width: number) -> At[]:
-  let isTiled = targets.some(t => t.mark >= 10000)
-  let cells = isTiled ? laidOut(row).slice(0, row.width - width + 1) : []
-  isTiled ? cells.map((c, p) => c.kind == "目" && covering(targets, c, row.start + p).some(t => (placeIn(t, c, row.start + p) - t.first) % width == 0) ? [At(row=number, column=row.start + p)] : []).flat() : targets.map(t => range(floor((t.last - t.first + 1) / width)).map(n => At(row=number, column=t.first + n * width))).flat()
+type Change = { row: number, placed: Placed }
+fn symbolChanges(fabric: Fabric, cells: At[], symbol: Symbol) -> Change[]:
+  let targets = drawnTargets(fabric, cells, symbol)
+  touchedRows(cells).map(number => rowAt(fabric.rows, number - 1).map(row => rewritten(row, targets, number, 1).map(t => changesIn(row, t.row, number)).flat()).flat()).flat()
+fn dyeChanges(fabric: Fabric, cells: At[], yarn: number) -> Change[]:
+  let targets = dyedTargets(fabric, cells)
+  touchedRows(cells).map(number => rowAt(fabric.rows, number - 1).map(row => changesIn(row, dyedRow(row, targets, number, yarn), number)).flat()).flat()
+fn touchedRows(cells: At[]) -> number[] = distinct(cells.map(c => c.row))
+// 記号も糸も、直しても段のマスの数を変えない
+fn changesIn(old: Row, new: Row, number: number) -> Change[]:
+  let before = laidOut(old)
+  placed(new).filter(p => before.slice(p.column - old.start, p.column - old.start + 1).some(c => c.nth > 0 || c.stitch.symbol != p.stitch.symbol || c.stitch.yarn != p.stitch.yarn)).map(p => Change(row=number, placed=p))
