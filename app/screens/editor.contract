@@ -2,7 +2,7 @@ use { Symbol, nameOf } from "../chart/symbol.contract"
 use { Row, noticedRows, noticesAt, noticesOf, numberOf, rowAt } from "../chart/fabric.contract"
 use { At, Block, Edge, Fabric, Side, Step, Stage, sideNear, withDropMoved, withStep } from "../chart/shape.contract"
 use { Edit, Shaping, blockOf, cornerOf, insertAbove, removeAt, refusalOf, shapeRefusal, shapeTo } from "../chart/edit.contract"
-use { Canvas, Change, Chart, Work, nextYarn, edited, keptCharts, baseYarn } from "../chart/work.contract"
+use { Band, Canvas, Chart, Work, nextYarn, edited, keptCharts, baseYarn } from "../chart/work.contract"
 use { Sheet, blockBox, cellsAlong, rowBox, sheetOf, sheetTall, sheetWide, topOf, leftOf, cutRight, cutLeft, zoomToFit } from "../chart/draw.contract"
 use { Doing, Draft, Tool, Viewing, heldIn, turnedTo, released, isTorn, landingOf, Recent, draftStages, drafted, emptyDrafts, redrafted, undrafted, firstRecent, withRecent, toolOf, heldYarn, pickedRow, withStages } from "../ui/doing.contract"
 use { Remedy, noticeWords, remedies } from "../chart/remedy.contract"
@@ -18,7 +18,6 @@ use { pen-canvas } from "local/pen"
 // 編集画面。上に作品と図、左に道具、中央に編み図、下に選んだものの欄
 
 type Screen = { width: number, height: number }
-type Band = { first: number, count: number, nth: number }
 // 図のまわりの余白。段と目の数字も、ここに収まる
 fn aroundWide() -> number = 128
 fn aroundTall() -> number = 96
@@ -94,10 +93,9 @@ component ChartEditor:
     putViewing: action(Viewing)
     stepHistory: action(number)
     isChanging: bool
+    turnedBack: Band[]
   // 移す所や写す所に置けなかった理由
   state placeProblem = ""
-  // 取り消しか、やり直しで変わった段。nth は、同じ段が続けて変わっても、もう一度光らせるための番号
-  state turnedBack: Band[] = []
   // ペン先のまわりに道具を出している所
   state summoned: number[] = []
 
@@ -140,7 +138,6 @@ component ChartEditor:
         putViewing(turnedTo(viewing, Doing.Shaping(step.side)) with { drafts: undrafted(drafts, step) })
       case none
         turn(released(held))
-        showChanged(canvas.past.at(0))
         stepHistory(-1)
   action redo:
     dismiss()
@@ -149,17 +146,7 @@ component ChartEditor:
         putViewing(turnedTo(viewing, Doing.Shaping(step.side)) with { drafts: redrafted(drafts, step) })
       case none
         turn(released(held))
-        showChanged(canvas.future.at(0))
         stepHistory(1)
-  // 戻った所が画面の外にあると、何も起きなかったように見える。見える所まで動かして、少しの間だけ色を付ける
-  action showChanged(change: Change?):
-    match change:
-      case some(known)
-        if !isChanging && known.count + known.rows.length > 0:
-          turnedBack = [Band(first=known.at + 1, count=max(1, known.rows.length), nth=(turnedBack.at(0)?.nth ?? 0) + 1)]
-          scrollIntoView("changed-rows", block="nearest", inline="nearest")
-      case none
-        turnedBack = []
   action zoomBy(scale: number):
     dismiss()
     putViewing(viewing with { zoom: some(max(min(0.4, whole), min(3, round(zoom * scale * 100) / 100))) })
@@ -169,13 +156,14 @@ component ChartEditor:
     putViewing(viewing with { zoom: whole < 0.4 && zoom > whole ? some(whole) : none })
 
   action turn(next: Doing):
+    placeProblem = ""
     putViewing(turnedTo(viewing, next))
   action start(next: Doing):
     dismiss()
-    placeProblem = ""
     turn(next)
   action look(row: number, next: Doing):
     dismiss()
+    placeProblem = ""
     putViewing(turnedTo(viewing, next) with { seenRow: row })
   action pickSymbol(chosen: Symbol):
     dismiss()
@@ -259,7 +247,6 @@ component ChartEditor:
           turn(Doing.Enclosed(blockOf(cells)))
         case Enclosed(block)
           if landingOf(held, cells).isEmpty():
-            placeProblem = ""
             turn(Doing.Enclosed(blockOf(cells)))
           else:
             place(cells)
@@ -307,7 +294,8 @@ component ChartEditor:
         let edit = placingEdit(held, landed)
         let problem = refusalOf(fabric, edit)
         placeProblem = problem
-        if problem == "" && !busy:
+        // もとの所へ戻した時は、何もしない。置き直すと、囲みの端に掛かる記号が切れる
+        if problem == "" && !busy && edit != Edit.Move(landed, cornerOf(landed)):
           turn(Doing.Enclosed(landed))
           editFabric(edit)
       case none
@@ -338,10 +326,11 @@ component ChartEditor:
                   ChartSheet(fabric=fabric, sheet=sheet, yarns=work.yarns, marks=work.marks)
                   svg style=Over(sheet):
                     path d=selected fill="chosen" fill-opacity=0.16 stroke="chosen" stroke-width=2
-                  // ペンが動くたびに変わる。部品にしたり、ほかの物と並べたりすると、編み図も全部描き直しになる
-                  box style=Over(sheet):
+                  box style=Over(sheet) pointer-events="none":
                     for band in turnedBack key=band.nth:
                       box id="changed-rows" testId="changed-rows" position="absolute" left=-1 * aroundWide() / 2 top=topOf(sheet, band.first + band.count - 1) width=sheetWide(sheet) + aroundWide() height=band.count * sheet.tall background-color="chosen" opacity=0 animation="fade-out 500ms ease-out"
+                  // ペンが動くたびに変わる。部品にしたり、ほかの物と並べたりすると、編み図も全部描き直しになる
+                  box style=Over(sheet):
                     for preview in [previewOf(sheet, fabric, held, symbol, yarn, trail)] key=0:
                       svg style=Over(sheet):
                         path d=(tool == Tool.Symbols ? preview.changed : "") fill="paper" fill-opacity=0.85
@@ -352,9 +341,10 @@ component ChartEditor:
                         path d=preview.line fill="none" stroke="chosen" stroke-width=inkWidth(sheet) stroke-linecap="round" stroke-linejoin="round"
                         path d=preview.dot fill="chosen"
                   if !locked && tool == Tool.EdgeShape:
-                    // なぞっている間も、減らす段が止まる所を見せる
-                    for shape in [draggedCut(fabric, drafts.now, cut, trail)] key=0:
-                      CutCover(sheet=sheet, right=shape.right, left=shape.left)
+                    // なぞっている間も、減らす段が止まる所を見せる。これも、ほかの物と並べない
+                    box style=Over(sheet):
+                      for shape in [draggedCut(fabric, drafts.now, cut, trail)] key=0:
+                        CutCover(sheet=sheet, right=shape.right, left=shape.left)
                   RowNumbers(sheet=sheet, rows=fabric.rows, picked=pickedRow(doing), on=pickRow)
                   StitchNumbers(sheet=sheet)
                   box id="chart-start" position="absolute" left=sheetWide(sheet) top=sheetTall(sheet) width=56 height=24
@@ -369,6 +359,9 @@ component ChartEditor:
               for at in trail.slice(-1) key=0:
                 box height=32 padding="0 12px" border-radius="radius.key" background-color="panel" border-style="solid" border-width=1 border-color="rule" display="flex" align-items="center":
                   text penWords(fabric, held, trail, at) testId="pen-place" font-size=15 color="ink" white-space="nowrap" font-variant-numeric="tabular-nums"
+            if !summoned.isEmpty():
+              box position="absolute" left=10 top=52:
+                Key(label="閉じる", on=dismiss, id="ring-close")
             if isBrokenChart:
               box position="absolute" inset=0 display="flex" align-items="center" justify-content="center" testId="broken-chart":
                 Problem(words="この図を読めませんでした。中身は、そのまま残してあります。")
@@ -435,11 +428,12 @@ fn draggedCut(fabric: Fabric, draft: Draft, cut: Shaping, cells: At[]) -> Shapin
 
 fn numbersIn(points: string) -> number[] = points.split(" ").map(p => p.split(",").map(n => parseNumber(n) ?? 0)).flat()
 
-// 切ると無くなる所を、紙のまわりの色で覆う
+// 変わった段の色。少し見せてから消す
 keyframes fade-out:
   from, 60% opacity=0.16
   to opacity=0
 
+// 切ると無くなる所を、紙のまわりの色で覆う
 component CutCover(sheet: Sheet, right: Edge, left: Edge):
   view:
     svg style=Over(sheet):

@@ -117,6 +117,9 @@ test "ペンの軸をたたくと、ペン先のまわりから記号を選べ�
   emit "pen" traced with "115.5,22"
   expect tree missing "near-裏目"
   expect disabled "undo"
+  emit "pen" summoned with "115.5,22"
+  tap "ring-close"
+  expect tree missing "near-裏目"
 
 test "下書きの間にペンの軸をたたくと、消しゴムに替わる":
   clock +200
@@ -279,6 +282,13 @@ test "つかんで動かした所に置けない時は、理由を出して動�
   emit "pen" traced with "159.5,22 27.5,22"
   expect text "problem" == "ここには収まりません。"
   expect disabled "undo"
+  // もとの所へ戻しても、何も変わらない。囲み直すと、理由は消える
+  emit "pen" traced with "159.5,22 115.5,22 159.5,22"
+  expect disabled "undo"
+  tap "row-3"
+  tap "row-close"
+  emit "pen" traced with "159.5,22 115.5,22"
+  expect tree missing "problem"
 
 test "ペン先の記号を出したままでも、なぞれば描ける":
   clock +200
@@ -302,5 +312,14 @@ test "取り消すと、戻った段が分かる":
   tap "symbol-裏目"
   emit "pen" traced with "159.5,22"
   clock +1000
+  expect tree missing "changed-rows"
   tap "undo"
+  expect tree has "changed-rows"
+
+test "直している間に取り消しても、戻った段が分かる":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" traced with "159.5,22"
+  tap "undo"
+  clock +1000
   expect tree has "changed-rows"
