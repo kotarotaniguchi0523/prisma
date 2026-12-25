@@ -7,7 +7,7 @@ use { Form, endingOf, Included, Printed, Printing, hasPrinted, printedOn, printi
 use { workText } from "./chart/saved.contract"
 use { Reading, Writing, allSaved, asked, canvasRead, filesIn, hasRead, hasWritten, isBroken, isWritable, isWritten, isReadable, notSent, readOn, readingOf, sending, sent, unread, unwritten, withWritten, withoutExpired, withoutRemovals, workFile, worksIn, writingOf, wroteOn } from "./chart/library.contract"
 use { Shelf } from "./ui/shelf.contract"
-use { Doing, Viewing, firstViewing, withViewing, withoutRow } from "./ui/doing.contract"
+use { Doing, Viewing, firstViewing, withViewing, withoutRow, released } from "./ui/doing.contract"
 use { loadFiles, saveFile, removeFile } from "local/store"
 use { sharePaper } from "local/paper"
 use { WorkList } from "./screens/list.contract"
@@ -33,6 +33,7 @@ fn workingOn(edit: Edit, fabric: Fabric, work: number, chart: Chart) -> Working 
 // 前の直しが終わるのを待っている、図 canvas への頼み。描いた線、取り消し（-1）、やり直し（1）を、頼まれた順に行う
 enum Ask = Redraw(edit: Edit) | Step(by: number)
 type Waiting = { ask: Ask, canvas: Canvas }
+fn isStep(ask: Ask) -> bool = match ask { case Step(by) => true, case _ => false }
 // いまの所を、続けて何回やってみたか。大きい値の中に入れると、数えるだけで重くなるので、分けて持つ
 type Tries = { working: number, reading: number, writing: number, printing: number }
 fn untried() -> Tries = Tries(working=0, reading=0, writing=0, printing=0)
@@ -66,6 +67,7 @@ component App:
   state printer: enum<"idle", "busy", "failed"> = "idle"
   // ペンの線が、いま通っているマス。編集画面に置くと、ペンが動くたびに画面を全部描き直すので、ここに置く
   state trail: At[] = []
+  state isTracing = false
   // 開いたことのある図の見方。入れかけの端の数字も、ここに残る
   state views: Viewing[] = []
   // 編み始めの右下から見せ終わった画面
@@ -96,6 +98,8 @@ component App:
   derive busy = isOccupied || !isLoaded
   // いまの直しの後に、なぞった線や、囲みを置く直しを続けられるか
   derive canWait = isLoaded && canFollow(working)
+  // 取り消しが先に待っていると、置く先の段がなくなることがある
+  derive canMove = canWait && !waiting.some(w => isStep(w.ask))
   // 開いている図を、いま直しているか
   derive isChanging = isLoaded && (isWorkingOn(working, openId, chart.id) || waiting.some(w => isSame(w.canvas, canvas)))
   derive needsReading = reading != none || !unread(work, canvases, broken).isEmpty()
@@ -118,9 +122,9 @@ component App:
     if isOccupied && isLoaded:
       wait(Ask.Step(by))
     else:
-      stepOn(canvas, by, true)
+      stepOn(canvas, by)
   // 戻った段が画面の外にあると、何も起きなかったように見える。見える所まで動かして、少しの間だけ色を付ける
-  action stepOn(own: Canvas, by: number, moves: bool):
+  action stepOn(own: Canvas, by: number):
     let isShown = isSame(own, canvas)
     let next = stepped(own, by)
     if next != own:
@@ -128,7 +132,8 @@ component App:
       canvases = withCanvas(canvases, next)
       if isShown:
         turnedBack = changedRows(own, by, (turnedBack.at(0)?.nth ?? 0) + 1)
-        if moves:
+        // ペンでなぞっている間に図を動かすと、線が飛ぶ
+        if !isTracing:
           scrollIntoView("changed-rows", block="nearest", inline="nearest")
   action forgetTurned:
     turnedBack = []
@@ -176,9 +181,11 @@ component App:
     tries = untried()
     working = none
     waiting = []
+    // 移したつもりの所を、囲んだままにしない
+    views = views.map(v => v with { doing: released(v.doing), held: released(v.held) })
     stopStroke()
   action stopStroke:
-    trail = []
+    follow([])
     gaveUp = true
   action giveUpReading(canvas: Canvas):
     tries = untried()
@@ -299,6 +306,11 @@ component App:
     scrollIntoView("chart-start", block="end", inline="end")
   action follow(cells: At[]):
     trail = cells
+    isTracing = false
+  // ペンを付けて、なぞっている間
+  action trace(cells: At[]):
+    trail = cells
+    isTracing = true
 
   action start(next: Working):
     gaveUp = false
@@ -347,8 +359,7 @@ component App:
           case Redraw(edit)
             start(workingOn(edit, own.now.fabric, own.work, owner.charts.find(c => c.id == own.chart) ?? shownChart(owner)))
           case Step(by)
-            // ペンでなぞっている間に図を動かすと、線が飛ぶ
-            stepOn(own, by, trail.isEmpty())
+            stepOn(own, by)
       case none
         waiting = []
   // 新しい図 added を、編み地 fabric を edit で直した形で足す。開いた時は、doing から始める
@@ -414,11 +425,12 @@ component App:
     saveAgain
     trail
     follow
+    trace
     viewing
     putViewing
     stepHistory
     turnedBack
-    canWait
+    canMove
     isChanging
     putWork
     putCanvas

@@ -90,11 +90,11 @@ component BlockPanel(fabric: Fabric, block: Block, unplaced: string, go: action(
         Key(label="編まずに残す", on=rest, id="block-rest", off=(refusalOf(fabric, Edit.Rest(block)) != ""))
         if hasWaiting:
           Key(label="残した目も編む", on=unrest, id="block-unrest")
-      row gap=8 align-items="center":
+      row gap=8 align-items="center" flex-wrap="wrap":
         Stepper(label="左へ", value=across, unit="回", least=1, most=40, on=setAcross, id="across")
         Stepper(label="上へ", value=up, unit="回", least=1, most=40, on=setUp, id="up")
         MainKey(label="くり返す", on=repeat, id="block-repeat", off=(across * up < 2 || tooMany != ""))
-        box flex=1 min-width=0 padding="0 0 0 8px":
+        box flex=1 min-width=180 padding="0 0 0 8px":
           if shown != "":
             Problem(words=shown)
           if shown == "" && across * up > 1 && tooMany != "":

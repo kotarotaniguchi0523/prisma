@@ -4,7 +4,7 @@ use { At, Edge, Fabric, Side, Step, Stage, withStep } from "../chart/shape.contr
 use { Edit, Shaping, blockOf, insertAbove, removeAt, refusalOf, shapeRefusal, shapeTo } from "../chart/edit.contract"
 use { Band, Canvas, Chart, Work, nextYarn, edited, keptCharts, baseYarn } from "../chart/work.contract"
 use { Sheet, blockBox, cellsAlong, rowBox, sheetOf, sheetTall, sheetWide, topOf, leftOf, cutRight, cutLeft, zoomToFit } from "../chart/draw.contract"
-use { Doing, Draft, Tool, Viewing, heldIn, turnedTo, released, isTorn, landingOf, Recent, draftStages, drafted, draggedDraft, emptyDrafts, redrafted, undrafted, firstRecent, withRecent, toolOf, heldYarn, pickedRow, withStages } from "../ui/doing.contract"
+use { Doing, Draft, Tool, Viewing, heldIn, turnedTo, released, isLooking, isTorn, landingOf, Recent, draftStages, drafted, draggedDraft, emptyDrafts, redrafted, undrafted, firstRecent, withRecent, toolOf, heldYarn, pickedRow, withStages } from "../ui/doing.contract"
 use { Remedy, noticeWords, remedies } from "../chart/remedy.contract"
 use { Preview, blockPreview, cellsPreview, dyePreview, landingPreview, symbolPreview } from "../chart/preview.contract"
 use { stitchAt } from "../chart/placement.contract"
@@ -91,11 +91,12 @@ component ChartEditor:
     stopStroke: action()
     trail: At[]
     follow: action(At[])
+    trace: action(At[])
     viewing: Viewing
     putViewing: action(Viewing)
     stepHistory: action(number)
     isChanging: bool
-    canWait: bool
+    canMove: bool
     turnedBack: Band[]
   // 移す所や写す所に置けなかった理由
   state placeProblem = ""
@@ -219,7 +220,7 @@ component ChartEditor:
   action hovered(point: string):
     follow(point == "" || tool == Tool.Sketch ? [] : cellsAlong(sheet, numbersIn(point)))
   action tracing(points: string):
-    follow(cellsAlong(sheet, numbersIn(points)))
+    trace(cellsAlong(sheet, numbersIn(points)))
   action cancelled:
     follow([])
   action traced(points: string):
@@ -293,7 +294,7 @@ component ChartEditor:
     match landingOf(held, cells).at(0):
       case some(landing)
         let refusal = refusalOf(fabric, landing.edit)
-        let problem = refusal == "" && busy && !canWait ? "前の直しが終わるまで、少し待ってください。" : refusal
+        let problem = refusal == "" && busy && !canMove ? "前の直しが終わるまで、少し待ってください。" : refusal
         placeProblem = problem
         if problem == "":
           turn(Doing.Enclosed(landing.block))
@@ -350,7 +351,7 @@ component ChartEditor:
                         CutCover(sheet=sheet, right=shape.right, left=shape.left)
                   RowNumbers(sheet=sheet, rows=fabric.rows, picked=pickedRow(doing), on=pickRow)
                   StitchNumbers(sheet=sheet)
-                  box id="chart-start" position="absolute" left=sheetWide(sheet) top=sheetTall(sheet) width=56 height=24
+                  box id="chart-start" position="absolute" left=sheetWide(sheet) top=sheetTall(sheet) width=56 height=24 + panelOver(screen)
                   pen-canvas testId="pen" position="absolute" left=0 top=0 width=sheetWide(sheet) height=sheetTall(sheet) sketching=(tool == Tool.Sketch) erasing=erasing sketch=canvas.now.sketch originX=leftOf(sheet, 1, 0) originY=topOf(sheet, 0) cellWidth=sheet.wide cellHeight=sheet.tall hovered=hovered tracing=tracing traced=traced cancelled=cancelled summoned=summon sketched=sketched zoomed=zoomBy undoing=undo redoing=redo
                   if !summoned.isEmpty():
                     if tool == Tool.Yarns:
@@ -369,9 +370,11 @@ component ChartEditor:
               if !noticed.isEmpty():
                 NoticeKey(count=noticed.length, on=showNextNotice)
               ZoomKeys(zoom=zoom, on=zoomBy, whole=showWhole)
-          // 欄の場所は、いつも同じ高さだけ取る。中身が多い時は、図の上に重ねて伸ばす。図が動くと、狙ったマスを外すため
-          box height=panelTall() flex-shrink=0
-          box position="absolute" left=0 right=0 bottom=0:
+          // 描く時の欄は、いつも同じ高さだけ場所を取り、中身が多い時は図の上に重ねて伸ばす。図が動くと、狙ったマスを外すため。
+          // 段や印を見ている時は、図を隠さないように、欄の高さだけ図を縮める
+          if !isLooking(doing):
+            box height=panelTall() flex-shrink=0
+          box position=(isLooking(doing) ? "relative" : "absolute") left=0 right=0 bottom=0 flex-shrink=0:
             match doing:
               case Drawing
                 SymbolPanel(symbol=symbol)

@@ -339,3 +339,23 @@ test "前の直しを待たずに、続けてつかんで動かせる":
   clock +1000
   tap "row-3"
   expect text "sentence" == "3段め（表を見て）: 表目×2、裏目、表目"
+
+test "取り消しが待っている間は、囲んだ所を動かさない":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" traced with "159.5,22"
+  clock +1000
+  tap "symbol-表目"
+  emit "pen" traced with "115.5,22 71.5,22"
+  tap "tool-yarns"
+  tap "add-yarn"
+  tap "yarn-2"
+  emit "pen" traced with "115.5,22"
+  tap "undo"
+  tap "tool-range"
+  emit "pen" traced with "159.5,22 115.5,22"
+  emit "pen" traced with "159.5,22 115.5,22"
+  expect text "problem" == "前の直しが終わるまで、少し待ってください。"
+  clock +1000
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 裏目、表目×3"
