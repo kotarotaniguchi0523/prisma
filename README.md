@@ -1,4 +1,4 @@
-# 編み図アプリ
+# つくりめ
 
 iPad の中だけで使う、棒針の編み図を描くアプリです。画面と編み地の計算は [Exact](https://github.com/expo/exact) の Contract、ペンの線だけ PencilKit（Swift）で書いています。
 
@@ -37,7 +37,7 @@ python3 tools/steps-undo.py 1 35                      # 減らした所を戻す
 tools/big.sh 200 201 "Edit.FlipAll"                    # 大きい編み地で、Exact の上限と時間を見る
 tools/preview.sh build                                # Linux の窓に映す準備
 tools/preview.sh shot /work/1 out.png                 # 画面を撮る
-DATA=/tmp/a tools/preview.sh shot /work/1/export out.png "mousemove 1098 83 click 1"   # /tmp/a/amizu-paper に紙が残る
+DATA=/tmp/a tools/preview.sh shot /work/1/export out.png "mousemove 1098 83 click 1"   # /tmp/a/tsukurime-paper に紙が残る
 ```
 
 `tools/linux-preview.patch` は、Linux 版の Exact に「状態で変わる線」を描かせるための手直しです。確認にだけ使います。Exact は MIT ライセンスで、その文面は `tools/linux-preview.LICENSE` にあります。

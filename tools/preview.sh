@@ -10,7 +10,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 exact=${EXACT_LINUX:-/root/exact/target/host-dev/exact}
-work=${WORK:-/tmp/amizu-preview}
+work=${WORK:-/tmp/tsukurime-preview}
 size=${SIZE:-1180x820}
 # 写しの1行を置き換える。元の行が変わっていたら、だまって通さずに止める
 swap() { python3 -c 'import sys

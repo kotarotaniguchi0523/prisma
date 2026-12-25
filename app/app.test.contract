@@ -171,7 +171,7 @@ test "図を替えても、選んだ記号は変わらない":
   expect text "symbol-name" == "裏目"
 
 test "残したファイルから開き、直すと、その図のファイルだけを書く":
-  answer call "loadFiles" with "=== work-3\namizu 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\n1 3x1\n1\n\n\nfl co co co co\nbr k k k k\nfl k ssk k"
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\n1 3x1\n1\n\n\nfl co co co co\nbr k k k k\nfl k ssk k"
   clock +200
   expect tree missing "work-1"
   tap "work-3"
@@ -184,7 +184,7 @@ test "残したファイルから開き、直すと、その図のファイル�
   expect sent saveFile times == 1
 
 test "読めないファイルがあれば、作品を作らず、何も書かない":
-  answer call "loadFiles" with "=== work-1\namizu 9\nwork"
+  answer call "loadFiles" with "=== work-1\ntsukurime 9\nwork"
   clock +200
   expect tree has "shelf-again"
   expect tree missing "work-1"
@@ -201,14 +201,14 @@ test "保存できない時は知らせて、もう一度保存できる":
   expect tree missing "shelf-again"
 
 test "消して30日たった作品は、ファイルごと無くなる":
-  answer call "loadFiles" with "=== work-3\namizu 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t-9999999999\t1\nchart\t1\t甲\t\t\n1\n1\n\n\nfl co co"
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t-9999999999\t1\nchart\t1\t甲\t\t\n1\n1\n\n\nfl co co"
   answer call "removeFile" with true
   clock +3000
   expect tree missing "restore-3"
   expect sent removeFile times == 1
 
 test "新しい作品に、消している途中の番号を使っても、その作品は消えない":
-  answer call "loadFiles" with "=== work-2\namizu 1\nwork\t2\t手袋\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\n1\n1\n\n\nfl co co\n=== work-3\namizu 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t-9999999999\t1\nchart\t1\t甲\t\t\n1\n1\n\n\nfl co co"
+  answer call "loadFiles" with "=== work-2\ntsukurime 1\nwork\t2\t手袋\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\n1\n1\n\n\nfl co co\n=== work-3\ntsukurime 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t-9999999999\t1\nchart\t1\t甲\t\t\n1\n1\n\n\nfl co co"
   answer call "removeFile" with true
   clock +100
   tap "new-work"
@@ -224,7 +224,7 @@ test "作品を全部消した後も、見本は戻らない":
   expect tree missing "work-1"
 
 test "読めない記号のある図は、開かず、書き換えもしない":
-  answer call "loadFiles" with "=== work-3\namizu 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\n1\n1\n\n\nfl co zz"
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\n1\n1\n\n\nfl co zz"
   clock +200
   tap "work-3"
   clock +200
@@ -269,7 +269,7 @@ test "作っている途中で変えた図の名前は、そのまま残る":
   expect name "chart-1" == "前身頃"
 
 test "読めない図だけの作品にも、図を足せる":
-  answer call "loadFiles" with "=== work-3\namizu 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\n1\n1\n\n\nfl co zz"
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\n1\n1\n\n\nfl co zz"
   clock +200
   tap "work-3"
   clock +200

@@ -1,4 +1,4 @@
-# Mac で iPad 版を動かす手順
+# Mac で「つくりめ」の iPad 版を動かす手順
 
 Mac の Claude Code が、上から順に行うための手順です。ここまでの確認はどれも Linux で行ったもので、この手順はまだ Mac で試していません。うまくいかない所が出たら、その場で直してここも書き換えます。
 
@@ -29,8 +29,8 @@ cd ..
 Exact と同じフォルダーに並べます。
 
 ```sh
-git clone https://github.com/kotarotaniguchi0523/prisma.git
-cd prisma/app
+git clone https://github.com/kotarotaniguchi0523/tsukurime.git
+cd tsukurime/app
 exact check ios   # 通る
 exact test        # 30本、失敗 0
 ```

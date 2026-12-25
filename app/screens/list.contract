@@ -19,7 +19,7 @@ component WorkList:
   view:
     column navigationBar="none" position="absolute" inset=0 background-color="desk":
       row height=72 box-sizing="border-box" padding="0 32px" align-items="center" gap=16 flex-shrink=0:
-        text "編み図" role="heading" aria-level=1 font-size=28 font-weight=700 color="ink" flex=1
+        text "つくりめ" role="heading" aria-level=1 font-size=28 font-weight=700 color="ink" flex=1
         MainKey(label="新しい作品", on=create, id="new-work")
       Troubles()
       if shelf == Shelf.Reading:

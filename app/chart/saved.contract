@@ -15,7 +15,7 @@ use { Chart, Version, Work, baseYarn, dyedYarns } from "./work.contract"
 //   chart …
 
 // 書き方を変えたら、数を増やす。知らない版のファイルは読まない
-fn edition() -> string = "amizu 1"
+fn edition() -> string = "tsukurime 1"
 fn hasEdition(text: string) -> bool = text.startsWith(`${edition()}\n`)
 
 fn numberIn(parts: string[], i: number) -> number = parseNumber(parts.at(i) ?? "") ?? 0

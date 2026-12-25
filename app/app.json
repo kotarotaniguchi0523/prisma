@@ -1,10 +1,10 @@
 {
   "$schema": "../../exact/tools/browser/app.schema.json",
-  "name": "編み図",
+  "name": "つくりめ",
   "lang": "ja",
   "app": {
-    "id": "jp.tamat.amizu",
-    "name": "編み図",
+    "id": "jp.tamat.tsukurime",
+    "name": "つくりめ",
     "version": "0.1.0"
   },
   "background_color": "#E9ECEF",

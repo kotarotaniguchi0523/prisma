@@ -12,7 +12,7 @@ impl Operations for Provider {
 }
 
 fn save(pages: &str) -> io::Result<()> {
-    let folder = env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(env::temp_dir).join("amizu-paper");
+    let folder = env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(env::temp_dir).join("tsukurime-paper");
     fs::create_dir_all(&folder)?;
     pages
         .split("page\t")

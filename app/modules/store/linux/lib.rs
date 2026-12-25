@@ -21,7 +21,7 @@ impl Operations for Provider {
 
 fn works_folder() -> io::Result<PathBuf> {
     let base = env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(env::temp_dir);
-    let folder = base.join("amizu-works");
+    let folder = base.join("tsukurime-works");
     fs::create_dir_all(&folder).map(|()| folder)
 }
 
