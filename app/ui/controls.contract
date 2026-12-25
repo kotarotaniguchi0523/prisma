@@ -36,9 +36,10 @@ component Dialog(title: string, done: string, off: bool, on: action(), close: ac
         column padding=24 gap=24:
           children
 
-component Key(label: string, on: action(), id: string, chosen: bool = false, wide: number = 0, off: bool = false):
+// keys は、iPad につないだキーボードで押せる組み合わせ
+component Key(label: string, on: action(), id: string, chosen: bool = false, wide: number = 0, off: bool = false, keys: string = ""):
   view:
-    button aria-label=label aria-pressed=chosen disabled=off press=on testId=id min-width=(wide > 0 ? wide : 44) height=44 flex-shrink=0 padding="0 14px" style=[Pressable, Choice(chosen)]:
+    button aria-label=label aria-keyshortcuts=keys aria-pressed=chosen disabled=off press=on testId=id min-width=(wide > 0 ? wide : 44) height=44 flex-shrink=0 padding="0 14px" style=[Pressable, Choice(chosen)]:
       text label font-size=15 font-weight=(chosen ? 600 : 400) color=(off ? "ink.quiet" : chosen ? "chosen" : "ink") white-space="nowrap"
 
 // その画面でいちばん大事な1つだけに使う

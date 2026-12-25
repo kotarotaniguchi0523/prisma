@@ -417,8 +417,8 @@ component TopBar(show: action(number), undo: action(), redo: action(), undoable:
             for one in keptCharts(work) key=one.id:
               Key(label=one.name, on=show(one.id), id=`chart-${one.id}`, chosen=(one.id == chart.id))
             Key(label="図を足す", on=openNewChart, id="add-chart")
-        Key(label="取り消し", on=undo, id="undo", off=!undoable)
-        Key(label="やり直し", on=redo, id="redo", off=!redoable)
+        Key(label="取り消し", on=undo, id="undo", off=!undoable, keys="Mod+Z")
+        Key(label="やり直し", on=redo, id="redo", off=!redoable, keys="Mod+Shift+Z")
         Key(label="設定", on=openSettings, id="settings")
         Key(label="書き出し", on=openExport, id="export")
         // 帯がはみ出して動く時も、右の端をあける。すき間の8と合わせて16
@@ -434,12 +434,12 @@ component NoticeKey(count: number, on: action()):
 component ZoomKeys(zoom: number, on: action(number), whole: action()):
   view:
     column width=46 box-sizing="border-box" border-radius="radius.key" background-color="panel" border-style="solid" border-width=1 border-color="rule" overflow="hidden":
-      ZoomKey(label="広げる", mark="+", on=on(1.25), id="zoom-in")
-      button aria-label="全体を見る" press=whole testId="zoom-whole" width=44 height=44 background-color="panel" class=Pressable:
+      ZoomKey(label="広げる", mark="+", on=on(1.25), id="zoom-in", keys="Mod+=")
+      button aria-label="全体を見る" aria-keyshortcuts="Mod+0" press=whole testId="zoom-whole" width=44 height=44 background-color="panel" class=Pressable:
         text `${round(zoom * 100)}%` font-size=12 color="ink" testId="zoom"
-      ZoomKey(label="縮める", mark="−", on=on(0.8), id="zoom-out")
+      ZoomKey(label="縮める", mark="−", on=on(0.8), id="zoom-out", keys="Mod+-")
 
-component ZoomKey(label: string, mark: string, on: action(), id: string):
+component ZoomKey(label: string, mark: string, on: action(), id: string, keys: string):
   view:
-    button aria-label=label press=on testId=id width=44 height=44 background-color="panel" class=Pressable:
+    button aria-label=label aria-keyshortcuts=keys press=on testId=id width=44 height=44 background-color="panel" class=Pressable:
       text mark font-size=20 color="ink"
