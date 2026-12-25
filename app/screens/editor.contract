@@ -91,7 +91,7 @@ component ChartEditor:
     follow: action(At[])
     viewing: Viewing
     putViewing: action(Viewing)
-    step: action(number)
+    stepHistory: action(number)
     isChanging: bool
   // 移す所や写す所に置けなかった理由
   state placeProblem = ""
@@ -137,7 +137,7 @@ component ChartEditor:
         putViewing(turnedTo(viewing, Doing.Shaping(step.side)) with { drafts: undrafted(drafts, step) })
       case none
         turn(released(held))
-        step(-1)
+        stepHistory(-1)
   action redo:
     dismiss()
     match nextDraft:
@@ -145,7 +145,7 @@ component ChartEditor:
         putViewing(turnedTo(viewing, Doing.Shaping(step.side)) with { drafts: redrafted(drafts, step) })
       case none
         turn(released(held))
-        step(1)
+        stepHistory(1)
   action zoomBy(scale: number):
     dismiss()
     putViewing(viewing with { zoom: some(max(min(0.4, whole), min(3, round(zoom * scale * 100) / 100))) })
@@ -425,8 +425,6 @@ component TopBar(show: action(number), undo: action(), redo: action(), undoable:
   inject:
     work: Work
     chart: Chart
-    canvas: Canvas
-    busy: bool
     close: action()
     openNewChart: action()
     openSettings: action()

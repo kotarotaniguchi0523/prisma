@@ -108,12 +108,14 @@ component App:
   action putViewing(changed: Viewing):
     views = withViewing(views, changed)
   // 1つ取り消す（-1）か、やり直す（1）
-  action step(by: number):
-    if busy:
-      if isLoaded:
-        waiting = waiting.concat([Waiting(ask=Ask.Step(by), canvas=emptyCanvas(openId, chart.id))])
+  action stepHistory(by: number):
+    if isOccupied && isLoaded:
+      wait(Ask.Step(by))
     else:
-      putCanvas(stepped(canvas, by))
+      if stepped(canvas, by) != canvas:
+        putCanvas(stepped(canvas, by))
+  action wait(ask: Ask):
+    waiting = waiting.concat([Waiting(ask=ask, canvas=emptyCanvas(openId, chart.id))])
   action eraseWork:
     putWork(work with { erasedAt: some(clock.epochAtZero + performanceNow()) })
   action eraseChart:
@@ -313,7 +315,7 @@ component App:
       start(Working(job=started(edit, canvas.now.fabric), work=openId, chart=chart))
     else:
       if isLoaded && isStroke(edit) && isDrawing(working):
-        waiting = waiting.concat([Waiting(ask=Ask.Redraw(edit), canvas=emptyCanvas(openId, chart.id))])
+        wait(Ask.Redraw(edit))
       else:
         trail = []
   action startWaiting:
@@ -326,8 +328,9 @@ component App:
           case Redraw(edit)
             start(Working(job=started(edit, own.now.fabric), work=own.work, chart=owner.charts.find(c => c.id == own.chart) ?? shownChart(owner)))
           case Step(by)
-            keep(own.work)
-            canvases = canvases.map(c => isSame(c, own) ? stepped(c, by) : c)
+            if stepped(own, by) != own:
+              keep(own.work)
+              canvases = withCanvas(canvases, stepped(own, by))
       case none
         waiting = []
   // 新しい図 added を、編み地 fabric を edit で直した形で足す。開いた時は、doing から始める
@@ -393,7 +396,7 @@ component App:
     follow
     viewing
     putViewing
-    step
+    stepHistory
     isChanging
     putWork
     putCanvas

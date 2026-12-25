@@ -32,8 +32,8 @@ Exact と同じフォルダーに並べます。
 git clone https://github.com/kotarotaniguchi0523/prisma.git
 cd prisma/app
 exact check ios   # 通る
-exact test                     # 30本、失敗 0
-exact test pen.test.contract   # ペン。14本、失敗 0
+exact test                     # 35本、失敗 0
+exact test pen.test.contract   # ペン。19本、失敗 0
 ```
 
 ここで落ちたら、Exact の版の違いを先に疑います。

@@ -49,10 +49,10 @@ component MainKey(label: string, on: action(), id: string, off: bool = false):
       text label font-size=15 font-weight=600 color=(off ? "ink.quiet" : "chosen.on") white-space="nowrap"
 
 // 打った文字の中の、整数。全角の数字も、「目」などが混じっていても読む
-fn wholeIn(text: string) -> number? = parseNumber((text.split(".").at(0) ?? "").split("").map(c => plainDigit(c)).join(""))
+fn wholeIn(text: string) -> number? = parseNumber((text.split("．").join(".").split(".").at(0) ?? "").split("").map(c => plainDigit(c)).join(""))
 fn plainDigit(letter: string) -> string = range(10).filter(n => letter == `${n}` || letter == "０１２３４５６７８９".slice(n, n + 1)).map(n => `${n}`).join("")
 assert wholeIn("９6目") == some(96)
-assert wholeIn("12.5") == some(12)
+assert wholeIn("１２．５") == some(12)
 assert wholeIn("") == none
 
 // types は、数字に触れて打てるようにする。大きな数を写す所で使う
