@@ -48,15 +48,35 @@ component MainKey(label: string, on: action(), id: string, off: bool = false):
     button aria-label=label disabled=off press=on testId=id height=44 box-sizing="border-box" padding="0 20px" border-radius="radius.key" background-color=(off ? "rule" : "chosen") class=Pressable:
       text label font-size=15 font-weight=600 color=(off ? "ink.quiet" : "chosen.on") white-space="nowrap"
 
-component Stepper(label: string, value: number, unit: string, least: number, most: number, on: action(number), id: string):
+// types は、数字に触れて打てるようにする。大きな数を写す所で使う
+component Stepper(label: string, value: number, unit: string, least: number, most: number, on: action(number), id: string, types: bool = false):
+  // 打っている途中の文字。打ち終わったら、決まった数を見せる
+  state typed: string? = none
+  action write(text: string):
+    typed = some(text)
+    // 打ち終わりを待つと、すぐ次のボタンを押した時に間に合わない
+    match parseNumber(text):
+      case some(n)
+        on(max(least, min(most, round(n))))
+      case none
+        typed = some(text)
+  action settle(text: string):
+    typed = none
+  action step(by: number):
+    typed = none
+    on(value + by)
   view:
     row gap=8 align-items="center":
-      text label font-size=13 color="ink.quiet" white-space="nowrap"
+      text label min-width=(types ? 48 : 0) font-size=13 color="ink.quiet" white-space="nowrap"
       row border-radius="radius.key" background-color="panel.raised" border-style="solid" border-width=1 border-color="rule" align-items="center" overflow="hidden" flex-shrink=0:
-        button aria-label=`${label}を減らす` disabled=(value <= least) press=on(value - 1) testId=`${id}-less` width=44 height=42 background-color="panel.raised" class=Pressable:
+        button aria-label=`${label}を減らす` disabled=(value <= least) press=step(-1) testId=`${id}-less` width=44 height=42 background-color="panel.raised" class=Pressable:
           text "−" font-size=20 color=(value <= least ? "rule.strong" : "ink")
-        text `${value}${unit}` font-size=15 font-weight=600 color="ink" min-width=44 text-align="center" white-space="nowrap" font-variant-numeric="tabular-nums" testId=id
-        button aria-label=`${label}を増やす` disabled=(value >= most) press=on(value + 1) testId=`${id}-more` width=44 height=42 background-color="panel.raised" class=Pressable:
+        if types:
+          input value=(typed ?? `${value}`) input=write change=settle inputmode="numeric" aria-label=`${label}の数` testId=id width=64 height=42 font-size=17 font-weight=600 color="ink" text-align="center" font-variant-numeric="tabular-nums" background-color="paper"
+          text unit font-size=15 color="ink" padding="0 10px 0 4px"
+        else:
+          text `${value}${unit}` font-size=15 font-weight=600 color="ink" min-width=44 text-align="center" white-space="nowrap" font-variant-numeric="tabular-nums" testId=id
+        button aria-label=`${label}を増やす` disabled=(value >= most) press=step(1) testId=`${id}-more` width=44 height=42 background-color="panel.raised" class=Pressable:
           text "+" font-size=20 color=(value >= most ? "rule.strong" : "ink")
 
 component Switch(label: string, note: string, value: bool, on: action(bool), id: string):

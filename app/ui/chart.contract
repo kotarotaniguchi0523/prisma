@@ -2,7 +2,7 @@ use { Row } from "../chart/fabric.contract"
 use { Fabric } from "../chart/shape.contract"
 use { frameOf } from "../chart/placement.contract"
 use { Yarn, Tint } from "../chart/work.contract"
-use { Sheet, rowGrid, rowTens, rowTorn, rowLines, rowDots, rowDye, rowMarks, outline, blockBox, sheetWide, sheetTall, topOf, leftOf, rowRest, rowLedges } from "../chart/draw.contract"
+use { Sheet, rowGrid, rowTens, rowTorn, rowLines, rowDots, rowDye, rowMarks, outline, blockBox, sheetWide, sheetTall, topOf, leftOf, rowRest, rowLedges, hasGrid, hasInk } from "../chart/draw.contract"
 
 // 編み図の紙。iPad の SVG の中では for と if が使えないので、段ごとに1枚の SVG を重ねる。
 
@@ -49,22 +49,22 @@ component ChartRow(sheet: Sheet, row: Row, number: number, yarns: Yarn[], marks:
           path d=rowDye(sheet, row, yarn.id) fill=tintOf(yarn.tint)
           path d=(marks ? rowMarks(sheet, row, yarn.id) : "") fill="none" stroke="ink.quiet" stroke-width=1.5
       svg position="absolute" left=0 top=0 width=sheetWide(sheet) height=sheet.tall:
-        path d=rowGrid(sheet, row) fill="none" stroke="rule" stroke-width=1
+        path d=(hasGrid(sheet) ? rowGrid(sheet, row) : "") fill="none" stroke="rule" stroke-width=1
         path d=rowTens(sheet, row, number) fill="none" stroke="rule.strong" stroke-width=1.5
         path d=rowRest(sheet, row) fill="none" stroke="rule.strong" stroke-width=1
         path d=rowTorn(sheet, row) fill="alert"
-        path d=rowLines(sheet, row, 0) fill="none" stroke="ink" stroke-width=inkWidth(sheet) stroke-linecap="round" stroke-linejoin="round"
-        path d=rowDots(sheet, row, 0) fill="ink"
+        path d=(hasInk(sheet) ? rowLines(sheet, row, 0) : "") fill="none" stroke="ink" stroke-width=inkWidth(sheet) stroke-linecap="round" stroke-linejoin="round"
+        path d=(hasInk(sheet) ? rowDots(sheet, row, 0) : "") fill="ink"
         path d=rowLedges(sheet, row, 0, edgeWidth(sheet)) fill="none" stroke="ink" stroke-width=edgeWidth(sheet) stroke-linecap="round"
 
 component StitchNumbers(sheet: Sheet):
   view:
     box position="absolute" left=0 top=sheetTall(sheet) width=sheetWide(sheet) height=24:
       for column in range(sheet.columns).map(i => i + 1).filter(c => labelled(sheet.wide - 4, c)) key=column:
-        text `${column}` position="absolute" left=leftOf(sheet, column, 1) top=6 width=sheet.wide text-align="center" font-size=12 color="ink.quiet" font-variant-numeric="tabular-nums"
+        text `${column}` position="absolute" left=leftOf(sheet, column, 1) + sheet.wide / 2 - 14 top=6 width=28 text-align="center" font-size=12 color="ink.quiet" font-variant-numeric="tabular-nums"
 
-// 小さく見ている時は、5つごとに出す
-fn labelled(size: number, number: number) -> bool = size >= 16 || number % 5 == 0 || number == 1
+// 小さく見ている時は、5つごとか10ごとに出す
+fn labelled(size: number, number: number) -> bool = size >= 16 || number % (size >= 3 ? 5 : 10) == 0 || number == 1
 
 // 紙に印刷する段の数字。編集画面の数字は、押して段を選べる
 component PrintedRowNumbers(sheet: Sheet):

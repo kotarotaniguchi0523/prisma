@@ -10,6 +10,7 @@ test "ペンでなぞると選んだ記号が入り、2本指でたたくと取�
   tap "symbol-裏目"
   emit "pen" hovered with "115.5,22"
   expect state trail.0.column == 2
+  expect text "pen-place" == "3段 2目"
   emit "pen" hovered with ""
   expect state trail.length == 0
   emit "pen" tracing with "115.5,22"
@@ -221,6 +222,10 @@ test "写す所は、ペンを離したマスで決まる":
   emit "pen" traced with "159.5,55"
   clock +1000
   tap "tool-range"
+  emit "pen" tracing with "159.5,55 115.5,22"
+  expect text "pen-place" == "2目 × 2段"
+  emit "pen" cancelled
+  expect tree missing "pen-place"
   emit "pen" traced with "159.5,55"
   tap "block-copy"
   emit "pen" traced with "159.5,22 115.5,22 71.5,22"

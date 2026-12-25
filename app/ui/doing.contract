@@ -30,6 +30,7 @@ fn toolOf(doing: Doing) -> Tool = match doing {
 
 fn isTorn(doing: Doing) -> bool = match doing { case TornPicked(at) => true, case _ => false }
 
+fn isPlacing(doing: Doing) -> bool = match doing { case Placing(block, copying) => true, case _ => false }
 // 段や印を見ているだけの間は、道具を持ち替えていない
 fn isLooking(doing: Doing) -> bool = match doing { case RowPicked(row) => true, case TornPicked(at) => true, case Noticed(row) => true, case _ => false }
 // 選んだ囲みを手放した所

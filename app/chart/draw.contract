@@ -171,6 +171,8 @@ type Dye = { yarn: number, d: string }
 type Picture = { ratio: number, wide: number, tall: number, border: string, ink: string, dots: string, dyes: Dye[] }
 
 fn pictureSheet(fabric: Fabric, ratio: number) -> Sheet = sheetOf(fabric, ratio, min(0.6, zoomToFit(fabric, ratio, 272, 184)))
+// マスが小さすぎると、線だけで灰色につぶれる。10目と10段の線は残る
+fn hasGrid(sheet: Sheet) -> bool = sheet.wide >= 8
 // マスが小さすぎると記号は読めないので、描かない
 fn hasInk(sheet: Sheet) -> bool = sheet.wide >= 4
 // 目を並べるのは1回だけにする。糸の数だけ並べ直すと、色の多い図で1回の計算の上限を超える

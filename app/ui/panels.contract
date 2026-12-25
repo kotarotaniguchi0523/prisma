@@ -54,6 +54,8 @@ component EnclosePanel():
     Panel(title="囲む"):
       Quiet(words="ペンで、直したい所を囲んでください。四角でない囲みは、足りないマスまで広げます。")
 
+fn sizeOf(block: Block) -> string = `${block.columns}目 × ${block.rows}段`
+
 component BlockPanel(fabric: Fabric, block: Block, go: action(Doing), apply: action(Edit, Doing)):
   state across = 2
   state up = 2
@@ -75,7 +77,7 @@ component BlockPanel(fabric: Fabric, block: Block, go: action(Doing), apply: act
   action repeat:
     apply(Edit.RepeatBlock(block, across, up), Doing.Enclosing)
   view:
-    Panel(title=`${block.columns}目 × ${block.rows}段`):
+    Panel(title=sizeOf(block)):
       row gap=8 align-items="center" flex-wrap="wrap":
         Key(label="移す", on=go(Doing.Placing(block, false)), id="block-move")
         Key(label="写す", on=go(Doing.Placing(block, true)), id="block-copy")

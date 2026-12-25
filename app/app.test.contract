@@ -47,7 +47,7 @@ test "新しい作品を作り、数字から形を作る":
   tap "new-work"
   type "name" "帽子"
   tap "stitches-more"
-  expect text "stitches" == "41目"
+  expect text "stitches" == "41"
   tap "done"
   clock +1000
   tap "tool-edge"
@@ -344,3 +344,37 @@ test "SVG にも書き出せる":
   tap "done"
   clock +5000
   expect sent sharePaper times == 1
+
+test "作り目の数は、打って入れられる":
+  clock +200
+  tap "new-work"
+  type "stitches" "96"
+  type "rows" "0"
+  tap "stitches-more"
+  expect text "stitches" == "97"
+  tap "done"
+  clock +3000
+  tap "row-1"
+  expect text "sentence" == "1段め（表を見て）: 作り目×97"
+  tap "row-above"
+  expect disabled "row-above"
+
+test "大きい図でも、全体を見られる":
+  clock +200
+  tap "new-work"
+  type "stitches" "120"
+  type "rows" "60"
+  tap "done"
+  clock +3000
+  expect text "zoom" == "40%"
+  tap "zoom-out"
+  tap "zoom-out"
+  tap "zoom-out"
+  tap "zoom-out"
+  tap "zoom-out"
+  expect text "zoom" == "15%"
+  tap "zoom-in"
+  tap "zoom-whole"
+  expect text "zoom" == "15%"
+  tap "zoom-whole"
+  expect text "zoom" == "40%"
