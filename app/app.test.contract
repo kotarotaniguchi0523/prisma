@@ -378,3 +378,24 @@ test "大きい図でも、全体を見られる":
   expect text "zoom" == "15%"
   tap "zoom-whole"
   expect text "zoom" == "40%"
+
+test "一覧に戻ると、段は選ばれていないが、塗る糸は残る":
+  at "/work/2"
+  clock +200
+  tap "row-4"
+  tap "row-insert"
+  clock +3000
+  tap "row-4"
+  tap "back"
+  clock +1000
+  tap "work-2"
+  clock +1000
+  expect tree missing "sentence"
+  tap "tool-yarns"
+  tap "add-yarn"
+  tap "yarn-2"
+  tap "back"
+  tap "work-2"
+  clock +1000
+  expect tree has "yarn-2"
+  expect text "yarn-name" == "藍"

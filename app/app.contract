@@ -1,5 +1,5 @@
 use { Edit, Job, started, advanced, finished, isStroke, result } from "./chart/edit.contract"
-use { Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCanvas, isSame, redone, undone, newWork, nextChartId, nextWorkId, ownerOf, shownChart, withCanvas, withChart, withNewChart, withWork } from "./chart/work.contract"
+use { Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCanvas, isSame, stepped, newWork, nextChartId, nextWorkId, ownerOf, shownChart, withCanvas, withChart, withNewChart, withWork } from "./chart/work.contract"
 use { samples } from "./chart/samples.contract"
 use { isStuck, settledTries } from "./chart/fabric.contract"
 use { At, Fabric, Side } from "./chart/shape.contract"
@@ -7,7 +7,7 @@ use { Form, endingOf, Included, Printed, Printing, hasPrinted, printedOn, printi
 use { workText } from "./chart/saved.contract"
 use { Reading, Writing, allSaved, asked, canvasRead, filesIn, hasRead, hasWritten, isBroken, isWritable, isWritten, isReadable, notSent, readOn, readingOf, sending, sent, unread, unwritten, withWritten, withoutExpired, withoutRemovals, workFile, worksIn, writingOf, wroteOn } from "./chart/library.contract"
 use { Shelf } from "./ui/shelf.contract"
-use { Doing, Viewing, firstViewing, withViewing } from "./ui/doing.contract"
+use { Doing, Viewing, firstViewing, withViewing, withoutRow } from "./ui/doing.contract"
 use { loadFiles, saveFile, removeFile } from "local/store"
 use { sharePaper } from "local/paper"
 use { WorkList } from "./screens/list.contract"
@@ -28,14 +28,15 @@ routes nav:
 // 大きい編み地は、画面の1こまごとに何段かずつ直す。直し終わったら、作品 work の図 chart に入れる。
 // chart は、まだ作品にない新しい図のこともある。途中の姿は、取り消しの履歴に残さない
 type Working = { job: Job, work: number, chart: Chart }
-// 前の線の直しが終わるのを待っている、ペンの線
-type Waiting = { edit: Edit, canvas: Canvas }
+// 前の直しが終わるのを待っている、図 canvas への頼み。描いた線、取り消し（-1）、やり直し（1）を、頼まれた順に行う
+enum Ask = Redraw(edit: Edit) | Step(by: number)
+type Waiting = { ask: Ask, canvas: Canvas }
 // いまの所を、続けて何回やってみたか。大きい値の中に入れると、数えるだけで重くなるので、分けて持つ
 type Tries = { working: number, reading: number, writing: number, printing: number }
 fn untried() -> Tries = Tries(working=0, reading=0, writing=0, printing=0)
-type Owed = { view: string, steps: number }
 type Clock = { epochAtZero: number }
 
+fn isWorkingOn(working: Working?, work: number, chart: number) -> bool = match working { case some(w) => w.work == work && w.chart.id == chart, case none => false }
 fn isDrawing(working: Working?) -> bool = match working { case some(w) => isStroke(w.job.edit), case none => true }
 
 component App:
@@ -65,8 +66,6 @@ component App:
   state trail: At[] = []
   // 開いたことのある図の見方。入れかけの端の数字も、ここに残る
   state views: Viewing[] = []
-  // 直している間に頼まれた取り消し（負）と、やり直し（正）。直し終わってから、頼まれた画面 view でだけ行う
-  state owed = Owed(view="", steps=0)
   // 編み始めの右下から見せ終わった画面
   state shownFromStart = ""
 
@@ -91,6 +90,8 @@ component App:
   derive isBrokenChart = broken.some(c => isSame(c, canvas))
   derive isOccupied = working != none || !waiting.isEmpty() || library != "open"
   derive busy = isOccupied || !isLoaded
+  // 開いている図を、いま直しているか
+  derive isChanging = isLoaded && (isWorkingOn(working, openId, chart.id) || waiting.some(w => isSame(w.canvas, canvas)))
   derive needsReading = reading != none || !unread(work, canvases, broken).isEmpty()
   derive hasSteps = working != none || needsReading || saving.writing != none || printing != none
   derive viewed = `${top(nav).id} ${chart.id}`
@@ -106,19 +107,13 @@ component App:
       canvases = withCanvas(canvases, changed)
   action putViewing(changed: Viewing):
     views = withViewing(views, changed)
-  // 1つ取り消す（-1）か、やり直す（1）。直している間は、終わるまで待つ
-  action stepBack(by: number):
-    if isLoaded:
-      if busy:
-        owed = Owed(view=viewed, steps=(owed.view == viewed ? owed.steps : 0) + by)
-      else:
-        putCanvas(by < 0 ? undone(canvas) : redone(canvas))
-  action payOwed:
-    if owed.view == viewed:
-      putCanvas(owed.steps < 0 ? undone(canvas) : redone(canvas))
-      owed = owed with { steps: owed.steps < 0 ? owed.steps + 1 : owed.steps - 1 }
+  // 1つ取り消す（-1）か、やり直す（1）
+  action step(by: number):
+    if busy:
+      if isLoaded:
+        waiting = waiting.concat([Waiting(ask=Ask.Step(by), canvas=emptyCanvas(openId, chart.id))])
     else:
-      owed = Owed(view="", steps=0)
+      putCanvas(stepped(canvas, by))
   action eraseWork:
     putWork(work with { erasedAt: some(clock.epochAtZero + performanceNow()) })
   action eraseChart:
@@ -273,7 +268,10 @@ component App:
 
   // ほかの作品の図は、写し終えたら手放す。次に開く時に、文字から読む
   action releaseCanvases:
-    canvases = canvases.filter(c => c.work == openId || !isWritten(ownerOf(works, c), c))
+    let kept = canvases.filter(c => c.work == openId || !isWritten(ownerOf(works, c), c))
+    canvases = kept
+    // 読み直すと段の名札が変わるので、見ていた段は忘れる
+    views = views.map(v => kept.some(c => c.work == v.work && c.chart == v.chart) ? v : withoutRow(v))
 
   // 図が画面より大きい時は、編み始めの右下から見せる。設定などから戻った時は、見ていた所のままにする
   action showStart:
@@ -315,7 +313,7 @@ component App:
       start(Working(job=started(edit, canvas.now.fabric), work=openId, chart=chart))
     else:
       if isLoaded && isStroke(edit) && isDrawing(working):
-        waiting = waiting.concat([Waiting(edit=edit, canvas=emptyCanvas(openId, chart.id))])
+        waiting = waiting.concat([Waiting(ask=Ask.Redraw(edit), canvas=emptyCanvas(openId, chart.id))])
       else:
         trail = []
   action startWaiting:
@@ -324,7 +322,12 @@ component App:
         let owner = ownerOf(works, next.canvas)
         let own = canvases.find(c => isSame(c, next.canvas)) ?? next.canvas
         waiting = waiting.slice(1)
-        start(Working(job=started(next.edit, own.now.fabric), work=own.work, chart=owner.charts.find(c => c.id == own.chart) ?? shownChart(owner)))
+        match next.ask:
+          case Redraw(edit)
+            start(Working(job=started(edit, own.now.fabric), work=own.work, chart=owner.charts.find(c => c.id == own.chart) ?? shownChart(owner)))
+          case Step(by)
+            keep(own.work)
+            canvases = canvases.map(c => isSame(c, own) ? stepped(c, by) : c)
       case none
         waiting = []
   // 新しい図 added を、編み地 fabric を edit で直した形で足す。開いた時は、doing から始める
@@ -361,10 +364,8 @@ component App:
     after(1, writeOn)
   task printSteps when printing != none key=beat:
     after(1, printOn)
-  task waitingSteps when working == none && !waiting.isEmpty():
+  task waitingSteps when working == none && !waiting.isEmpty() key=waiting.length:
     after(1, startWaiting)
-  task owedSteps when owed.steps != 0 && !busy key=owed.steps:
-    after(1, payOwed)
   // 直すたびに書かず、少しのあいだの直しをまとめて書く
   task saveSteps when !saving.queue.isEmpty() && saving.writing == none && saving.sending == 0 && saving.pace != "held":
     after(saving.pace == "now" ? 1 : 500, saveNext)
@@ -392,7 +393,8 @@ component App:
     follow
     viewing
     putViewing
-    stepBack
+    step
+    isChanging
     putWork
     putCanvas
     eraseWork

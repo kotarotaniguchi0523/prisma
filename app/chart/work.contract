@@ -59,6 +59,8 @@ fn edited(canvas: Canvas, version: Version) -> Canvas:
   let change = changeTo(canvas.now, version)
   let isIdle = change.count == 0 && change.rows.isEmpty() && change.sketch == version.sketch && change.rest == version.fabric with { rows: [], nextId: change.rest.nextId }
   isIdle ? canvas : canvas with { now: version, past: recent([change].concat(canvas.past)), future: [], isSaved: false }
+// 1つ取り消すか（-1）、やり直す（1）
+fn stepped(canvas: Canvas, by: number) -> Canvas = by < 0 ? undone(canvas) : redone(canvas)
 fn undone(canvas: Canvas) -> Canvas = match canvas.past.at(0) {
   case some(change) => canvas with { now: changedBy(canvas.now, change), past: canvas.past.slice(1), future: [changeTo(canvas.now, changedBy(canvas.now, change))].concat(canvas.future), isSaved: false },
   case none => canvas,

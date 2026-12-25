@@ -232,3 +232,25 @@ test "写す所は、ペンを離したマスで決まる":
   clock +1000
   tap "row-3"
   expect text "sentence" == "3段め（表を見て）: 表目×2、裏目、表目"
+
+test "取り消しは、頼んだ順に、前の線にだけ効く":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" traced with "115.5,22"
+  expect enabled "undo"
+  emit "pen" undoing
+  emit "pen" traced with "71.5,22"
+  clock +1000
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 表目×2、裏目、表目"
+
+test "直している間に設定を開いても、頼んだ取り消しは残る":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" traced with "115.5,22"
+  emit "pen" undoing
+  tap "settings"
+  clock +1000
+  tap "done"
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 表目×4"

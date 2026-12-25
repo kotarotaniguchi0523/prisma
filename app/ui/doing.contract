@@ -57,6 +57,11 @@ type Viewing = { work: number, chart: number, doing: Doing, held: Doing, drafts:
 fn firstViewing(work: number, chart: number, doing: Doing) -> Viewing = Viewing(work=work, chart=chart, doing=doing, held=doing, drafts=emptyDrafts(), zoom=none, seenRow=0)
 fn heldIn(viewing: Viewing) -> Doing = isLooking(viewing.doing) ? viewing.held : viewing.doing
 fn turnedTo(viewing: Viewing, next: Doing) -> Viewing = viewing with { doing: next, held: released(heldIn(viewing)) }
+fn withoutRow(viewing: Viewing) -> Viewing = viewing with { doing: heldIn(viewing), seenRow: 0 }
+// 名札で選んでいる段。選んでいなければ 0
+fn pickedRow(doing: Doing) -> number = match doing { case RowPicked(row) => row, case Noticed(row) => row, case _ => 0 }
+// 塗る糸。塗る道具を持っていなければ、最後に選んだ糸 last
+fn heldYarn(doing: Doing, last: number) -> number = match doing { case Dyeing(yarn) => yarn, case _ => last }
 fn withViewing(views: Viewing[], changed: Viewing) -> Viewing[] = views.filter(v => v.work != changed.work || v.chart != changed.chart).concat([changed])
 
 assert heldIn(turnedTo(turnedTo(firstViewing(1, 1, Doing.Dyeing(2)), Doing.RowPicked(5)), Doing.Noticed(6))) == Doing.Dyeing(2)

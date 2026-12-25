@@ -4,7 +4,7 @@ use { At, Edge, Fabric, Side, Step, Stage, sideNear, withDropMoved, withStep } f
 use { Edit, blockOf, insertAbove, removeAt, refusalOf, shapeRefusal, shapeTo } from "../chart/edit.contract"
 use { Canvas, Chart, Work, nextYarn, edited, keptCharts, baseYarn } from "../chart/work.contract"
 use { Sheet, blockBox, cellsAlong, rowBox, sheetOf, sheetTall, sheetWide, topOf, leftOf, cutRight, cutLeft, zoomToFit } from "../chart/draw.contract"
-use { Doing, Draft, Tool, Viewing, heldIn, turnedTo, released, isPlacing, isTorn, Recent, draftStages, drafted, emptyDrafts, redrafted, undrafted, firstRecent, withRecent, toolOf, withStages } from "../ui/doing.contract"
+use { Doing, Draft, Tool, Viewing, heldIn, turnedTo, released, isPlacing, isTorn, Recent, draftStages, drafted, emptyDrafts, redrafted, undrafted, firstRecent, withRecent, toolOf, heldYarn, pickedRow, withStages } from "../ui/doing.contract"
 use { Remedy, noticeWords, remedies } from "../chart/remedy.contract"
 use { Preview, blockPreview, cellsPreview, dyePreview, placePreview, symbolPreview } from "../chart/preview.contract"
 use { stitchAt } from "../chart/placement.contract"
@@ -33,13 +33,13 @@ component Editor(id: string):
     forgetFailure: action()
   state symbol = Symbol.Knit
   state recent = firstRecent()
-  state yarn = 1
+  state lastYarn = 1
   state erasing = false
   action setSymbol(chosen: Symbol):
     symbol = chosen
     recent = withRecent(recent, chosen)
   action setYarn(chosen: number):
-    yarn = chosen
+    lastYarn = chosen
   action setErasing(on: bool):
     erasing = on
   action close:
@@ -54,7 +54,7 @@ component Editor(id: string):
   provide:
     symbol
     recent
-    yarn
+    lastYarn
     erasing
     setSymbol
     setYarn
@@ -73,7 +73,7 @@ component ChartEditor:
   inject:
     symbol: Symbol
     recent: Recent[]
-    yarn: number
+    lastYarn: number
     erasing: bool
     setSymbol: action(Symbol)
     setYarn: action(number)
@@ -91,7 +91,8 @@ component ChartEditor:
     follow: action(At[])
     viewing: Viewing
     putViewing: action(Viewing)
-    stepBack: action(number)
+    step: action(number)
+    isChanging: bool
   // 移す所や写す所に置けなかった理由
   state placeProblem = ""
   // ペン先のまわりに道具を出している所
@@ -103,6 +104,7 @@ component ChartEditor:
   derive doing = viewing.doing
   derive held = heldIn(viewing)
   derive drafts = viewing.drafts
+  derive yarn = heldYarn(held, lastYarn)
   derive noticed = noticedRows(fabric.rows)
   derive whole = wholeZoom(fabric, work.ratio, screen)
   // 開いた時は、記号が読める大きさまでで止める
@@ -135,7 +137,7 @@ component ChartEditor:
         putViewing(turnedTo(viewing, Doing.Shaping(step.side)) with { drafts: undrafted(drafts, step) })
       case none
         turn(released(held))
-        stepBack(-1)
+        step(-1)
   action redo:
     dismiss()
     match nextDraft:
@@ -143,14 +145,14 @@ component ChartEditor:
         putViewing(turnedTo(viewing, Doing.Shaping(step.side)) with { drafts: redrafted(drafts, step) })
       case none
         turn(released(held))
-        stepBack(1)
+        step(1)
   action zoomBy(scale: number):
     dismiss()
     putViewing(viewing with { zoom: some(max(min(0.4, whole), min(3, round(zoom * scale * 100) / 100))) })
   // 全体が見えている時は、開いた時の大きさに戻す
   action showWhole:
     dismiss()
-    putViewing(viewing with { zoom: zoom > whole ? some(whole) : none })
+    putViewing(viewing with { zoom: whole < 0.4 && zoom > whole ? some(whole) : none })
 
   action turn(next: Doing):
     putViewing(turnedTo(viewing, next))
@@ -289,7 +291,7 @@ component ChartEditor:
   view:
     column width="100%" height="100%":
       Troubles()
-      TopBar(show=show, undo=undo, redo=redo, undoable=(lastDraft != none || !canvas.past.isEmpty()), redoable=(nextDraft != none || !canvas.future.isEmpty()))
+      TopBar(show=show, undo=undo, redo=redo, undoable=(lastDraft != none || isChanging || !canvas.past.isEmpty()), redoable=(nextDraft != none || !canvas.future.isEmpty()))
       row flex=1 min-height=0:
         column width=toolsWide() flex-shrink=0 box-sizing="border-box" padding="12px 8px" gap=8 background-color="panel" border-right-style="solid" border-right-width=1 border-right-color="rule":
           ToolKey(label="記号", chosen=tool == Tool.Symbols, on=start(Doing.Drawing), id="tool-symbols", d="M6 6L18 18M18 6L12 12L6 18")
@@ -324,7 +326,7 @@ component ChartEditor:
                         path d=preview.dot fill="chosen"
                   if !locked && tool == Tool.EdgeShape:
                     CutCover(sheet=sheet, right=cut.right, left=cut.left)
-                  RowNumbers(sheet=sheet, rows=fabric.rows, seen=viewing.seenRow, on=pickRow)
+                  RowNumbers(sheet=sheet, rows=fabric.rows, picked=pickedRow(doing), on=pickRow)
                   StitchNumbers(sheet=sheet)
                   box id="chart-start" position="absolute" left=sheetWide(sheet) top=sheetTall(sheet) width=56 height=24
                   pen-canvas testId="pen" position="absolute" left=0 top=0 width=sheetWide(sheet) height=sheetTall(sheet) sketching=(tool == Tool.Sketch) erasing=erasing sketch=canvas.now.sketch originX=leftOf(sheet, 1, 0) originY=topOf(sheet, 0) cellWidth=sheet.wide cellHeight=sheet.tall hovered=hovered tracing=tracing traced=traced cancelled=cancelled summoned=summon sketched=sketched zoomed=zoomBy undoing=undo redoing=redo
@@ -338,7 +340,7 @@ component ChartEditor:
             box position="absolute" left=10 top=10 pointer-events="none":
               for at in trail.slice(-1) key=0:
                 box height=32 padding="0 12px" border-radius="radius.key" background-color="panel" border-style="solid" border-width=1 border-color="rule" display="flex" align-items="center":
-                  text (tool == Tool.Range && !isPlacing(doing) ? sizeOf(blockOf(trail)) : `${at.row}段 ${at.column}目`) testId="pen-place" font-size=15 color="ink" white-space="nowrap" font-variant-numeric="tabular-nums"
+                  text (tool == Tool.Range && !isPlacing(doing) && trail.length > 1 ? sizeOf(blockOf(trail)) : `${at.row}段 ${at.column}目`) testId="pen-place" font-size=15 color="ink" white-space="nowrap" font-variant-numeric="tabular-nums"
             if isBrokenChart:
               box position="absolute" inset=0 display="flex" align-items="center" justify-content="center" testId="broken-chart":
                 Problem(words="この図を読めませんでした。中身は、そのまま残してあります。")
@@ -390,20 +392,20 @@ component CutCover(sheet: Sheet, right: Edge, left: Edge):
       path d=cutRight(sheet, right) fill="desk" fill-opacity=0.85
       path d=cutLeft(sheet, left) fill="desk" fill-opacity=0.85
 
-component RowNumbers(sheet: Sheet, rows: Row[], seen: number, on: action(number, number)):
+component RowNumbers(sheet: Sheet, rows: Row[], picked: number, on: action(number, number)):
   view:
     box position="absolute" left=sheetWide(sheet) top=0 width=56 height=sheetTall(sheet):
       for row, i in rows key=row.id:
-        RowNumber(row=row, isSeen=(row.id == seen), below=rows.slice(max(0, i - 1), i), number=i + 1, top=topOf(sheet, i + 1), tall=sheet.tall, on=on(i + 1, row.id))
+        RowNumber(row=row, isPicked=(row.id == picked), below=rows.slice(max(0, i - 1), i), number=i + 1, top=topOf(sheet, i + 1), tall=sheet.tall, on=on(i + 1, row.id))
 
 fn numberId(row: number) -> string = `number-${row}`
 
-component RowNumber(row: Row, isSeen: bool, below: Row[], number: number, top: number, tall: number, on: action()):
+component RowNumber(row: Row, isPicked: bool, below: Row[], number: number, top: number, tall: number, on: action()):
   derive notices = noticesOf(below, row)
   derive wrong = !notices.isEmpty()
   view:
-    // 小さく見ている時も、注意のある段と、見ている段だけは必ず出す
-    if wrong || isSeen || labelled(tall, number):
+    // 小さく見ている時も、注意のある段と、選んでいる段だけは必ず出す
+    if wrong || isPicked || labelled(tall, number):
       button id=numberId(row.id) aria-label=`${number}段め${notices.map(n => `。${noticeWords(n)}`).join("")}` press=on testId=`row-${number}` position="absolute" left=0 top=top width=56 height=max(16, tall) class=Pressable justify-content="flex-start" box-sizing="border-box" padding="0 6px" gap=4 border-radius=6 background-color=(wrong ? "alert.wash" : "transparent"):
         text `${number}` font-size=12 color=(wrong ? "alert" : "ink.quiet") font-variant-numeric="tabular-nums"
         if wrong:

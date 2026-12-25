@@ -48,6 +48,13 @@ component MainKey(label: string, on: action(), id: string, off: bool = false):
     button aria-label=label disabled=off press=on testId=id height=44 box-sizing="border-box" padding="0 20px" border-radius="radius.key" background-color=(off ? "rule" : "chosen") class=Pressable:
       text label font-size=15 font-weight=600 color=(off ? "ink.quiet" : "chosen.on") white-space="nowrap"
 
+// 打った文字の中の、整数。全角の数字も、「目」などが混じっていても読む
+fn wholeIn(text: string) -> number? = parseNumber((text.split(".").at(0) ?? "").split("").map(c => plainDigit(c)).join(""))
+fn plainDigit(letter: string) -> string = range(10).filter(n => letter == `${n}` || letter == "０１２３４５６７８９".slice(n, n + 1)).map(n => `${n}`).join("")
+assert wholeIn("９6目") == some(96)
+assert wholeIn("12.5") == some(12)
+assert wholeIn("") == none
+
 // types は、数字に触れて打てるようにする。大きな数を写す所で使う
 component Stepper(label: string, value: number, unit: string, least: number, most: number, on: action(number), id: string, types: bool = false):
   // 打っている途中の文字。打ち終わったら、決まった数を見せる
@@ -55,11 +62,7 @@ component Stepper(label: string, value: number, unit: string, least: number, mos
   action write(text: string):
     typed = some(text)
     // 打ち終わりを待つと、すぐ次のボタンを押した時に間に合わない
-    match parseNumber(text):
-      case some(n)
-        on(max(least, min(most, round(n))))
-      case none
-        typed = some(text)
+    on(max(least, min(most, wholeIn(text) ?? value)))
   action settle(text: string):
     typed = none
   action step(by: number):
