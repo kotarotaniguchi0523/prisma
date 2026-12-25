@@ -97,6 +97,8 @@ component ChartEditor:
   // ペン先のまわりに道具を出している所
   state summoned: number[] = []
   state drafts = emptyDrafts()
+  // 最後に見た段の id。次の注意は、ここから上を探す
+  state seenRow = 0
 
   resource screen = exactViewport() as shape Screen
 
@@ -167,16 +169,19 @@ component ChartEditor:
   action addYarn:
     putWork(work with { yarns: work.yarns.concat(nextYarn(work.yarns)) })
   action pickRow(number: number, row: number):
-    // 直している間の注意は、すぐに変わる
+    // 直している間の注意は、すぐに変わるので見せない
+    if !busy:
+      seenRow = row
     start(busy || noticesAt(fabric.rows, number).isEmpty() ? Doing.RowPicked(row) : Doing.Noticed(row))
 
-  // 注意のある段を、見ている段から上へ順に見せる。いちばん上まで来たら、下に戻る
+  // 注意のある段を、最後に見た段から上へ順に見せる。いちばん上まで来たら、下に戻る
   action showNextNotice:
-    let shown = match doing { case Noticed(id) => numberOf(fabric.rows, id), case RowPicked(id) => numberOf(fabric.rows, id), case _ => 0 }
+    let shown = numberOf(fabric.rows, seenRow)
     let next = noticed.find(n => n > shown) ?? (noticed.at(0) ?? 0)
     match fabric.rows.at(max(0, next - 1)):
       case some(row)
         if !busy:
+          seenRow = row.id
           start(Doing.Noticed(row.id))
           scrollIntoView(numberId(row.id), block="center", inline="nearest")
       case none
@@ -417,7 +422,7 @@ component TopBar(show: action(number), undo: action(), redo: action(), undoable:
         Key(label="設定", on=openSettings, id="settings")
         Key(label="書き出し", on=openExport, id="export")
         // 帯がはみ出して動く時も、右の端をあける。すき間の8と合わせて16
-        box width=8 flex-shrink=0
+        box width=8 height=1 flex-shrink=0
 
 // 注意のある段の数。触れるたびに、次の段を見せる
 component NoticeKey(count: number, on: action()):
