@@ -20,6 +20,8 @@ module:
     event sketched(drawing: string)
     // 2本指で広げた、つまんだ倍率
     event zoomed(scale: number)
+    // ペンの軸を2回たたいたか、握った。その時にペン先があった所
+    event summoned(point: string)
     // 2本指と3本指で軽くたたいた
     event undoing()
     event redoing()

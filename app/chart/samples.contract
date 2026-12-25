@@ -1,8 +1,10 @@
 use { Symbol, cellsWide } from "./symbol.contract"
 use { Notice, Spot, Stitch, castOn, turned, plain, reconnected, notices, many, sentences, filled, markOf } from "./fabric.contract"
-use { At, Step, Fabric, Repeat, Block, fabricOf } from "./shape.contract"
+use { At, Step, Fabric, Repeat, Block, fabricOf, stagesOf } from "./shape.contract"
 use { Edit, Job, applied, started, planned, worked, result, insertAbove, removeAt, shapeTo, shapeRefusal, refusalOf } from "./edit.contract"
 use { chartText, chartIn, rowIn, rowText } from "./saved.contract"
+use { symbolPreview } from "./preview.contract"
+use { Sheet, cellsBox, sheetOf } from "./draw.contract"
 use { Canvas, Version, Work, baseYarn, canvasOf, castOnly, chartOf, dyedYarns, edited, newWork, redone, undone } from "./work.contract"
 
 // 見本の作品と、見本を使った確かめ。見本の作品は、初めて開いた時だけ一覧に置く
@@ -41,7 +43,7 @@ type Title = { name: string, fabric: Fabric }
 type Samples = { works: Work[], canvases: Canvas[] }
 fn sampleOf(id: number, name: string, charts: Title[]) -> Samples = Samples(works=[newWork(id, name) with { yarns: [baseYarn()].concat(dyedYarns().slice(0, 3)), charts: charts.map((c, i) => chartOf(i + 1, c.name)), sample: true }], canvases=charts.map((c, i) => canvasOf(id, i + 1, c.fabric) with { isSaved: false }))
 fn cutTo(square: Fabric, right: Step[], left: Step[], keep: number) -> Fabric:
-  let cut = shapeTo(square, right, left, keep)
+  let cut = shapeTo(square, stagesOf(right), stagesOf(left), keep)
   applied(Edit.Shape(cut.right, cut.left, cut.height), square)
 
 fn samples() -> Samples:
@@ -64,7 +66,7 @@ assert notices(plainFabric(3, 4).rows) == []
 fn lace22() -> Fabric = tiled(leafLace(), 2, 2, 1, 1)
 fn cables22() -> Fabric = tiled(rope(), 2, 2, 1, 1)
 // 18目9段は、決めるのに1回、直すのに1回で終わる
-fn refusedShape(square: Fabric, right: Step[]) -> string = shapeRefusal(square, shapeTo(square, right, [], 1))
+fn refusedShape(square: Fabric, right: Step[]) -> string = shapeRefusal(square, shapeTo(square, stagesOf(right), [], 1))
 fn finishedBy(job: Job) -> Fabric = result(worked(planned(job), 1))
 
 assert notices(applied(insertAbove(lace22(), 3), lace22()).rows) == []
@@ -151,3 +153,17 @@ assert undone(drawnOnce()).now == Version(fabric=lace22(), sketch="")
 assert redone(undone(drawnOnce())).now == drawnOnce().now
 // 1段の直しなら、多くても、直した段とその上の段だけを覚える
 assert edited(canvasOf(1, 1, plainFabric(4, 9)), Version(fabric=applied(Edit.Draw([At(row=3, column=1)], Symbol.Purl), plainFabric(4, 9)), sketch="")).past.every(c => c.rows.length > 0 && c.rows.length <= 2)
+
+// === ペンを離す前に見せる形 ===
+
+fn paper44(fabric: Fabric) -> Sheet = sheetOf(fabric, 1, 1)
+fn previewBox(fabric: Fabric, row: number, column: number, symbol: Symbol) -> string = symbolPreview(paper44(fabric), fabric, [At(row=row, column=column)], symbol).box
+fn boxesAt(fabric: Fabric, row: number, columns: number[], width: number) -> string = cellsBox(paper44(fabric), columns.map(c => At(row=row, column=c)), width)
+
+assert previewBox(plainFabric(6, 4), 3, 2, Symbol.Purl) == boxesAt(plainFabric(6, 4), 3, [2], 1)
+// 作り目の段には置けない
+assert previewBox(plainFabric(6, 4), 1, 2, Symbol.Purl) == ""
+// 左端からはみ出す記号は、右へずれて入る
+assert previewBox(plainFabric(6, 4), 3, 6, Symbol.RightCross(2, 2, false, false)) == boxesAt(plainFabric(6, 4), 3, [3], 4)
+// くり返した模様では、同じ段の、同じ場所すべてに入る
+assert previewBox(cables22(), 3, 2, Symbol.Knit) == boxesAt(cables22(), 3, [2, 8], 1)

@@ -31,8 +31,30 @@ impl Implementation for PenCanvas {
                 events.emit_tracing(text(&points.borrow()));
             }
         });
-        drag.connect_drag_end(move |_, _, _| events.emit_traced(text(&points.borrow())));
+        drag.connect_drag_end({
+            let events = events.clone();
+            move |_, _, _| events.emit_traced(text(&points.borrow()))
+        });
         area.add_controller(drag);
+        // 右のボタンは、ペンの軸を2回たたいたのと同じに扱う
+        let summon = gtk::GestureClick::builder().button(3).build();
+        summon.connect_pressed({
+            let events = events.clone();
+            move |_, _, x, y| events.emit_summoned(text(&[(x, y)]))
+        });
+        area.add_controller(summon);
+        // ボタンを押していない間は、ペンを紙に近づけているのと同じに扱う
+        let near = gtk::EventControllerMotion::new();
+        near.connect_motion({
+            let events = events.clone();
+            move |motion, x, y| {
+                if !motion.current_event_state().contains(gtk::gdk::ModifierType::BUTTON1_MASK) {
+                    events.emit_hovered(text(&[(x, y)]));
+                }
+            }
+        });
+        near.connect_leave(move |_| events.emit_hovered(String::new()));
+        area.add_controller(near);
         Self { area }
     }
 

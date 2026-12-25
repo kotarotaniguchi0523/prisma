@@ -56,6 +56,7 @@ private final class PenCanvas: LocalPen_PenCanvas {
       case .cancelled: try emitCancelled()
       case .hovered(let point): try emitHovered(point.map { pointsText([$0]) } ?? "")
       case .zoomed(let scale): try emitZoomed(scale)
+      case .summoned(let point): try emitSummoned(pointsText([point]))
       case .undoing: try emitUndoing()
       case .redoing: try emitRedoing()
       case .sketched(let drawing):
@@ -83,6 +84,7 @@ private enum PenSignal {
   case cancelled
   case hovered(CGPoint?)
   case zoomed(Double)
+  case summoned(CGPoint)
   case undoing
   case redoing
   case sketched(PKDrawing)
@@ -91,7 +93,7 @@ private enum PenSignal {
 // MARK: - 触れ方
 
 // ペンは線を引き、指は図を動かす。1本指で動かすのは、外側にある Exact の scroll に任せる
-private final class PenSurface: UIView, PKCanvasViewDelegate {
+private final class PenSurface: UIView, PKCanvasViewDelegate, UIPencilInteractionDelegate {
   var report: ((PenSignal) -> Void)?
   var corner = CGAffineTransform.identity
   var cell = CGSize.zero
@@ -105,6 +107,8 @@ private final class PenSurface: UIView, PKCanvasViewDelegate {
   private weak var outside: UIScrollView?
   private var scrolling: [NSKeyValueObservation] = []
   private var hoveredCell: Cell?
+  // ペン先が最後にいた所。軽くたたいた時に、ペン先の場所が届かないペンもある
+  private var penPoint: CGPoint?
 
   init() {
     super.init(frame: .zero)
@@ -120,13 +124,20 @@ private final class PenSurface: UIView, PKCanvasViewDelegate {
     addSubview(sketch)
 
     stroke.allowedTouchTypes = penTouchTypes
-    stroke.report = { [weak self] signal in self?.report?(signal) }
+    stroke.report = { [weak self] signal in
+      if case .traced(let points) = signal { self?.penPoint = points.last }
+      self?.report?(signal)
+    }
     stroke.cellAt = { [weak self] point in self?.cellAt(point) }
     addGestureRecognizer(stroke)
 
     let hover = UIHoverGestureRecognizer(target: self, action: #selector(hovered))
     hover.allowedTouchTypes = [UITouch.TouchType.pencil.rawValue as NSNumber]
     addGestureRecognizer(hover)
+
+    let pencil = UIPencilInteraction()
+    pencil.delegate = self
+    addInteraction(pencil)
 
     let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
     pinch.allowedTouchTypes = fingerTouchTypes
@@ -167,10 +178,12 @@ private final class PenSurface: UIView, PKCanvasViewDelegate {
     placeSketch()
   }
 
+  private var visible: CGRect { outside.map { visiblePart(of: self, in: $0) } ?? bounds }
+
   // 広げた編み図は、画面の何倍もの大きさになる。下書きの紙は、見えている所にだけ置く
   private func placeSketch() {
     guard !sketch.isHidden else { return }
-    let visible = outside.map { visiblePart(of: self, in: $0) } ?? bounds
+    let visible = self.visible
     guard sketch.frame != visible || sketch.contentSize != bounds.size else { return }
     sketch.contentSize = bounds.size
     sketch.frame = visible
@@ -217,11 +230,39 @@ private final class PenSurface: UIView, PKCanvasViewDelegate {
   @objc private func hovered(_ recognizer: UIHoverGestureRecognizer) {
     let isNear = recognizer.state == .began || recognizer.state == .changed
     let point = isNear ? recognizer.location(in: self) : nil
+    penPoint = point ?? penPoint
     let next = point.flatMap(cellAt)
     // 同じマスの上にいる間は、何も変わらない
     guard next != hoveredCell else { return }
     hoveredCell = next
     report?(.hovered(point))
+  }
+
+  // MARK: ペンの軸を2回たたいた時と、握った時
+
+  // iOS 17.5 より前は、2回たたいたことだけが届く
+  func pencilInteractionDidTap(_ interaction: UIPencilInteraction) {
+    summon(at: nil, preferred: UIPencilInteraction.preferredTapAction)
+  }
+
+  @available(iOS 17.5, *)
+  func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveTap tap: UIPencilInteraction.Tap) {
+    summon(at: tap.hoverPose?.location, preferred: UIPencilInteraction.preferredTapAction)
+  }
+
+  @available(iOS 17.5, *)
+  func pencilInteraction(_ interaction: UIPencilInteraction, didReceiveSqueeze squeeze: UIPencilInteraction.Squeeze) {
+    guard squeeze.phase == .ended else { return }
+    summon(at: squeeze.hoverPose?.location, preferred: UIPencilInteraction.preferredSqueezeAction)
+  }
+
+  // 設定で「オフ」にした人には、何もしない。場所が分からなければ、見えている所の真ん中に出す
+  private func summon(at point: CGPoint?, preferred: UIPencilPreferredAction) {
+    guard preferred != .ignore else { return }
+    let visible = self.visible
+    let known = [point, penPoint].compactMap { $0 }.first(where: visible.contains)
+    let center = CGPoint(x: visible.midX, y: visible.midY)
+    report?(.summoned(inside(known ?? center, visible, margin: 102)))
   }
 
   private func cellAt(_ point: CGPoint) -> Cell? { cellUnder(point, corner: corner, cell: cell) }
@@ -304,6 +345,12 @@ private func cellUnder(_ point: CGPoint, corner: CGAffineTransform, cell: CGSize
   return Cell(
     row: Int(((corner.ty - point.y) / cell.height).rounded(.down)),
     column: Int(((corner.tx - point.x) / cell.width).rounded(.down)))
+}
+
+// 端から margin より内側に寄せた点。寄せる幅がなければ真ん中
+private func inside(_ point: CGPoint, _ rect: CGRect, margin: CGFloat) -> CGPoint {
+  let room = rect.insetBy(dx: min(margin, rect.width / 2), dy: min(margin, rect.height / 2))
+  return CGPoint(x: min(max(point.x, room.minX), room.maxX), y: min(max(point.y, room.minY), room.maxY))
 }
 
 private func pointsText(_ points: [CGPoint]) -> String {

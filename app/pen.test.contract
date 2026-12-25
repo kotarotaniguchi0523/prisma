@@ -1,0 +1,153 @@
+size 1180x820
+// ペンの面が送る合図から、図が直るまでを確かめる。4目3段の図では、右から c マスめ、下から r 段めの真ん中は
+// (5.5 + (4.5 - c) * 44, 5.5 + (3.5 - r) * 33)。横は右から 159.5 115.5 71.5 27.5、縦は下から 88 55 22
+answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\n1\n1\n\n\nfl co co co co\nbr k k k k\nfl k k k k"
+answer call "saveFile" with true
+at "/work/3"
+
+test "ペンでなぞると選んだ記号が入り、2本指でたたくと取り消す":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" hovered with "115.5,22"
+  expect state trail.0.column == 2
+  emit "pen" hovered with ""
+  expect state trail.length == 0
+  emit "pen" tracing with "115.5,22"
+  emit "pen" traced with "115.5,22 71.5,22"
+  clock +1000
+  expect state trail.length == 0
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 表目、裏目×2、表目"
+  emit "pen" undoing
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 表目×4"
+  emit "pen" redoing
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 表目、裏目×2、表目"
+
+test "速い線で飛ばしたマスにも入る":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" traced with "159.5,22 27.5,22"
+  clock +1000
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 裏目×4"
+
+test "線を引くのをやめると、何も変わらない":
+  clock +200
+  emit "pen" tracing with "159.5,22 115.5,22"
+  expect state trail.length == 2
+  emit "pen" cancelled
+  expect state trail.length == 0
+  clock +1000
+  expect disabled "undo"
+
+test "続けて引いた線は、順番に全部入る":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" traced with "159.5,22"
+  emit "pen" traced with "115.5,22"
+  emit "pen" traced with "71.5,22"
+  clock +2000
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 裏目×3、表目"
+
+test "囲んで写すと、ペンで触れた所に入る":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" traced with "159.5,22"
+  clock +1000
+  tap "tool-range"
+  emit "pen" traced with "159.5,22"
+  tap "block-copy"
+  emit "pen" traced with "71.5,22"
+  clock +1000
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 裏目、表目、裏目、表目"
+
+test "囲んだ目を、編まずに残せる":
+  clock +200
+  tap "tool-range"
+  emit "pen" traced with "71.5,22 27.5,22"
+  tap "block-rest"
+  clock +1000
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 表目×2、残りの2目は編まずに返す"
+
+test "塗っても、編み方は変わらない":
+  clock +200
+  tap "tool-yarns"
+  tap "add-yarn"
+  tap "yarn-2"
+  emit "pen" traced with "159.5,22"
+  clock +1000
+  expect enabled "undo"
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 表目×4"
+
+test "2本指で広げると、図が大きくなる":
+  clock +200
+  expect text "zoom" == "100%"
+  emit "pen" zoomed with 1.5
+  expect text "zoom" == "150%"
+
+test "下書きは残り、取り消せる":
+  clock +200
+  tap "tool-sketch"
+  expect disabled "sketch-clear"
+  emit "pen" sketched with "AAAA"
+  expect enabled "sketch-clear"
+  emit "pen" undoing
+  expect disabled "sketch-clear"
+
+
+test "ペンの軸をたたくと、ペン先のまわりから記号を選べる":
+  clock +200
+  emit "pen" summoned with "115.5,22"
+  tap "near-裏目"
+  expect tree missing "ring"
+  expect text "symbol-name" == "裏目"
+  // いちばん長く選んでいない記号の場所に、新しい記号が入る
+  tap "symbol-すべり目"
+  emit "pen" summoned with "115.5,22"
+  expect tree has "near-すべり目"
+  expect tree has "near-裏目"
+  expect tree missing "near-伏せ目"
+  tap "ring-close"
+  expect tree missing "ring"
+  expect disabled "undo"
+
+test "下書きの間にペンの軸をたたくと、消しゴムに替わる":
+  clock +200
+  tap "tool-sketch"
+  expect name "sketch-eraser" == "消しゴム"
+  emit "pen" summoned with "115.5,22"
+  expect tree missing "ring"
+
+test "減らす段は、ペンで上下にずらせて、取り消せる":
+  answer call "loadFiles" with ""
+  at "/"
+  clock +200
+  tap "new-work"
+  tap "done"
+  clock +1000
+  // 40目30段が、45%で見えている。いちばん上の段の真ん中が 9.9 で、1段は 14.85
+  tap "tool-edge"
+  tap "step-narrow"
+  expect text "drops" == "3、5、7、9段めで減らします。その段からペンで上下になぞると、ずらせます。"
+  emit "pen" traced with "784,321.8 784,292.1"
+  expect text "drops" == "3、5、7、11段めで減らします。その段からペンで上下になぞると、ずらせます。"
+  // 上下の減らす段は、追い越さない
+  emit "pen" traced with "784,351.4 784,232.7"
+  expect text "drops" == "3、5、10、11段めで減らします。その段からペンで上下になぞると、ずらせます。"
+  // 左の半分をなぞると、左端の数字に替わる
+  emit "pen" traced with "20,321.8"
+  expect text "steps" == "数字はまだありません"
+  // 取り消すのは、数字を作った順。右端に戻る
+  emit "pen" undoing
+  expect text "drops" == "3、5、7、11段めで減らします。その段からペンで上下になぞると、ずらせます。"
+  emit "pen" traced with "784,351.4 784,306.9"
+  tap "shape-decide"
+  clock +1000
+  tap "row-10"
+  expect text "sentence" == "10段め（裏を見て）: 裏目×35、裏目の右上2目一度、裏目"

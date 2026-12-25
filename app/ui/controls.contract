@@ -65,9 +65,9 @@ component Switch(label: string, note: string, value: bool, on: action(bool), id:
           text note font-size=13 color="ink.quiet"
       input type="checkbox" switch checked=value change=on aria-label=label testId=id
 
-component Quiet(words: string):
+component Quiet(words: string, id: string = ""):
   view:
-    text words font-size=13 color="ink.quiet" line-height=1.5
+    text words testId=id font-size=13 color="ink.quiet" line-height=1.5
 
 component Problem(words: string):
   view:

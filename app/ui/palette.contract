@@ -1,7 +1,8 @@
 use { Symbol, nameOf, cellsWide } from "../chart/symbol.contract"
-use { glyphOf } from "../chart/draw.contract"
+use { Sheet, glyphOf, sheetTall, sheetWide } from "../chart/draw.contract"
+use { Recent } from "./doing.contract"
 use { Yarn, nextYarn } from "../chart/work.contract"
-use { tintOf } from "./chart.contract"
+use { Over, tintOf } from "./chart.contract"
 use { Key, Middle, Choice, paletteWide } from "./controls.contract"
 
 // 選んだ道具の中身。記号は、編む人が考える「何をするか」の順に並べる
@@ -38,7 +39,10 @@ component SymbolKey(symbol: Symbol, chosen: bool, on: action()):
   view:
     button aria-label=nameOf(symbol) aria-pressed=chosen press=on testId=`symbol-${nameOf(symbol)}` width=64 height=48 style=[Middle, Choice(chosen)]:
       box width="100%" height="100%" display="flex" align-items="center" justify-content="center":
-        Glyph(symbol=symbol, size=(cellsWide(symbol) > 1 ? 56 / cellsWide(symbol) : 40))
+        Glyph(symbol=symbol, size=glyphSize(symbol, 40, 56))
+
+// 1マスの記号は one、幅の広い記号は全体で whole の幅にする
+fn glyphSize(symbol: Symbol, one: number, whole: number) -> number = cellsWide(symbol) > 1 ? whole / cellsWide(symbol) : one
 
 // 記号を1つだけ描く。size は1マスの幅
 component Glyph(symbol: Symbol, size: number):
@@ -47,6 +51,40 @@ component Glyph(symbol: Symbol, size: number):
     svg width=size * cellsWide(symbol) height=36 aria-hidden=true:
       path d=glyph.line fill="none" stroke="ink" stroke-width=max(1.2, size / 20) stroke-linecap="round" stroke-linejoin="round"
       path d=glyph.dot fill="ink"
+
+// ペン先のまわりに出す道具。8つを丸く並べ、いつも同じ向きに同じ物が来るようにする
+fn ringSize() -> number = 204
+type Offset = { left: number, top: number }
+fn aroundPen() -> Offset[] = [Offset(left=76, top=0), Offset(left=130, top=22), Offset(left=152, top=76), Offset(left=130, top=130), Offset(left=76, top=152), Offset(left=22, top=130), Offset(left=0, top=76), Offset(left=22, top=22)]
+// 紙の端に近い時は、隠れないように内側へ寄せる
+fn ringEdge(place: number, size: number) -> number = size < ringSize() ? (size - ringSize()) / 2 : max(0, min(size - ringSize(), place - ringSize() / 2))
+
+component PenRing(sheet: Sheet, x: number, y: number, close: action()):
+  slot
+  view:
+    button aria-label="閉じる" press=close testId="ring-close" style=Over(sheet) background-color="transparent"
+    box position="absolute" left=ringEdge(x, sheetWide(sheet)) top=ringEdge(y, sheetTall(sheet)) width=ringSize() height=ringSize() testId="ring":
+      children
+
+component RingKey(place: number, name: string, chosen: bool, on: action()):
+  slot
+  derive at = aroundPen().at(place) ?? Offset(left=0, top=0)
+  view:
+    button aria-label=name aria-pressed=chosen press=on testId=`near-${name}` position="absolute" left=at.left top=at.top width=52 height=52 style=[Middle, Choice(chosen)] border-radius=26:
+      box width="100%" height="100%" display="flex" align-items="center" justify-content="center":
+        children
+
+component RingSymbols(recent: Recent[], symbol: Symbol, on: action(Symbol)):
+  view:
+    for one, i in recent key=nameOf(one.symbol):
+      RingKey(place=i, name=nameOf(one.symbol), chosen=one.symbol == symbol, on=on(one.symbol)):
+        Glyph(symbol=one.symbol, size=glyphSize(one.symbol, 36, 40))
+
+component RingYarns(yarns: Yarn[], yarn: number, on: action(number)):
+  view:
+    for one, i in yarns key=one.id:
+      RingKey(place=i, name=one.name, chosen=one.id == yarn, on=on(one.id)):
+        box width=28 height=28 border-radius=14 border-style="solid" border-width=1 border-color="rule.strong" background-color=tintOf(one.tint)
 
 component YarnPalette(narrow: bool, yarns: Yarn[], yarn: number, on: action(number), add: action()):
   view:

@@ -31,11 +31,13 @@ for kind in ${KINDS:-plain mix lace cross}; do
   cat > app.contract <<P
 use { Symbol, simpleSymbols } from "./chart/symbol.contract"
 use { addRow, castOn, filled, many, settledTries } from "./chart/fabric.contract"
-use { At, Block, Drop, Edge, Fabric, Step, edgeOf, fabricOf } from "./chart/shape.contract"
+use { At, Block, Drop, Edge, Fabric, Step, fabricOf, stagesOf } from "./chart/shape.contract"
 use { Edit, Job, advanced, finished, insertAbove, refusalOf, removeAt, result, shapeRefusal, shapeTo, started } from "./chart/edit.contract"
 use { remedies } from "./chart/remedy.contract"
 use { Reading, canvasRead, hasRead, hasWritten, readOn, readingOf, withWritten, writingOf, wroteOn } from "./chart/library.contract"
 use { Included, Printed, hasPrinted, printedOn, printingOf } from "./chart/print.contract"
+use { sheetOf } from "./chart/draw.contract"
+use { dyePreview, symbolPreview } from "./chart/preview.contract"
 use { Canvas, Version, canvasOf, castOnly, dyedYarns, edited, newWork, shownChart } from "./chart/work.contract"
 fn patternOf(kind: string, number: number) -> Symbol[]:
   let half = range(floor($columns / 2))
@@ -52,7 +54,10 @@ component App:
   state printing = printingOf(newWork(1, ""), Included(numbers=true, legend=true, words=true), [])
   state tries = 0
   state refusal = ""
-  derive steep = [Step.Narrow(1, 1, min(f.rows.length, floor($columns / 2)) - 2)]
+  state stroke = 0
+  state drawn: At[] = []
+  state seen = 0
+  derive steep = stagesOf([Step.Narrow(1, 1, max(1, min(f.rows.length, floor($columns / 2)) - 2))])
   action edit:
     job = advanced(job, tries)
   action take:
@@ -70,6 +75,15 @@ component App:
     tries = settledTries(tries)
   action check:
     refusal = \`\${refusalOf(f, $edit)} \${shapeRefusal(f, shapeTo(f, steep, steep, 1))} \${remedies(f, 3).length}\`
+  // ペンを離す前に見せる形。横、縦、斜め、塗りつぶしの線で、記号と糸を順に見る
+  action draw:
+    let strokes = [range($columns).map(i => At(row=3, column=i + 1)), range($rows).map(i => At(row=i + 1, column=5)), range(min($columns, $rows)).map(i => At(row=i + 1, column=i + 1)), range(min(3000, $columns * ($rows - 1))).map(i => At(row=2 + floor(i / $columns), column=1 + i % $columns))]
+    drawn = strokes.at(stroke) ?? []
+    stroke = (stroke + 1) % 4
+  action symbols:
+    seen = symbolPreview(sheetOf(f, 0.75, 0.4), f, drawn, Symbol.Purl).line.length
+  action dyes:
+    seen = dyePreview(sheetOf(f, 0.75, 0.4), f, drawn).box.length
   action ask:
     tries = 0
     job = started($edit, f)
@@ -113,6 +127,10 @@ component App:
       button "again" press=again testId="again"
       button "settle" press=settle testId="settle"
       button "check" press=check testId="check"
+      text \`→seen \${seen}\`
+      button "draw" press=draw testId="draw"
+      button "symbols" press=symbols testId="symbols"
+      button "dyes" press=dyes testId="dyes"
       button "ask" press=ask testId="ask"
       button "hand" press=hand testId="hand"
       button "write" press=write testId="write"
@@ -123,7 +141,15 @@ component App:
 P
   exact open / 2>&1 | sed -n '/^error/,+2p'
   if [ $kind = plain ]; then { repeat edit; press take; press tile; repeat edit; press take; } > /dev/null; else repeat weave | grep refused || true; fi
-  press check; press ask; repeat edit; press take; press hand; repeat write; press put; press open; repeat read; press paper; repeat print
+  press check
+  for stroke in 横 縦 斜め 塗りつぶし; do
+    press draw
+    for tool in symbols dyes; do
+      from=$(date +%s%N); press $tool
+      echo "  ペン $stroke $tool: $((($(date +%s%N) - from) / 1000000)) ms、$(exact show --json 2>/dev/null | grep -o '→seen [0-9]*' | head -1)"
+    done
+  done
+  press ask; repeat edit; press take; press hand; repeat write; press put; press open; repeat read; press paper; repeat print
   [ $kind = plain ] && repeat edits
   exact close >/dev/null 2>&1 || true
 done

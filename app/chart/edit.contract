@@ -1,6 +1,6 @@
 use { Symbol, cellsWide, loopsUsed } from "./symbol.contract"
 use { Stitch, Row, Spot, distinct, largest, plain, rowsPerFrame, reversed, rowAt, knitOver, loopsOf, reconnected, turned, filled, castOn, many, markOf, repeatIn, waitingFor, waiting } from "./fabric.contract"
-use { Edge, Step, edgeOf, At, Block, Repeat, Fabric, cutRow, cutCells, aligned, topDrop, unevenRows, unfit, rowsOf, spotWithin, droppedAt } from "./shape.contract"
+use { Edge, Stage, edgeOfStages, topOfStages, At, Block, Repeat, Fabric, cutRow, cutCells, aligned, topDrop, unevenRows, unfit, spotWithin, droppedAt } from "./shape.contract"
 use { Cell, cellsOf, startOf, arranged, laidOut, workedFrom, workedTo, tornColumns, ledged } from "./placement.contract"
 use { mirroredPart, mirroredStitch, mirroredLeft, mirroredRight } from "./mirror.contract"
 
@@ -138,6 +138,9 @@ fn symbolTargets(fabric: Fabric, runs: Run[], symbol: Symbol) -> Target[]:
   let laid = runs.map(run => symbolRun(run, limitOf(fabric, run.mark, run.first), width)).flat()
   // 右の段から順に並んでいるので、重なるとしたら、すぐ前のものだけ
   laid.filter((r, i) => !laid.slice(max(0, i - 1), i).some(e => e.mark == r.mark && e.last >= r.first)).map(r => Target(mark=r.mark, first=r.first, last=r.last, content=content))
+// なぞったマスに記号を置く所と、糸を替える所。作り目の段には、記号を置けない
+fn drawnTargets(fabric: Fabric, cells: At[], symbol: Symbol) -> Target[] = symbolTargets(fabric, runsOf(fabric, cells.filter(c => c.row > 1)), symbol)
+fn dyedTargets(fabric: Fabric, cells: At[]) -> Target[] = runsOf(fabric, cells).map(r => Target(mark=r.mark, first=r.first, last=r.last, content=[]))
 fn symbolRun(run: Run, limit: Run, width: number) -> Run[]:
   let count = min(ceil((run.last - run.first + 1) / width), floor((limit.last - limit.first + 1) / width))
   let first = min(run.first, limit.last - count * width + 1)
@@ -351,9 +354,9 @@ fn turnedBy(row: Row, times: number) -> Row = times % 2 == 0 ? row : turned(row)
 
 // 作り目の段には描けない
 fn located(edit: Edit, fabric: Fabric) -> Edit = match edit {
-  case Draw(cells, symbol) => Edit.Put(symbolTargets(fabric, runsOf(fabric, cells.filter(c => c.row > 1)), symbol)),
+  case Draw(cells, symbol) => Edit.Put(drawnTargets(fabric, cells, symbol)),
   case Rest(block) => Edit.Rest(paired(block, fabric)),
-  case Dye(cells, yarn) => Edit.Stain(runsOf(fabric, cells).map(r => Target(mark=r.mark, first=r.first, last=r.last, content=[])), yarn),
+  case Dye(cells, yarn) => Edit.Stain(dyedTargets(fabric, cells), yarn),
   case _ => edit,
 }
 fn insertAbove(fabric: Fabric, number: number) -> Edit = Edit.InsertRow(rowsOver(fabric, number, 1), marksAt(fabric, number))
@@ -361,11 +364,11 @@ fn insertAbove(fabric: Fabric, number: number) -> Edit = Edit.InsertRow(rowsOver
 fn removeAt(fabric: Fabric, number: number) -> Edit = marksAt(fabric, number).some(m => fabric.repeats.some(r => r.id == repeatIn(m) && r.rows == 1)) ? Edit.RemoveOnlyRow(number) : Edit.RemoveRow(rowsOver(fabric, number, 1), marksAt(fabric, number))
 
 type Shaping = { right: Edge, left: Edge, height: number }
-fn shapeTo(square: Fabric, right: Step[], left: Step[], keep: number) -> Shaping:
-  let onRight = aligned(edgeOf(right, keep), Side.Right, square.rows)
-  let onLeft = aligned(edgeOf(left, keep), Side.Left, square.rows)
+fn shapeTo(square: Fabric, right: Stage[], left: Stage[], keep: number) -> Shaping:
+  let onRight = aligned(edgeOfStages(right, keep), Side.Right, square.rows)
+  let onLeft = aligned(edgeOfStages(left, keep), Side.Left, square.rows)
   // いちばん上の減らし目を1段ずらした時は、その段も要る
-  let height = max(max(square.rows.length, 1 + max(rowsOf(right), rowsOf(left))), max(topDrop(onRight), topDrop(onLeft)))
+  let height = max(max(square.rows.length, max(topOfStages(right), topOfStages(left))), max(topDrop(onRight), topDrop(onLeft)))
   Shaping(right=onRight, left=onLeft, height=height)
 // その形に切れない理由。切れるなら空の文字
 fn shapeRefusal(square: Fabric, cut: Shaping) -> string:

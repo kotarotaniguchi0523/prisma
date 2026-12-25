@@ -24,6 +24,9 @@ style Over(sheet: Sheet):
 // 編み地の輪郭の太さ
 fn edgeWidth(sheet: Sheet) -> number = max(1, sheet.wide / 20)
 
+// 記号の線の太さ
+fn inkWidth(sheet: Sheet) -> number = max(1, sheet.wide / 22)
+
 component ChartSheet(fabric: Fabric, sheet: Sheet, yarns: Yarn[], marks: bool = false):
   derive border = outline(sheet, fabric.rows)
   view:
@@ -50,7 +53,7 @@ component ChartRow(sheet: Sheet, row: Row, number: number, yarns: Yarn[], marks:
         path d=rowTens(sheet, row, number) fill="none" stroke="rule.strong" stroke-width=1.5
         path d=rowRest(sheet, row) fill="none" stroke="rule.strong" stroke-width=1
         path d=rowTorn(sheet, row) fill="alert"
-        path d=rowLines(sheet, row, 0) fill="none" stroke="ink" stroke-width=max(1, sheet.wide / 22) stroke-linecap="round" stroke-linejoin="round"
+        path d=rowLines(sheet, row, 0) fill="none" stroke="ink" stroke-width=inkWidth(sheet) stroke-linecap="round" stroke-linejoin="round"
         path d=rowDots(sheet, row, 0) fill="ink"
         path d=rowLedges(sheet, row, 0, edgeWidth(sheet)) fill="none" stroke="ink" stroke-width=edgeWidth(sheet) stroke-linecap="round"
 

@@ -14,7 +14,7 @@ Exact は毎日変わるので、Linux で確かめたのと同じ版に合わ�
 ```sh
 git clone https://github.com/expo/exact.git
 cd exact
-git checkout 53a387c08ae26f0970b9785d7309824509e993a9
+git checkout 2de4ead9c54837259ff7e7c0817cceb2e3bc860c
 bun install --frozen-lockfile
 cargo install --locked --path cli
 rustup target add aarch64-apple-ios-sim aarch64-apple-ios
@@ -32,7 +32,8 @@ Exact と同じフォルダーに並べます。
 git clone https://github.com/kotarotaniguchi0523/prisma.git
 cd prisma/app
 exact check ios   # 通る
-exact test        # 30本、失敗 0
+exact test                     # 30本、失敗 0
+exact test pen.test.contract   # ペン。12本、失敗 0
 ```
 
 ここで落ちたら、Exact の版の違いを先に疑います。

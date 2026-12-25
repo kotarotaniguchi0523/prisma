@@ -1,4 +1,5 @@
-use { At, Block, Side, Step } from "../chart/shape.contract"
+use { Symbol } from "../chart/symbol.contract"
+use { At, Block, Side, Stage } from "../chart/shape.contract"
 
 // 編集画面で、いま何をしているか。app-state/tools-knitting.sou の「していること」にあたる。
 // 段は番号でなく、段の名札で覚える。くり返した模様に段を差し込むと、番号がずれるため
@@ -43,7 +44,21 @@ fn afterUndo(doing: Doing) -> Doing = match doing {
 }
 
 // 端の数字を作っている途中。決めるまでは、編み地を変えない
-type Draft = { right: Step[], left: Step[], keep: number }
+// 端の数字は、取り消しも、編み地とは別に覚える
+type PastDraft = { draft: Draft, side: Side }
+type Draft = { right: Stage[], left: Stage[], keep: number }
 fn emptyDraft() -> Draft = Draft(right=[], left=[], keep=1)
-fn draftSteps(draft: Draft, side: Side) -> Step[] = side == Side.Right ? draft.right : draft.left
-fn withSteps(draft: Draft, side: Side, steps: Step[]) -> Draft = side == Side.Right ? draft with { right: steps } : draft with { left: steps }
+fn draftStages(draft: Draft, side: Side) -> Stage[] = side == Side.Right ? draft.right : draft.left
+fn withStages(draft: Draft, side: Side, stages: Stage[]) -> Draft = side == Side.Right ? draft with { right: stages } : draft with { left: stages }
+
+// ペン先のまわりに出す8つの記号。used は、最後に選んだのが何回めか
+type Recent = { symbol: Symbol, used: number }
+fn firstRecent() -> Recent[] = [Symbol.Knit, Symbol.K2tog, Symbol.YarnOver, Symbol.Ssk, Symbol.Purl, Symbol.Cdd, Symbol.TwistedKnit, Symbol.BindOff].map((s, i) => Recent(symbol=s, used=-1 * i))
+// 新しい記号は、いちばん長く選んでいない記号の場所に入れる。残りの場所は変えない
+fn withRecent(recent: Recent[], symbol: Symbol) -> Recent[]:
+  let latest = sortBy(recent, r => r.used)
+  let place = recent.some(r => r.symbol == symbol) ? symbol : latest.at(0)?.symbol ?? symbol
+  recent.map(r => r.symbol == place ? Recent(symbol=symbol, used=(latest.at(-1)?.used ?? 0) + 1) : r)
+
+assert withRecent(firstRecent(), Symbol.Slip).at(7)?.symbol == some(Symbol.Slip)
+assert withRecent(withRecent(firstRecent(), Symbol.BindOff), Symbol.Slip).map(r => r.symbol).slice(6) == [Symbol.Slip, Symbol.BindOff]

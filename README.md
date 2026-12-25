@@ -23,6 +23,7 @@ iPad の中だけで使う、棒針の編み図を描くアプリです。画面
 ```sh
 exact check ios   # iPad で使えない書き方がないか。chart の assert もここで動く
 exact test        # 画面の操作
+exact test pen.test.contract   # ペンの線と、ペンの軸をたたいた時
 exact verify      # 行き止まりの画面がないか
 ```
 

@@ -1,6 +1,6 @@
 use { Symbol, nameOf, loopsUsed, loopsMade } from "../chart/symbol.contract"
 use { Row, Notice, sentenceOf } from "../chart/fabric.contract"
-use { Block, Fabric, Side, Step, stepLabel, At } from "../chart/shape.contract"
+use { Block, Drop, Fabric, Side, Stage, Step, stepLabel, At } from "../chart/shape.contract"
 use { Yarn } from "../chart/work.contract"
 use { Remedy, noticeWords } from "../chart/remedy.contract"
 use { Doing } from "./doing.contract"
@@ -119,7 +119,7 @@ component RowPanel(row: Row, number: number, insert: Edit, remove: Edit, go: act
         Key(label=(row.side == "表段" ? "裏を見て編む段にする" : "表を見て編む段にする"), on=turn, id="row-turn")
         Key(label="閉じる", on=go(Doing.Drawing), id="row-close")
 
-component ShapePanel(blank: bool, side: Side, steps: Step[], keep: number, locked: bool, pick: action(Side), setKeep: action(number), on: action(Step[]), decide: action(), skip: action(), problem: string):
+component ShapePanel(blank: bool, side: Side, stages: Stage[], drops: Drop[], keep: number, locked: bool, pick: action(Side), setKeep: action(number), add: action(Step), back: action(), blankBack: bool, decide: action(), skip: action(), problem: string):
   state every = 2
   state count = 1
   state times = 4
@@ -129,10 +129,6 @@ component ShapePanel(blank: bool, side: Side, steps: Step[], keep: number, locke
     count = n
   action setTimes(n: number):
     times = n
-  action put(step: Step):
-    on(steps.concat([step]))
-  action drop:
-    on(steps.slice(0, -1))
   view:
     Panel(title=""):
       if locked:
@@ -142,19 +138,23 @@ component ShapePanel(blank: bool, side: Side, steps: Step[], keep: number, locke
         row gap=8 align-items="center":
           Key(label="右端", on=pick(Side.Right), id="side-right", chosen=side == Side.Right)
           Key(label="左端", on=pick(Side.Left), id="side-left", chosen=side == Side.Left)
-          text (steps.isEmpty() ? "数字はまだありません" : steps.map(s => stepLabel(s)).join("、")) font-size=17 font-weight=600 color=(steps.isEmpty() ? "ink.quiet" : "chosen") flex=1 testId="steps"
-          Key(label="1つ戻す", on=drop, id="step-undo", off=steps.isEmpty())
+          text (stages.isEmpty() ? "数字はまだありません" : stages.map(s => stepLabel(s.step)).join("、")) font-size=17 font-weight=600 color=(stages.isEmpty() ? "ink.quiet" : "chosen") flex=1 testId="steps"
+          Key(label="1つ戻す", on=back, id="step-undo", off=blankBack)
           Key(label="飛ばす", on=skip, id="shape-skip")
           MainKey(label="この形に切る", on=decide, id="shape-decide", off=(problem != "" || blank))
         row gap=12 align-items="center" flex-wrap="wrap":
           Stepper(label="", value=every, unit="段ごと", least=1, most=40, on=setEvery, id="every")
           Stepper(label="", value=count, unit="目", least=1, most=20, on=setCount, id="count")
           Stepper(label="", value=times, unit="回", least=1, most=40, on=setTimes, id="times")
-          Key(label="減らす", on=put(Step.Narrow(every, count, times)), id="step-narrow")
-          Key(label=`${every}段平`, on=put(Step.Straight(every)), id="step-straight")
+          Key(label="減らす", on=add(Step.Narrow(every, count, times)), id="step-narrow")
+          Key(label=`${every}段平`, on=add(Step.Straight(every)), id="step-straight")
           Stepper(label="端に立てる目", value=keep, unit="目", least=0, most=3, on=setKeep, id="keep")
         if problem != "":
           Problem(words=problem)
+        if problem == "" && !drops.isEmpty():
+          Quiet(words=`${dropWords(drops)}その段からペンで上下になぞると、ずらせます。`, id="drops")
+
+fn dropWords(drops: Drop[]) -> string = drops.length <= 12 ? `${drops.map(d => `${d.row}`).join("、")}段めで減らします。` : `${drops.at(0)?.row ?? 0}段めから${drops.at(-1)?.row ?? 0}段めまでに、${drops.length}回減らします。`
 
 component TornPanel(name: string, at: At, go: action(Doing), apply: action(Edit, Doing)):
   action settle:
