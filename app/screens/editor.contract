@@ -283,7 +283,9 @@ component ChartEditor:
                       svg style=Over(sheet):
                         path d=(tool == Tool.Symbols ? preview.changed : "") fill="paper" fill-opacity=0.85
                         path d=(tool == Tool.Yarns ? preview.changed : "") fill=tintOf(dye.tint) fill-opacity=0.6
-                        path d=`${preview.changed}${preview.touched}` fill="chosen" fill-opacity=0.16 stroke="chosen" stroke-width=2
+                        path d=`${preview.changed}${preview.touched}` fill="chosen" fill-opacity=0.16
+                        // 幅の広い記号の中に、なぞったマスの線を引かない
+                        path d=(preview.changed == "" ? preview.touched : preview.changed) fill="none" stroke="chosen" stroke-width=2
                         path d=preview.line fill="none" stroke="chosen" stroke-width=inkWidth(sheet) stroke-linecap="round" stroke-linejoin="round"
                         path d=preview.dot fill="chosen"
                   if !locked && tool == Tool.EdgeShape:
