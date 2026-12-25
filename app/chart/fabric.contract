@@ -143,6 +143,8 @@ fn noticesOf(below: Row[], row: Row) -> Notice[]:
 // next を編み始める側で、row が残した目の数
 fn startWaits(row: Row, next: Row) -> number = next.direction == "右から左" ? row.waitsRight.length : row.waitsLeft.length
 fn noticesAt(rows: Row[], number: number) -> Notice[] = rowAt(rows, number - 1).map(row => noticesOf(rowAt(rows, number - 2), row)).flat()
+// 注意のある段の番号。編む順に並べる
+fn noticedRows(rows: Row[]) -> number[] = range(rows.length).map(i => i + 1).filter(n => !noticesAt(rows, n).isEmpty())
 fn notices(rows: Row[]) -> Notice[] = range(rows.length).map(i => noticesAt(rows, i + 1)).flat()
 
 // 端で一度に増減するのは20目までなので、端の近くだけを見る。どちらも、端から順に並べる

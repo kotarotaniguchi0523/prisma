@@ -2,7 +2,7 @@ use { Picture } from "../chart/draw.contract"
 use { Work, Yarn, keptCharts, shownChart } from "../chart/work.contract"
 use { tintOf } from "../ui/chart.contract"
 use { Shelf, Troubles } from "../ui/shelf.contract"
-use { Key, MainKey, Quiet } from "../ui/controls.contract"
+use { Key, MainKey, Pressable, Quiet } from "../ui/controls.contract"
 
 // 作品の一覧
 
@@ -42,7 +42,7 @@ component WorkList:
 component WorkCard(work: Work, open: action()):
   derive picture = shownChart(work).picture
   view:
-    button aria-label=`${work.name}を開く` press=open testId=`work-${work.id}` width=296 box-sizing="border-box" border-radius="radius.card" background-color="panel" border-style="solid" border-width=1 border-color="rule" overflow="hidden" flex-direction="column" display="flex" align-items="stretch":
+    button aria-label=`${work.name}を開く` press=open testId=`work-${work.id}` width=296 box-sizing="border-box" border-radius="radius.card" background-color="panel" border-style="solid" border-width=1 border-color="rule" overflow="hidden" class=Pressable flex-direction="column" align-items="stretch":
       box height=208 align-items="center" justify-content="center" background-color="desk" display="flex":
         match picture:
           case some(p)

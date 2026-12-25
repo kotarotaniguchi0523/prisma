@@ -3,7 +3,7 @@ use { Canvas, Chart, Work, keptCharts, usedSymbols } from "../chart/work.contrac
 use { Form, endingOf, Included, Printed } from "../chart/print.contract"
 use { nameOf } from "../chart/symbol.contract"
 use { sheetOf, zoomToFit } from "../chart/draw.contract"
-use { noticesAt, sentenceOf, waiting } from "../chart/fabric.contract"
+use { noticedRows, sentenceOf, waiting } from "../chart/fabric.contract"
 use { ChartSheet, PrintedRowNumbers, StitchNumbers } from "../ui/chart.contract"
 use { Glyph } from "../ui/palette.contract"
 use { Dialog, Key, Problem, Quiet, Switch } from "../ui/controls.contract"
@@ -29,7 +29,7 @@ component Export:
   derive ready = charts.map(c => canvases.filter(o => o.work == work.id && o.chart == c.id).map(o => Printed(name=c.name, fabric=o.now.fabric))).flat()
   derive unreadable = charts.filter(c => broken.some(b => b.work == work.id && b.chart == c.id))
   // 目数の合わない段は、書き出す前に知らせる（仮決め40）
-  derive wrong = ready.map(p => p.fabric.rows.filter((r, i) => !noticesAt(p.fabric.rows, i + 1).isEmpty()).length)
+  derive wrong = ready.map(p => noticedRows(p.fabric.rows).length)
   action setAll(on: bool):
     all = on
   action setForm(next: Form):

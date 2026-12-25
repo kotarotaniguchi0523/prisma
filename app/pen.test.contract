@@ -154,3 +154,22 @@ test "減らす段は、ペンで上下にずらせて、取り消せる":
   clock +1000
   tap "row-10"
   expect text "sentence" == "10段め（裏を見て）: 裏目×35、裏目の右上2目一度、裏目"
+
+test "目数の合わない段を、下から順に見せる":
+  clock +200
+  expect tree missing "next-notice"
+  tap "symbol-掛け目"
+  emit "pen" traced with "115.5,55"
+  clock +1000
+  emit "pen" traced with "71.5,22"
+  clock +1000
+  tap "next-notice"
+  expect text "panel-title" == "2段め: 下の段の目は4目ですが、この段は3目しか使いません。1目余ります。"
+  tap "next-notice"
+  expect text "panel-title" == "3段め: 下の段の目は4目ですが、この段は3目しか使いません。1目余ります。"
+  tap "next-notice"
+  expect text "panel-title" == "2段め: 下の段の目は4目ですが、この段は3目しか使いません。1目余ります。"
+  tap "remedy-0"
+  clock +1000
+  tap "next-notice"
+  expect text "panel-title" == "3段め: 下の段の目は4目ですが、この段は3目しか使いません。1目余ります。"

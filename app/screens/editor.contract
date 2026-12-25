@@ -1,5 +1,5 @@
 use { Symbol, nameOf } from "../chart/symbol.contract"
-use { Row, noticesAt, noticesOf, rowAt } from "../chart/fabric.contract"
+use { Row, noticedRows, noticesAt, noticesOf, rowAt } from "../chart/fabric.contract"
 use { At, Edge, Fabric, Side, Step, Stage, sideNear, withDropMoved, withStep } from "../chart/shape.contract"
 use { Edit, blockOf, insertAbove, removeAt, refusalOf, shapeRefusal, shapeTo } from "../chart/edit.contract"
 use { Canvas, Chart, Work, nextYarn, edited, keptCharts, redone, undone, baseYarn } from "../chart/work.contract"
@@ -11,7 +11,7 @@ use { stitchAt } from "../chart/placement.contract"
 use { ChartSheet, inkWidth, Over, StitchNumbers, labelled, tintOf } from "../ui/chart.contract"
 use { PenRing, RingSymbols, RingYarns, SymbolPalette, YarnPalette } from "../ui/palette.contract"
 use { BlockPanel, EnclosePanel, NoticePanel, PlacePanel, RowPanel, ShapePanel, SketchPanel, SymbolPanel, TornPanel, YarnPanel } from "../ui/panels.contract"
-use { Key, Problem, barTall, paletteWide, panelTall, toolsWide } from "../ui/controls.contract"
+use { Key, Pressable, Problem, barTall, paletteWide, panelTall, toolsWide } from "../ui/controls.contract"
 use { Troubles } from "../ui/shelf.contract"
 use { pen-canvas } from "local/pen"
 
@@ -101,6 +101,7 @@ component ChartEditor:
   resource screen = exactViewport() as shape Screen
 
   derive fabric = canvas.now.fabric
+  derive noticed = noticedRows(fabric.rows)
   derive zoom = chosenZoom ?? wholeZoom(fabric, work.ratio, screen)
   derive sheet = sheetOf(fabric, work.ratio, zoom)
   derive tool = toolOf(doing)
@@ -167,6 +168,17 @@ component ChartEditor:
     putWork(work with { yarns: work.yarns.concat(nextYarn(work.yarns)) })
   action pickRow(number: number, row: number):
     start(noticesAt(fabric.rows, number).isEmpty() ? Doing.RowPicked(row) : Doing.Noticed(row))
+
+  // 注意のある段を、見ている段から上へ順に見せる。いちばん上まで来たら、下に戻る
+  action showNextNotice:
+    let shown = match doing { case Noticed(id) => fabric.rows.map(r => r.id).indexOf(id) + 1, case _ => 0 }
+    let next = noticed.find(n => n > shown) ?? (noticed.at(0) ?? 1)
+    match fabric.rows.at(next - 1):
+      case some(row)
+        start(Doing.Noticed(row.id))
+        scrollIntoView(numberId(row.id), block="center", inline="nearest")
+      case none
+        dismiss()
 
   // 下書きでは、ペンと消しゴムを入れ替える。ほかの時は、よく使う記号か糸を、ペン先のまわりに出す
   action summon(point: string):
@@ -303,7 +315,10 @@ component ChartEditor:
             if isBrokenChart:
               box position="absolute" inset=0 display="flex" align-items="center" justify-content="center" testId="broken-chart":
                 Problem(words="この図を読めませんでした。中身は、そのまま残してあります。")
-            ZoomKeys(zoom=zoom, on=zoomBy, whole=showWhole)
+            column position="absolute" left=10 bottom=16 gap=8:
+              if !noticed.isEmpty():
+                NoticeKey(count=noticed.length, on=showNextNotice)
+              ZoomKeys(zoom=zoom, on=zoomBy, whole=showWhole)
           match doing:
             case Drawing
               SymbolPanel(symbol=symbol)
@@ -354,20 +369,22 @@ component RowNumbers(sheet: Sheet, rows: Row[], on: action(number, number)):
       for row, i in rows key=row.id:
         RowNumber(row=row, below=rows.slice(max(0, i - 1), i), number=i + 1, top=topOf(sheet, i + 1), tall=sheet.tall, on=on(i + 1, row.id))
 
+fn numberId(row: number) -> string = `number-${row}`
+
 component RowNumber(row: Row, below: Row[], number: number, top: number, tall: number, on: action()):
   derive notices = noticesOf(below, row)
   derive wrong = !notices.isEmpty()
   view:
     // 小さく見ている時も、注意のある段だけは必ず出す
     if wrong || labelled(tall, number):
-      button aria-label=`${number}段め${notices.map(n => `。${noticeWords(n)}`).join("")}` press=on testId=`row-${number}` position="absolute" left=0 top=top width=56 height=max(16, tall) flex-direction="row" display="flex" align-items="center" justify-content="flex-start" box-sizing="border-box" padding="0 6px" gap=4 border-radius=6 background-color=(wrong ? "alert.wash" : "transparent"):
+      button id=numberId(row.id) aria-label=`${number}段め${notices.map(n => `。${noticeWords(n)}`).join("")}` press=on testId=`row-${number}` position="absolute" left=0 top=top width=56 height=max(16, tall) class=Pressable justify-content="flex-start" box-sizing="border-box" padding="0 6px" gap=4 border-radius=6 background-color=(wrong ? "alert.wash" : "transparent"):
         text `${number}` font-size=12 color=(wrong ? "alert" : "ink.quiet") font-variant-numeric="tabular-nums"
         if wrong:
           text "!" font-size=13 font-weight=700 color="alert"
 
 component ToolKey(label: string, chosen: bool, on: action(), id: string, d: string):
   view:
-    button aria-label=label aria-pressed=chosen press=on testId=id width=56 height=56 box-sizing="border-box" border-radius="radius.key" background-color=(chosen ? "chosen.wash" : "panel") border-style="solid" border-width=1 border-color=(chosen ? "chosen" : "panel") flex-direction="column" display="flex" align-items="center" justify-content="center" gap=2:
+    button aria-label=label aria-pressed=chosen press=on testId=id width=56 height=56 box-sizing="border-box" border-radius="radius.key" background-color=(chosen ? "chosen.wash" : "panel") border-style="solid" border-width=1 border-color=(chosen ? "chosen" : "panel") class=Pressable flex-direction="column" gap=2:
       svg width=24 height=24 aria-hidden=true:
         path d=d fill="none" stroke=(chosen ? "chosen" : "ink") stroke-width=1.8 stroke-linecap="round" stroke-linejoin="round"
       text label font-size=12 font-weight=(chosen ? 600 : 400) color=(chosen ? "chosen" : "ink")
@@ -383,29 +400,37 @@ component TopBar(show: action(number), undo: action(), redo: action(), undoable:
     openSettings: action()
     openExport: action()
   view:
-    row height=barTall() flex-shrink=0 box-sizing="border-box" padding="0 16px" gap=8 align-items="center" background-color="panel" border-bottom-style="solid" border-bottom-width=1 border-bottom-color="rule":
-      Key(label="一覧", on=close, id="back")
-      text work.name role="heading" aria-level=1 font-size=17 font-weight=700 color="ink" padding="0 12px 0 8px" white-space="nowrap"
-      scroll flex=1 min-width=0 overflow-x="auto" overflow-y="hidden":
-        row gap=6 align-items="center" height=barTall():
-          for one in keptCharts(work) key=one.id:
-            Key(label=one.name, on=show(one.id), id=`chart-${one.id}`, chosen=(one.id == chart.id))
-          Key(label="図を足す", on=openNewChart, id="add-chart")
-      Key(label="取り消し", on=undo, id="undo", off=!undoable)
-      Key(label="やり直し", on=redo, id="redo", off=!redoable)
-      Key(label="設定", on=openSettings, id="settings")
-      Key(label="書き出し", on=openExport, id="export")
+    // 窓を細くした時は、帯ごと横に動かせる
+    scroll width="100%" height=barTall() flex-shrink=0 overflow-x="auto" overflow-y="hidden" box-sizing="border-box" background-color="panel" border-bottom-style="solid" border-bottom-width=1 border-bottom-color="rule":
+      row min-width="100%" height="100%" box-sizing="border-box" padding="0 16px" gap=8 align-items="center":
+        Key(label="一覧", on=close, id="back")
+        text work.name role="heading" aria-level=1 font-size=17 font-weight=700 color="ink" padding="0 12px 0 8px" white-space="nowrap"
+        scroll flex=1 min-width=120 overflow-x="auto" overflow-y="hidden":
+          row gap=6 align-items="center" height=barTall():
+            for one in keptCharts(work) key=one.id:
+              Key(label=one.name, on=show(one.id), id=`chart-${one.id}`, chosen=(one.id == chart.id))
+            Key(label="図を足す", on=openNewChart, id="add-chart")
+        Key(label="取り消し", on=undo, id="undo", off=!undoable)
+        Key(label="やり直し", on=redo, id="redo", off=!redoable)
+        Key(label="設定", on=openSettings, id="settings")
+        Key(label="書き出し", on=openExport, id="export")
+
+// 目数の合わない段の数。触れるたびに、次の段を見せる
+component NoticeKey(count: number, on: action()):
+  view:
+    button aria-label=`目数の合わない段が${count}段。次の段を見る` press=on testId="next-notice" width=46 height=44 box-sizing="border-box" border-radius="radius.key" background-color="alert.wash" border-style="solid" border-width=1 border-color="alert" class=Pressable:
+      text `! ${count}` font-size=15 font-weight=600 color="alert" font-variant-numeric="tabular-nums"
 
 // 図のまわりの余白に収まる、縦に細い形。図に重ならないようにする
 component ZoomKeys(zoom: number, on: action(number), whole: action()):
   view:
-    column position="absolute" left=10 bottom=16 width=46 box-sizing="border-box" border-radius="radius.key" background-color="panel" border-style="solid" border-width=1 border-color="rule" overflow="hidden":
+    column width=46 box-sizing="border-box" border-radius="radius.key" background-color="panel" border-style="solid" border-width=1 border-color="rule" overflow="hidden":
       ZoomKey(label="広げる", mark="+", on=on(1.25), id="zoom-in")
-      button aria-label="全体を見る" press=whole testId="zoom-whole" width=44 height=44 background-color="panel" display="flex" align-items="center" justify-content="center":
+      button aria-label="全体を見る" press=whole testId="zoom-whole" width=44 height=44 background-color="panel" class=Pressable:
         text `${round(zoom * 100)}%` font-size=12 color="ink" testId="zoom"
       ZoomKey(label="縮める", mark="−", on=on(0.8), id="zoom-out")
 
 component ZoomKey(label: string, mark: string, on: action(), id: string):
   view:
-    button aria-label=label press=on testId=id width=44 height=44 background-color="panel" display="flex" align-items="center" justify-content="center":
+    button aria-label=label press=on testId=id width=44 height=44 background-color="panel" class=Pressable:
       text mark font-size=20 color="ink"

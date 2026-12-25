@@ -26,6 +26,10 @@ case $1 in
     swap ui/controls.contract ' navigationPresentation="modal"' ''
     # ペンの面のような自作の部品と、スイッチは、Linux では一緒に使えない。スイッチは絵だけにする
     swap ui/controls.contract 'input type="checkbox" switch checked=value change=on aria-label=label testId=id' 'box width=51 height=31 border-radius=16 background-color=(value ? "chosen" : "rule.strong")'
+    # Linux 版は、押している間の見た目を断る
+    swap ui/controls.contract '
+  :active:
+    opacity=0.55' ''
     # Linux 版は、窓の大きさを聞けない。画像と同じ大きさだと答えておく
     swap screens/editor.contract 'resource screen = exactViewport() as shape Screen' "derive screen = Screen(width=${size%x*}, height=${size#*x})"
     # Linux 版は、時計だけを聞くこともできない。作り直した時刻だと答えておく

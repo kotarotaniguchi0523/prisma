@@ -6,7 +6,7 @@ use { Remedy, noticeWords } from "../chart/remedy.contract"
 use { Doing } from "./doing.contract"
 use { tintOf } from "./chart.contract"
 use { Glyph } from "./palette.contract"
-use { Key, MainKey, Stepper, Quiet, Problem, panelTall } from "./controls.contract"
+use { Key, MainKey, Stepper, Quiet, Problem, Raised, panelTall } from "./controls.contract"
 use { Edit, refusalOf, settle } from "../chart/edit.contract"
 use { waitingCells } from "../chart/placement.contract"
 
@@ -17,7 +17,7 @@ component Panel(title: string):
   view:
     column min-height=panelTall() flex-shrink=0 box-sizing="border-box" padding="12px 24px" gap=10 background-color="panel" border-top-style="solid" border-top-width=1 border-top-color="rule" justify-content="center":
       if title != "":
-        text title role="heading" aria-level=2 font-size=15 font-weight=600 color="ink"
+        text title role="heading" aria-level=2 testId="panel-title" font-size=15 font-weight=600 color="ink"
       children
 
 component SymbolPanel(symbol: Symbol):
@@ -173,7 +173,7 @@ component NoticePanel(number: number, notices: Notice[], remedies: Remedy[], app
     Panel(title=`${number}段め: ${notices.map(n => noticeWords(n)).join("")}`):
       row gap=8 align-items="center":
         for remedy, i in remedies key=remedy.name:
-          button aria-label=remedy.name press=apply(remedy) testId=`remedy-${i}` min-height=56 box-sizing="border-box" padding="6px 14px" gap=10 border-radius="radius.key" background-color="panel.raised" border-style="solid" border-width=1 border-color="rule" flex-direction="row" display="flex" align-items="center":
+          button aria-label=remedy.name press=apply(remedy) testId=`remedy-${i}` min-height=56 padding="6px 14px" gap=10 class=Raised:
             Glyph(symbol=remedy.symbol, size=32)
             column align-items="flex-start":
               text remedy.name font-size=15 color="ink"
