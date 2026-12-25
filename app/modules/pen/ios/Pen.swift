@@ -97,7 +97,12 @@ private final class PenSurface: UIView, PKCanvasViewDelegate, UIPencilInteractio
   var report: ((PenSignal) -> Void)?
   // なぞっている途中に段が増減したり、拡大したりしたら、もう通った点も、同じマスの上に残す
   var corner = CGAffineTransform.identity {
-    didSet { if corner != oldValue { stroke.shift(by: oldValue.inverted().concatenating(corner)) } }
+    didSet {
+      guard corner != oldValue else { return }
+      let change = oldValue.inverted().concatenating(corner)
+      stroke.shift(by: change)
+      penPoint = penPoint?.applying(change)
+    }
   }
   var cell = CGSize.zero
   // 描いている途中に道具を入れ替えると、線が切れるかもしれない。変わった時だけ入れ替える

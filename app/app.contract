@@ -427,6 +427,7 @@ component App:
     trail
     follow
     trace
+    isTracing
     viewing
     putViewing
     stepHistory

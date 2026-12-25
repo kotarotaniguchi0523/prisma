@@ -92,6 +92,7 @@ component ChartEditor:
     trail: At[]
     follow: action(At[])
     trace: action(At[])
+    isTracing: bool
     viewing: Viewing
     putViewing: action(Viewing)
     stepHistory: action(number)
@@ -182,7 +183,8 @@ component ChartEditor:
     putWork(work with { yarns: work.yarns.concat(nextYarn(work.yarns)) })
   // 段の文章が長いと欄が高くなり、選んだ段が下に隠れることがある
   action pickRow(number: number, row: number):
-    scrollIntoView(numberId(row), block="nearest", inline="nearest")
+    if !isTracing:
+      scrollIntoView(numberId(row), block="nearest", inline="nearest")
     if busy:
       // 直している間の注意は、すぐに変わるので見せない
       start(Doing.RowPicked(row))
