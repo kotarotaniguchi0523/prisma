@@ -14,7 +14,7 @@ Exact は毎日変わるので、Linux で確かめたのと同じ版に合わ�
 ```sh
 git clone https://github.com/expo/exact.git
 cd exact
-git checkout 2de4ead9c54837259ff7e7c0817cceb2e3bc860c
+git checkout f5210e1160879730fafbbaaac0b2017db17eb9ec
 bun install --frozen-lockfile
 cargo install --locked --path cli
 rustup target add aarch64-apple-ios-sim aarch64-apple-ios

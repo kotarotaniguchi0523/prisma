@@ -4,7 +4,10 @@
 import random,sys,subprocess,tempfile,shutil,re,os
 seed=int(sys.argv[1]); n=int(sys.argv[2]); random.seed(seed)
 W,H=16,8
-d=tempfile.mkdtemp(); src=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+d=tempfile.mkdtemp()
+# 残った exact を止めてから、写しを消す
+def done(): subprocess.run('exact close',shell=True,cwd=d,capture_output=True); shutil.rmtree(d)
+src=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 for x in ('chart','modules'): shutil.copytree(f'{src}/app/{x}',f'{d}/{x}')
 for x in ('app.json','app.forma'): shutil.copy(f'{src}/app/{x}',d)
 used={}
@@ -90,7 +93,7 @@ if len(sys.argv)>3:
     for i,m in enumerate(re.findall(r'expected text "dump" to be "\d+", got Some\("(.*?)"\)',o)):
         if m!=last: print(taps[i],'\n    ',m)
         last=m
-    shutil.rmtree(d); sys.exit()
+    done(); sys.exit()
 o=subprocess.run('timeout 100 exact test',shell=True,cwd=d,capture_output=True,text=True); o=o.stdout+o.stderr
 print(re.findall(r'\d+ tests.*',o)[:1]); 
 if 'refused' in o: print(o[:1500])
@@ -98,4 +101,4 @@ seen=set()
 for m in re.finditer(r'  (\d+-\d+): expected text "(\w+)" to be "[^"]*", got Some\("(.*?)"\)\n.*?\n  actual    (.*?) -> ',o):
     if m[1] in seen: continue
     seen.add(m[1]); print(m[1],m[2],m[3][:420]); print('    ',re.sub(r'press fix; ','',m[4])[:330])
-shutil.rmtree(d)
+done()
