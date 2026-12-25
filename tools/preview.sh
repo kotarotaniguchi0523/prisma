@@ -32,7 +32,7 @@ case $1 in
     swap app.contract 'resource clock = exactTime() as shape Clock' "derive clock = Clock(epochAtZero=$(date +%s)000)"
     # Linux 版は、線だけが変わっても描き直さない。見えない文字を一緒に変えて、描き直させる
     swap screens/editor.contract 'path d=preview.dot fill="chosen"' 'path d=preview.dot fill="chosen"
-                      text `${preview.touched}${preview.line}` position="absolute" width=1 height=1 overflow="hidden" font-size=1 color="transparent"'
+                      text `${preview.touched.slice(0, 20)}${preview.line.length}` position="absolute" width=1 height=1 overflow="hidden" font-size=1 color="transparent"'
     # DARK=1 なら、暗い画面の色だけで作る
     if [ -n "${DARK:-}" ]; then sed -i -E 's/light-dark\([^,]+, *([^)]+)\)/light-dark(\1, \1)/' "$work/app/app.forma"; fi
     cd "$work/app" && CARGO_PROFILE_DEV_OPT_LEVEL=2 "$exact" dev linux --once | sed -n 's/^Run //p' > "$work/program"
