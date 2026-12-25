@@ -17,14 +17,16 @@ use { pen-canvas } from "local/pen"
 
 // 編集画面。上に作品と図、左に道具、中央に編み図、下に選んだものの欄
 
-type Screen = { width: number, height: number }
+type Screen = { width: number, height: number, prefersReducedMotion: bool }
 // 図のまわりの余白。段と目の数字も、ここに収まる
 fn aroundWide() -> number = 128
 fn aroundTall() -> number = 96
+// 幅の狭い画面では、下の欄が高くなって図に重なる。その分も、図を上へ動かせるようにしておく
+fn panelOver(screen: Screen) -> number = screen.width < 1100 ? 72 : 0
 // 縦向きでは、記号を1列に並べて、編み図を広く見せる
 fn isNarrow(screen: Screen) -> bool = screen.width < 900
 // 道具と欄を除いた所に、図の全体が収まる倍率
-fn wholeZoom(fabric: Fabric, ratio: number, screen: Screen) -> number = max(0.03, min(1, floor(100 * zoomToFit(fabric, ratio, screen.width - toolsWide() - paletteWide(isNarrow(screen)) - aroundWide() - 24, screen.height - barTall() - panelTall() - aroundTall() - 8)) / 100))
+fn wholeZoom(fabric: Fabric, ratio: number, screen: Screen) -> number = max(0.03, min(1, floor(100 * zoomToFit(fabric, ratio, screen.width - toolsWide() - paletteWide(isNarrow(screen)) - aroundWide() - 24, screen.height - barTall() - panelTall() - panelOver(screen) - aroundTall() - 8)) / 100))
 
 // 選んだ記号と糸は、図を切り替えても変えない。していること、入れかけの端の数字、倍率は、図ごとに覚えておく
 component Editor(id: string):
@@ -93,6 +95,7 @@ component ChartEditor:
     putViewing: action(Viewing)
     stepHistory: action(number)
     isChanging: bool
+    canWait: bool
     turnedBack: Band[]
   // 移す所や写す所に置けなかった理由
   state placeProblem = ""
@@ -289,9 +292,10 @@ component ChartEditor:
   action place(cells: At[]):
     match landingOf(held, cells).at(0):
       case some(landing)
-        let problem = refusalOf(fabric, landing.edit)
+        let refusal = refusalOf(fabric, landing.edit)
+        let problem = refusal == "" && busy && !canWait ? "前の直しが終わるまで、少し待ってください。" : refusal
         placeProblem = problem
-        if problem == "" && !busy:
+        if problem == "":
           turn(Doing.Enclosed(landing.block))
           editFabric(landing.edit)
       case none
@@ -308,6 +312,9 @@ component ChartEditor:
           ToolKey(label="下書き", chosen=tool == Tool.Sketch, on=start(Doing.Sketching), id="tool-sketch", d="M4 20L5 15L16 4L20 8L9 19ZM14 6L18 10")
           ToolKey(label="囲む", chosen=tool == Tool.Range, on=start(Doing.Enclosing), id="tool-range", d="M4 8V4H8M16 4H20V8M20 16V20H16M8 20H4V16")
           ToolKey(label="端", chosen=tool == Tool.EdgeShape, on=start(Doing.Shaping(Side.Right)), id="tool-edge", d="M6 21V12H9V8H12V4H18", waits=!locked && !(drafts.now.right.isEmpty() && drafts.now.left.isEmpty()))
+          // ペン先のまわりの道具を、指でしまう
+          if !summoned.isEmpty():
+            ToolKey(label="閉じる", chosen=false, on=dismiss, id="ring-close", d="M7 7L17 17M17 7L7 17")
         // ほかの道具の間も出しておく。隠すと、そのたびに編み図が横に動く
         if tool == Tool.Yarns:
           YarnPalette(narrow=isNarrow(screen), yarns=work.yarns, yarn=yarn, on=pickYarn, add=addYarn)
@@ -317,14 +324,14 @@ component ChartEditor:
           box flex=1 min-height=0 position="relative":
             scroll width="100%" height="100%" overflow-x="auto" overflow-y="auto":
               // 図が小さい時は真ん中に、大きい時は端から見えるようにする
-              box min-width="100%" min-height="100%" width=sheetWide(sheet) + aroundWide() height=sheetTall(sheet) + aroundTall() display="flex" align-items="center" justify-content="center":
+              box min-width="100%" min-height="100%" width=sheetWide(sheet) + aroundWide() height=sheetTall(sheet) + aroundTall() + panelOver(screen) padding=`0 0 ${panelOver(screen)}px` box-sizing="border-box" display="flex" align-items="center" justify-content="center":
                 box position="relative" width=sheetWide(sheet) height=sheetTall(sheet) flex-shrink=0:
                   ChartSheet(fabric=fabric, sheet=sheet, yarns=work.yarns, marks=work.marks)
                   svg style=Over(sheet):
                     path d=selected fill="chosen" fill-opacity=0.16 stroke="chosen" stroke-width=2
                   box style=Over(sheet) pointer-events="none":
-                    for band in turnedBack key=band.nth:
-                      box id="changed-rows" testId="changed-rows" position="absolute" left=-1 * aroundWide() / 2 top=topOf(sheet, band.first + band.count - 1) width=sheetWide(sheet) + aroundWide() height=band.count * sheet.tall background-color="chosen" opacity=0 animation="fade-out 500ms ease-out"
+                    for band in turnedBack.filter(b => b.work == work.id && b.chart == chart.id) key=band.nth:
+                      box id="changed-rows" testId="changed-rows" position="absolute" left=-1 * aroundWide() / 2 top=topOf(sheet, band.first + band.count - 1) width=sheetWide(sheet) + aroundWide() height=band.count * sheet.tall background-color="chosen" opacity=(screen.prefersReducedMotion ? 0.16 : 0) animation="fade-out 500ms ease-out"
                   // ペンが動くたびに変わる。部品にしたり、ほかの物と並べたりすると、編み図も全部描き直しになる
                   box style=Over(sheet):
                     for preview in [previewOf(sheet, fabric, held, symbol, yarn, trail)] key=0:
@@ -355,13 +362,10 @@ component ChartEditor:
               for at in trail.slice(-1) key=0:
                 box height=32 padding="0 12px" border-radius="radius.key" background-color="panel" border-style="solid" border-width=1 border-color="rule" display="flex" align-items="center":
                   text penWords(fabric, held, trail, at) testId="pen-place" font-size=15 color="ink" white-space="nowrap" font-variant-numeric="tabular-nums"
-            if !summoned.isEmpty():
-              box position="absolute" left=10 top=52:
-                Key(label="閉じる", on=dismiss, id="ring-close")
             if isBrokenChart:
               box position="absolute" inset=0 display="flex" align-items="center" justify-content="center" testId="broken-chart":
                 Problem(words="この図を読めませんでした。中身は、そのまま残してあります。")
-            column position="absolute" left=10 bottom=16 gap=8:
+            column position="absolute" left=10 bottom=16 + panelOver(screen) gap=8:
               if !noticed.isEmpty():
                 NoticeKey(count=noticed.length, on=showNextNotice)
               ZoomKeys(zoom=zoom, on=zoomBy, whole=showWhole)

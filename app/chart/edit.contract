@@ -216,12 +216,14 @@ fn strokeOf(edit: Edit) -> At[] = match edit {
   case Dye(cells, yarn) => cells,
   case _ => [],
 }
-// ペンでなぞった直しか
-fn isStroke(edit: Edit) -> bool = match edit {
+// 段と目の場所を変えない直しか。前の直しを待ってからでも、同じ所に行える
+fn keepsCells(edit: Edit) -> bool = match edit {
   case Draw(cells, symbol) => true,
   case Dye(cells, yarn) => true,
   case Put(targets) => true,
   case Stain(targets, yarn) => true,
+  case Move(block, to) => true,
+  case Copy(block, to) => true,
   case _ => false,
 }
 
@@ -244,8 +246,9 @@ fn overlapping(fabric: Fabric, block: Block, to: At) -> bool:
   let marks = fabric.rows.slice(to.row - 1, to.row - 1 + block.rows).map(r => r.marks)
   let all = marks.flat()
   let kinds = marks.map(m => m.join(" "))
-  // 同じ模様の段がなく、1模様より幅が狭ければ、重なりようがない。ペンが動くたびに調べるので、先に答える
-  (distinct(all).length < all.length || fabric.repeats.some(r => block.columns > r.columns)) && range(kinds.length).filter(v => kinds.at(v) != some("") && kinds.indexOf(kinds.at(v) ?? "") == v).some(v => twiceIn(runsAt(fabric, to.row + v, to.column, block.columns).filter(r => r.mark >= 10000), all))
+  // 同じ模様の段がなく、どの模様も囲みより狭くなければ、重なりようがない。ペンが動くたびに調べるので、先に答える
+  let repeats = distinct(all.map(m => repeatIn(m)))
+  (distinct(all).length < all.length || fabric.repeats.some(r => repeats.includes(r.id) && block.columns > r.columns)) && range(kinds.length).filter(v => kinds.at(v) != some("") && kinds.indexOf(kinds.at(v) ?? "") == v).some(v => twiceIn(runsAt(fabric, to.row + v, to.column, block.columns).filter(r => r.mark >= 10000), all))
 fn twiceIn(runs: Run[], marks: number[]) -> bool = distinct(runs.map(r => r.mark)).some(mark => marks.filter(m => m == mark).length > 1) || runs.some((r, i) => runs.slice(0, i).some(e => e.mark == r.mark && e.first <= r.last && e.last >= r.first))
 
 // === 編まずに残す ===

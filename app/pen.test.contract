@@ -317,10 +317,25 @@ test "取り消すと、戻った段が分かる":
   tap "undo"
   expect tree has "changed-rows"
 
-test "直している間に取り消しても、戻った段が分かる":
+test "直している間に取り消しても、戻った段が少しの間だけ光る":
   clock +200
   tap "symbol-裏目"
   emit "pen" traced with "159.5,22"
   tap "undo"
-  clock +1000
+  clock +300
   expect tree has "changed-rows"
+  clock +1000
+  expect tree missing "changed-rows"
+
+test "前の直しを待たずに、続けてつかんで動かせる":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" traced with "159.5,22"
+  clock +1000
+  tap "tool-range"
+  emit "pen" traced with "159.5,22 115.5,22"
+  emit "pen" traced with "159.5,22 115.5,22"
+  emit "pen" traced with "115.5,22 71.5,22"
+  clock +1000
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 表目×2、裏目、表目"

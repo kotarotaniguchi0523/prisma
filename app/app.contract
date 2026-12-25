@@ -1,4 +1,4 @@
-use { Edit, Job, started, advanced, finished, isStroke, strokeOf, result } from "./chart/edit.contract"
+use { Edit, Job, started, advanced, finished, keepsCells, strokeOf, result } from "./chart/edit.contract"
 use { Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCanvas, isSame, stepped, newWork, nextChartId, nextWorkId, ownerOf, changedRows, Band, shownChart, withCanvas, withChart, withNewChart, withWork } from "./chart/work.contract"
 use { samples } from "./chart/samples.contract"
 use { isStuck, settledTries } from "./chart/fabric.contract"
@@ -39,7 +39,7 @@ fn untried() -> Tries = Tries(working=0, reading=0, writing=0, printing=0)
 type Clock = { epochAtZero: number }
 
 fn isWorkingOn(working: Working?, work: number, chart: number) -> bool = match working { case some(w) => w.work == work && w.chart.id == chart, case none => false }
-fn isDrawing(working: Working?) -> bool = match working { case some(w) => isStroke(w.job.edit), case none => true }
+fn canFollow(working: Working?) -> bool = match working { case some(w) => keepsCells(w.job.edit), case none => true }
 
 component App:
   // 前に残した作品を並べ終わる（open になる）までは、何も作れず、何も書かない
@@ -94,6 +94,8 @@ component App:
   derive isBrokenChart = broken.some(c => isSame(c, canvas))
   derive isOccupied = working != none || !waiting.isEmpty() || library != "open"
   derive busy = isOccupied || !isLoaded
+  // いまの直しの後に、なぞった線や、囲みを置く直しを続けられるか
+  derive canWait = isLoaded && canFollow(working)
   // 開いている図を、いま直しているか
   derive isChanging = isLoaded && (isWorkingOn(working, openId, chart.id) || waiting.some(w => isSame(w.canvas, canvas)))
   derive needsReading = reading != none || !unread(work, canvases, broken).isEmpty()
@@ -116,9 +118,9 @@ component App:
     if isOccupied && isLoaded:
       wait(Ask.Step(by))
     else:
-      stepOn(canvas, by)
+      stepOn(canvas, by, true)
   // 戻った段が画面の外にあると、何も起きなかったように見える。見える所まで動かして、少しの間だけ色を付ける
-  action stepOn(own: Canvas, by: number):
+  action stepOn(own: Canvas, by: number, moves: bool):
     let isShown = isSame(own, canvas)
     let next = stepped(own, by)
     if next != own:
@@ -126,7 +128,10 @@ component App:
       canvases = withCanvas(canvases, next)
       if isShown:
         turnedBack = changedRows(own, by, (turnedBack.at(0)?.nth ?? 0) + 1)
-        scrollIntoView("changed-rows", block="nearest", inline="nearest")
+        if moves:
+          scrollIntoView("changed-rows", block="nearest", inline="nearest")
+  action forgetTurned:
+    turnedBack = []
   action wait(ask: Ask):
     waiting = waiting.concat([Waiting(ask=ask, canvas=emptyCanvas(openId, chart.id))])
   action eraseWork:
@@ -291,7 +296,6 @@ component App:
   // 図が画面より大きい時は、編み始めの右下から見せる。設定などから戻った時は、見ていた所のままにする
   action showStart:
     shownFromStart = viewed
-    turnedBack = []
     scrollIntoView("chart-start", block="end", inline="end")
   action follow(cells: At[]):
     trail = cells
@@ -324,12 +328,12 @@ component App:
           canvases = canvases.concat([canvasOf(next.work, next.chart.id, fabric) with { isSaved: false }])
     else:
       working = some(next)
-  // 前の直しが終わるまでは、次の直しを始めない。続けて素早く描いた線だけは、順番に待たせる
+  // 前の直しが終わるまでは、次の直しを始めない。続けて素早く描いた線と、囲みを置く直しだけは、順番に待たせる
   action editFabric(edit: Edit):
     if !busy:
       start(workingOn(edit, canvas.now.fabric, openId, chart))
     else:
-      if isLoaded && isStroke(edit) && isDrawing(working):
+      if canWait && keepsCells(edit):
         wait(Ask.Redraw(edit))
       else:
         trail = []
@@ -343,7 +347,8 @@ component App:
           case Redraw(edit)
             start(workingOn(edit, own.now.fabric, own.work, owner.charts.find(c => c.id == own.chart) ?? shownChart(owner)))
           case Step(by)
-            stepOn(own, by)
+            // ペンでなぞっている間に図を動かすと、線が飛ぶ
+            stepOn(own, by, trail.isEmpty())
       case none
         waiting = []
   // 新しい図 added を、編み地 fabric を edit で直した形で足す。開いた時は、doing から始める
@@ -387,6 +392,8 @@ component App:
     after(saving.pace == "now" ? 1 : 500, saveNext)
   task releaseSoon when saving.writing == none && !isOccupied && canvases.some(c => c.work != openId && isWritten(ownerOf(works, c), c)):
     after(1, releaseCanvases)
+  task dimSoon when !turnedBack.isEmpty() key=turnedBack.at(0)?.nth ?? 0:
+    after(600, forgetTurned)
   // 新しい図は、段がそろってから見せる
   task placeAtStart when !busy && top(nav).name == "work" && shownFromStart != viewed:
     after(50, showStart)
@@ -411,6 +418,7 @@ component App:
     putViewing
     stepHistory
     turnedBack
+    canWait
     isChanging
     putWork
     putCanvas

@@ -72,10 +72,10 @@ fn redone(canvas: Canvas) -> Canvas = match canvas.future.at(0) {
 
 // 1つ取り消すか、やり直すと、中身が変わる段。上の段がなくなるだけなら、残ったいちばん上の段。
 // nth は、同じ段が続けて変わっても、もう一度光らせるための番号
-type Band = { first: number, count: number, nth: number }
+type Band = { work: number, chart: number, first: number, count: number, nth: number }
 fn changedRows(canvas: Canvas, by: number, nth: number) -> Band[]:
   let changes = by < 0 ? canvas.past : canvas.future
-  changes.slice(0, 1).filter(c => c.count + c.rows.length > 0).map(c => Band(first=min(c.at + 1, canvas.now.fabric.rows.length - c.count + c.rows.length), count=max(1, c.rows.length), nth=nth))
+  changes.slice(0, 1).filter(c => c.count + c.rows.length > 0).map(c => Band(work=canvas.work, chart=canvas.chart, first=min(c.at + 1, canvas.now.fabric.rows.length - c.count + c.rows.length), count=max(1, c.rows.length), nth=nth))
 
 // from を、いまの版 now から取り戻すための Change
 fn changeTo(from: Version, now: Version) -> Change:
