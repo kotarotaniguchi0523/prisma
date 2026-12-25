@@ -1,11 +1,12 @@
 # 記号をでたらめに置き、注意の案（ここから何目減らす、増やす）を順に押して、注意がなくなるかを見る。
 #   python3 tools/steps-random.py 種 本数 [何本めか]    3つめを書くと、その1本を1手ずつ見せる
 # 開き直した後と、左右を2回反転した後が、元と同じかも見る
-import random,sys,subprocess,tempfile,shutil,re,os
+import atexit,random,sys,subprocess,tempfile,shutil,re,os
 seed=int(sys.argv[1]); n=int(sys.argv[2]); random.seed(seed)
 W,H=16,8
 d=tempfile.mkdtemp()
 # 残った exact を止めてから、写しを消す
+@atexit.register
 def done(): subprocess.run('exact close',shell=True,cwd=d,capture_output=True); shutil.rmtree(d)
 src=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 for x in ('chart','modules'): shutil.copytree(f'{src}/app/{x}',f'{d}/{x}')
@@ -93,7 +94,7 @@ if len(sys.argv)>3:
     for i,m in enumerate(re.findall(r'expected text "dump" to be "\d+", got Some\("(.*?)"\)',o)):
         if m!=last: print(taps[i],'\n    ',m)
         last=m
-    done(); sys.exit()
+    sys.exit()
 o=subprocess.run('timeout 100 exact test',shell=True,cwd=d,capture_output=True,text=True); o=o.stdout+o.stderr
 print(re.findall(r'\d+ tests.*',o)[:1]); 
 if 'refused' in o: print(o[:1500])
@@ -101,4 +102,3 @@ seen=set()
 for m in re.finditer(r'  (\d+-\d+): expected text "(\w+)" to be "[^"]*", got Some\("(.*?)"\)\n.*?\n  actual    (.*?) -> ',o):
     if m[1] in seen: continue
     seen.add(m[1]); print(m[1],m[2],m[3][:420]); print('    ',re.sub(r'press fix; ','',m[4])[:330])
-done()

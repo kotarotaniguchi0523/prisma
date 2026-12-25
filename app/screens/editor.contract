@@ -178,7 +178,7 @@ component ChartEditor:
   action showNextNotice:
     let shown = numberOf(fabric.rows, seenRow)
     let next = noticed.find(n => n > shown) ?? (noticed.at(0) ?? 0)
-    match fabric.rows.at(max(0, next - 1)):
+    match rowAt(fabric.rows, next - 1).at(0):
       case some(row)
         if !busy:
           seenRow = row.id
@@ -434,7 +434,7 @@ component NoticeKey(count: number, on: action()):
 component ZoomKeys(zoom: number, on: action(number), whole: action()):
   view:
     column width=46 box-sizing="border-box" border-radius="radius.key" background-color="panel" border-style="solid" border-width=1 border-color="rule" overflow="hidden":
-      ZoomKey(label="広げる", mark="+", on=on(1.25), id="zoom-in", keys="Mod+=")
+      ZoomKey(label="広げる", mark="+", on=on(1.25), id="zoom-in", keys="Mod+= Mod+Plus Mod+Shift+Plus")
       button aria-label="全体を見る" aria-keyshortcuts="Mod+0" press=whole testId="zoom-whole" width=44 height=44 background-color="panel" class=Pressable:
         text `${round(zoom * 100)}%` font-size=12 color="ink" testId="zoom"
       ZoomKey(label="縮める", mark="−", on=on(0.8), id="zoom-out", keys="Mod+-")

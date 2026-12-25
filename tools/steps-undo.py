@@ -1,7 +1,7 @@
 # 減らし目を描いて、案で列を空け、また元の記号に戻した時に、図が元と同じになるかを見る。
 #   python3 tools/steps-undo.py 種 本数
 # 編み地は、表目、裏目、ガーター、2目ゴム、ねじりゴム、ゴムの上の表目、交差のある図
-import os,random,sys,subprocess,tempfile,shutil,re
+import atexit,os,random,sys,subprocess,tempfile,shutil,re
 seed=int(sys.argv[1]); n=int(sys.argv[2]); random.seed(seed); W=20;H=7
 def pat(name,r,c):
     k,p='Knit','Purl'
@@ -15,6 +15,7 @@ def pat(name,r,c):
     if name=='gutter': return p if c in(1,2,7,8,13,14,19,20) else k
 d=tempfile.mkdtemp()
 # 残った exact を止めてから、写しを消す
+@atexit.register
 def done(): subprocess.run('exact close',shell=True,cwd=d,capture_output=True); shutil.rmtree(d)
 src=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 for x in ('chart','modules'): shutil.copytree(f'{src}/app/{x}',f'{d}/{x}')
@@ -97,4 +98,3 @@ o=subprocess.run('timeout 100 exact test',shell=True,cwd=d,capture_output=True,t
 print(re.findall(r'\d+ tests.*',o)[:1]); 
 if 'refused' in o: print(o[:1200])
 for m in re.finditer(r'  (\d+-\d+-\S+): expected text "(\w+)" to be "[^"]*", got Some\("(.*?)"\)',o): print(m[1],m[2],m[3])
-done()

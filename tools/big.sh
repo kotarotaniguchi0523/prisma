@@ -6,7 +6,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 columns=$1; rows=$2; shift 2
-folder=$(mktemp -d); trap 'exact close >/dev/null 2>&1 || true; cd /; rm -r "$folder"' EXIT
+folder=$(mktemp -d); trap '(cd "$folder" && exact close) >/dev/null 2>&1 || true; cd /; rm -r "$folder"' EXIT
 cp -r "$here/app/chart" "$here/app/app.json" "$here/app/app.forma" "$folder"; cp -r "$here/app/modules" "$folder"; cd "$folder"
 # 小さい見本の確かめは、ここでは要らない。複数行の物は残る
 sed -i '/^assert .*[^[]$/d' chart/*.contract
