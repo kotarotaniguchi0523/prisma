@@ -34,6 +34,12 @@ case $1 in
     swap ui/controls.contract ' aria-keyshortcuts=keys' ''
     swap screens/editor.contract ' aria-keyshortcuts=keys' ''
     swap screens/editor.contract ' aria-keyshortcuts="Mod+0"' ''
+    # Linux 版は、動きを付けられない。色を付けたままにする
+    swap screens/editor.contract 'opacity=0 animation="fade-out 500ms ease-out"' 'opacity=0.16'
+    swap screens/editor.contract 'keyframes fade-out:
+  from, 60% opacity=0.16
+  to opacity=0
+' ''
     # Linux 版は、窓の大きさを聞けない。画像と同じ大きさだと答えておく
     swap screens/editor.contract 'resource screen = exactViewport() as shape Screen' "derive screen = Screen(width=${size%x*}, height=${size#*x})"
     # Linux 版は、時計だけを聞くこともできない。作り直した時刻だと答えておく

@@ -120,9 +120,10 @@ component App:
   // 戻った段が画面の外にあると、何も起きなかったように見える。見える所まで動かして、少しの間だけ色を付ける
   action stepOn(own: Canvas, by: number):
     let isShown = isSame(own, canvas)
-    if stepped(own, by) != own:
+    let next = stepped(own, by)
+    if next != own:
       keep(own.work)
-      canvases = withCanvas(canvases, stepped(own, by))
+      canvases = withCanvas(canvases, next)
       if isShown:
         turnedBack = changedRows(own, by, (turnedBack.at(0)?.nth ?? 0) + 1)
         scrollIntoView("changed-rows", block="nearest", inline="nearest")

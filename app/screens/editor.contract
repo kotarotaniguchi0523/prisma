@@ -1,10 +1,10 @@
 use { Symbol, nameOf } from "../chart/symbol.contract"
 use { Row, noticedRows, noticesAt, noticesOf, numberOf, rowAt } from "../chart/fabric.contract"
-use { At, Block, Edge, Fabric, Side, Step, Stage, sideNear, withDropMoved, withStep } from "../chart/shape.contract"
-use { Edit, Shaping, blockOf, cornerOf, insertAbove, removeAt, refusalOf, shapeRefusal, shapeTo } from "../chart/edit.contract"
+use { At, Edge, Fabric, Side, Step, Stage, withStep } from "../chart/shape.contract"
+use { Edit, Shaping, blockOf, insertAbove, removeAt, refusalOf, shapeRefusal, shapeTo } from "../chart/edit.contract"
 use { Band, Canvas, Chart, Work, nextYarn, edited, keptCharts, baseYarn } from "../chart/work.contract"
 use { Sheet, blockBox, cellsAlong, rowBox, sheetOf, sheetTall, sheetWide, topOf, leftOf, cutRight, cutLeft, zoomToFit } from "../chart/draw.contract"
-use { Doing, Draft, Tool, Viewing, heldIn, turnedTo, released, isTorn, landingOf, Recent, draftStages, drafted, emptyDrafts, redrafted, undrafted, firstRecent, withRecent, toolOf, heldYarn, pickedRow, withStages } from "../ui/doing.contract"
+use { Doing, Draft, Tool, Viewing, heldIn, turnedTo, released, isTorn, landingOf, Recent, draftStages, drafted, draggedDraft, emptyDrafts, redrafted, undrafted, firstRecent, withRecent, toolOf, heldYarn, pickedRow, withStages } from "../ui/doing.contract"
 use { Remedy, noticeWords, remedies } from "../chart/remedy.contract"
 use { Preview, blockPreview, cellsPreview, dyePreview, landingPreview, symbolPreview } from "../chart/preview.contract"
 use { stitchAt } from "../chart/placement.contract"
@@ -118,7 +118,7 @@ component ChartEditor:
   derive lastDraft = isDrafting ? drafts.past.at(-1) : none
   derive nextDraft = isDrafting ? drafts.future.at(0) : none
   derive dye = work.yarns.find(y => y.id == yarn) ?? baseYarn()
-  derive cut = shapeTo(fabric, drafts.now.right, drafts.now.left, drafts.now.keep)
+  derive cut = cutOf(fabric, drafts.now)
   derive selected = match doing {
     case Enclosed(block) => blockBox(sheet, block),
     case Placing(block, copying) => blockBox(sheet, block),
@@ -246,15 +246,13 @@ component ChartEditor:
         case Enclosing
           turn(Doing.Enclosed(blockOf(cells)))
         case Enclosed(block)
-          if landingOf(held, cells).isEmpty():
-            turn(Doing.Enclosed(blockOf(cells)))
-          else:
-            place(cells)
+          place(cells)
         case Sketching
           dismiss()
         case Shaping(side)
+          let dragged = draggedDraft(fabric, drafts.now, cut, cells)
           if !locked:
-            putDraft(sideNear(at, fabric.columns, cut.right, cut.left), draggedDraft(fabric, drafts.now, cut, cells))
+            putDraft(dragged.side, dragged.draft)
         case _
           // 切れた記号を1つだけ軽くたたいた時は、描かずに、どうするかを聞く。もう一度たたいたら描く
           if cells.length == 1 && stitchAt(fabric, at)?.torn != none && doing != Doing.TornPicked(at):
@@ -290,16 +288,14 @@ component ChartEditor:
   // 置いた所を囲んだままにして、続けてもう1つ写したり、ずらしたりできるようにする
   action place(cells: At[]):
     match landingOf(held, cells).at(0):
-      case some(landed)
-        let edit = placingEdit(held, landed)
-        let problem = refusalOf(fabric, edit)
+      case some(landing)
+        let problem = refusalOf(fabric, landing.edit)
         placeProblem = problem
-        // もとの所へ戻した時は、何もしない。置き直すと、囲みの端に掛かる記号が切れる
-        if problem == "" && !busy && edit != Edit.Move(landed, cornerOf(landed)):
-          turn(Doing.Enclosed(landed))
-          editFabric(edit)
+        if problem == "" && !busy:
+          turn(Doing.Enclosed(landing.block))
+          editFabric(landing.edit)
       case none
-        dismiss()
+        turn(Doing.Enclosed(blockOf(cells)))
 
   view:
     column width="100%" height="100%":
@@ -317,7 +313,7 @@ component ChartEditor:
           YarnPalette(narrow=isNarrow(screen), yarns=work.yarns, yarn=yarn, on=pickYarn, add=addYarn)
         else:
           SymbolPalette(narrow=isNarrow(screen), chosen=(tool == Tool.Symbols ? some(symbol) : none), on=pickSymbol)
-        column flex=1 min-width=0:
+        column flex=1 min-width=0 position="relative":
           box flex=1 min-height=0 position="relative":
             scroll width="100%" height="100%" overflow-x="auto" overflow-y="auto":
               // 図が小さい時は真ん中に、大きい時は端から見えるようにする
@@ -369,62 +365,52 @@ component ChartEditor:
               if !noticed.isEmpty():
                 NoticeKey(count=noticed.length, on=showNextNotice)
               ZoomKeys(zoom=zoom, on=zoomBy, whole=showWhole)
-          match doing:
-            case Drawing
-              SymbolPanel(symbol=symbol)
-            case Dyeing(chosen)
-              YarnPanel(yarn=dye)
-            case Sketching
-              SketchPanel(erasing=erasing, pick=setErasing, clear=sketched(""), blank=canvas.now.sketch == "")
-            case Enclosing
-              EnclosePanel()
-            case Enclosed(block)
-              BlockPanel(fabric=fabric, block=block, unplaced=placeProblem, go=start, apply=editThen)
-            case Placing(block, copying)
-              PlacePanel(copying=copying, cancel=start(Doing.Enclosed(block)), problem=placeProblem)
-            case RowPicked(id)
-              let number = numberOf(fabric.rows, id)
-              for row in rowAt(fabric.rows, number - 1) key=row.id:
-                RowPanel(row=row, number=number, top=fabric.rows.length, insert=insertAbove(fabric, number), remove=removeAt(fabric, number), move=pickNumber, close=start(held), rest=held, apply=editThen)
-            case Shaping(side)
-              ShapePanel(blank=(drafts.now.right.isEmpty() && drafts.now.left.isEmpty()), side=side, stages=draftStages(drafts.now, side), drops=(side == Side.Right ? cut.right : cut.left).drops, keep=drafts.now.keep, locked=locked, pick=pickSide, setKeep=setKeep(side), add=addStep(side), back=undo, blankBack=lastDraft == none, decide=decideShape, skip=start(Doing.Drawing), problem=shapeRefusal(fabric, cut))
-            case TornPicked(at)
-              TornPanel(name=nameOf(stitchAt(fabric, at)?.torn ?? Symbol.Knit), at=at, go=start, apply=editThen)
-            case Noticed(id)
-              let number = numberOf(fabric.rows, id)
-              NoticePanel(number=number, notices=noticesAt(fabric.rows, number), remedies=remedies(fabric, number), apply=applyRemedy, close=start(Doing.RowPicked(id)))
+          // 欄の場所は、いつも同じ高さだけ取る。中身が多い時は、図の上に重ねて伸ばす。図が動くと、狙ったマスを外すため
+          box height=panelTall() flex-shrink=0
+          box position="absolute" left=0 right=0 bottom=0:
+            match doing:
+              case Drawing
+                SymbolPanel(symbol=symbol)
+              case Dyeing(chosen)
+                YarnPanel(yarn=dye)
+              case Sketching
+                SketchPanel(erasing=erasing, pick=setErasing, clear=sketched(""), blank=canvas.now.sketch == "")
+              case Enclosing
+                EnclosePanel()
+              case Enclosed(block)
+                BlockPanel(fabric=fabric, block=block, unplaced=placeProblem, go=start, apply=editThen)
+              case Placing(block, copying)
+                PlacePanel(copying=copying, cancel=start(Doing.Enclosed(block)), problem=placeProblem)
+              case RowPicked(id)
+                let number = numberOf(fabric.rows, id)
+                for row in rowAt(fabric.rows, number - 1) key=row.id:
+                  RowPanel(row=row, number=number, top=fabric.rows.length, insert=insertAbove(fabric, number), remove=removeAt(fabric, number), move=pickNumber, close=start(held), rest=held, apply=editThen)
+              case Shaping(side)
+                ShapePanel(blank=(drafts.now.right.isEmpty() && drafts.now.left.isEmpty()), side=side, stages=draftStages(drafts.now, side), drops=(side == Side.Right ? cut.right : cut.left).drops, keep=drafts.now.keep, locked=locked, pick=pickSide, setKeep=setKeep(side), add=addStep(side), back=undo, blankBack=lastDraft == none, decide=decideShape, skip=start(Doing.Drawing), problem=shapeRefusal(fabric, cut))
+              case TornPicked(at)
+                TornPanel(name=nameOf(stitchAt(fabric, at)?.torn ?? Symbol.Knit), at=at, go=start, apply=editThen)
+              case Noticed(id)
+                let number = numberOf(fabric.rows, id)
+                NoticePanel(number=number, notices=noticesAt(fabric.rows, number), remedies=remedies(fabric, number), apply=applyRemedy, close=start(Doing.RowPicked(id)))
 
 fn previewOf(sheet: Sheet, fabric: Fabric, doing: Doing, symbol: Symbol, yarn: number, cells: At[]) -> Preview = match toolOf(doing) {
   case Symbols => symbolPreview(sheet, fabric, cells, symbol),
   case Yarns => dyePreview(sheet, fabric, cells, yarn),
-  case Range => match doing {
-    case Placing(block, copying) => landingPreview(sheet, landingOf(doing, cells)),
-    case Enclosed(block) => landingOf(doing, cells).isEmpty() ? blockPreview(sheet, cells) : landingPreview(sheet, landingOf(doing, cells)),
-    case _ => blockPreview(sheet, cells),
-  },
+  case Range => landingOf(doing, cells).isEmpty() ? blockPreview(sheet, cells) : landingPreview(sheet, landingOf(doing, cells).map(l => l.block)),
   case _ => cellsPreview(sheet, cells),
 }
 
-// 囲んだ所を置く直し。landed は、置いた後の囲み
-fn placingEdit(doing: Doing, landed: Block) -> Edit = match doing {
-  case Placing(block, copying) => copying ? Edit.Copy(block, cornerOf(landed)) : Edit.Move(block, cornerOf(landed)),
-  case Enclosed(block) => Edit.Move(block, cornerOf(landed)),
-  case _ => Edit.Move(landed, cornerOf(landed)),
-}
 // ペン先のいる所。囲んでいる間は大きさ、置けない所では、その理由を出す
 fn penWords(fabric: Fabric, doing: Doing, cells: At[], at: At) -> string:
-  let landed = landingOf(doing, cells)
-  let problem = landed.map(b => refusalOf(fabric, placingEdit(doing, b))).join("")
-  problem != "" ? problem : toolOf(doing) == Tool.Range && landed.isEmpty() && cells.length > 1 ? sizeOf(blockOf(cells)) : `${at.row}段 ${at.column}目`
+  let landing = landingOf(doing, cells)
+  let problem = landing.map(l => refusalOf(fabric, l.edit)).join("")
+  problem != "" ? problem : toolOf(doing) == Tool.Range && landing.isEmpty() && cells.length > 1 ? sizeOf(blockOf(cells)) : `${at.row}段 ${at.column}目`
 
-// 端の減らし目を、なぞり始めた段から、いまの段まで上下にずらした数字
-fn draggedDraft(fabric: Fabric, draft: Draft, cut: Shaping, cells: At[]) -> Draft:
-  let from = cells.at(0) ?? At(row=0, column=0)
-  let side = sideNear(from, fabric.columns, cut.right, cut.left)
-  withStages(draft, side, withDropMoved(draftStages(draft, side), side, fabric.rows, from.row, (cells.at(-1) ?? from).row - from.row))
+fn cutOf(fabric: Fabric, draft: Draft) -> Shaping = shapeTo(fabric, draft.right, draft.left, draft.keep)
+// なぞっている間も、減らす段が止まる所を見せる
 fn draggedCut(fabric: Fabric, draft: Draft, cut: Shaping, cells: At[]) -> Shaping:
-  let dragged = cells.length > 1 ? draggedDraft(fabric, draft, cut, cells) : draft
-  dragged == draft ? cut : shapeTo(fabric, dragged.right, dragged.left, dragged.keep)
+  let dragged = cells.length > 1 ? draggedDraft(fabric, draft, cut, cells).draft : draft
+  dragged == draft ? cut : cutOf(fabric, dragged)
 
 fn numbersIn(points: string) -> number[] = points.split(" ").map(p => p.split(",").map(n => parseNumber(n) ?? 0)).flat()
 

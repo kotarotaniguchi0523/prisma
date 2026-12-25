@@ -284,6 +284,7 @@ test "つかんで動かした所に置けない時は、理由を出して動�
   expect disabled "undo"
   // もとの所へ戻しても、何も変わらない。囲み直すと、理由は消える
   emit "pen" traced with "159.5,22 115.5,22 159.5,22"
+  clock +1000
   expect disabled "undo"
   tap "row-3"
   tap "row-close"

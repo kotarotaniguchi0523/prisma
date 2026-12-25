@@ -171,11 +171,14 @@ fn cornerOf(block: Block) -> At = At(row=block.row, column=block.column)
 fn stampsOf(edit: Edit) -> Stamp[] = match edit {
   case Clear(block) => [Stamp(block=block, to=cornerOf(block), content=Content.Bare)],
   // 移した跡は地糸の表目に戻す（仮決め55）
-  case Move(block, to) => [Stamp(block=block, to=to, content=Content.Same), Stamp(block=block, to=cornerOf(block), content=Content.Bare)],
-  case Copy(block, to) => [Stamp(block=block, to=to, content=Content.Same)],
+  case Move(block, to) => sameContent(block, to).concat(sameContent(block, to).map(s => Stamp(block=block, to=cornerOf(block), content=Content.Bare))),
+  case Copy(block, to) => sameContent(block, to),
   case FlipBlock(block) => [Stamp(block=block, to=cornerOf(block), content=Content.Flipped)],
   case _ => [],
 }
+
+// もとの所に重ねる時は、何も置かない。置き直すと、囲みの端に掛かる記号が切れる
+fn sameContent(block: Block, to: At) -> Stamp[] = to == cornerOf(block) ? [] : [Stamp(block=block, to=to, content=Content.Same)]
 
 // number 段めに関わる行き先。くり返した模様の中へ置くと、同じ模様の段がある、ほかの段にも関わる
 fn targetsOf(edit: Edit, fabric: Fabric, row: Row, number: number) -> Target[] = match edit {
@@ -241,7 +244,8 @@ fn overlapping(fabric: Fabric, block: Block, to: At) -> bool:
   let marks = fabric.rows.slice(to.row - 1, to.row - 1 + block.rows).map(r => r.marks)
   let all = marks.flat()
   let kinds = marks.map(m => m.join(" "))
-  range(kinds.length).filter(v => kinds.at(v) != some("") && kinds.indexOf(kinds.at(v) ?? "") == v).some(v => twiceIn(runsAt(fabric, to.row + v, to.column, block.columns).filter(r => r.mark >= 10000), all))
+  // 同じ模様の段がなく、1模様より幅が狭ければ、重なりようがない。ペンが動くたびに調べるので、先に答える
+  (distinct(all).length < all.length || fabric.repeats.some(r => block.columns > r.columns)) && range(kinds.length).filter(v => kinds.at(v) != some("") && kinds.indexOf(kinds.at(v) ?? "") == v).some(v => twiceIn(runsAt(fabric, to.row + v, to.column, block.columns).filter(r => r.mark >= 10000), all))
 fn twiceIn(runs: Run[], marks: number[]) -> bool = distinct(runs.map(r => r.mark)).some(mark => marks.filter(m => m == mark).length > 1) || runs.some((r, i) => runs.slice(0, i).some(e => e.mark == r.mark && e.first <= r.last && e.last >= r.first))
 
 // === 編まずに残す ===

@@ -1,5 +1,6 @@
 use { Symbol } from "../chart/symbol.contract"
-use { At, Block, Side, Stage } from "../chart/shape.contract"
+use { At, Block, Fabric, Side, Stage, sideNear, withDropMoved } from "../chart/shape.contract"
+use { Edit, Shaping, cornerOf, isIn, lastOf } from "../chart/edit.contract"
 
 // 編集画面で、いま何をしているか。app-state/tools-knitting.sou の「していること」にあたる。
 // 段は番号でなく、段の名札で覚える。くり返した模様に段を差し込むと、番号がずれるため
@@ -30,21 +31,23 @@ fn toolOf(doing: Doing) -> Tool = match doing {
 
 fn isTorn(doing: Doing) -> bool = match doing { case TornPicked(at) => true, case _ => false }
 
-fn isPlacing(doing: Doing) -> bool = match doing { case Placing(block, copying) => true, case _ => false }
 // 段や印を見ているだけの間は、道具を持ち替えていない
 fn isLooking(doing: Doing) -> bool = match doing { case RowPicked(row) => true, case TornPicked(at) => true, case Noticed(row) => true, case _ => false }
 // 囲んだ所を移すか写す時に、cells をなぞったペンが、いまどこへ置こうとしているか。置こうとしていなければ空。
 // 囲みの中から引き始めたら、つかんで動かす。ボタンで選んでからなら、右下の角をペン先のマスに合わせる
-fn landingOf(doing: Doing, cells: At[]) -> Block[] = match doing {
-  case Placing(block, copying) => cells.slice(-1).map(at => block with { row: at.row, column: at.column }),
-  case Enclosed(block) => isGrabbing(block, cells) ? cells.slice(-1).map(at => carried(block, cells.at(0) ?? at, at)) : [],
+// block は置いた後の囲み、edit はそのための直し
+type Landing = { block: Block, edit: Edit }
+fn landingOf(doing: Doing, cells: At[]) -> Landing[] = match doing {
+  case Placing(block, copying) => cells.slice(-1).map(at => landedOn(block, block with { row: at.row, column: at.column }, copying)),
+  case Enclosed(block) => isGrabbing(block, cells) ? cells.slice(-1).map(at => landedOn(block, carried(block, cells.at(0) ?? at, at), false)) : [],
   case _ => [],
 }
+fn landedOn(block: Block, landed: Block, copying: bool) -> Landing = Landing(block=landed, edit=(copying ? Edit.Copy(block, cornerOf(landed)) : Edit.Move(block, cornerOf(landed))))
 // 1マスだけの囲みは、つかまない。軽く触れて囲んだ後、同じ所から囲み直せるようにする
-fn isGrabbing(block: Block, cells: At[]) -> bool = block.rows * block.columns > 1 && cells.length > 1 && cells.slice(0, 1).some(c => c.row >= block.row && c.row < block.row + block.rows && c.column >= block.column && c.column < block.column + block.columns)
+fn isGrabbing(block: Block, cells: At[]) -> bool = block.rows * block.columns > 1 && cells.length > 1 && cells.slice(0, 1).some(c => isIn(block, c.row) && c.column >= block.column && c.column <= lastOf(block))
 fn carried(block: Block, from: At, to: At) -> Block = block with { row: block.row + to.row - from.row, column: block.column + to.column - from.column }
 
-assert landingOf(Doing.Enclosed(Block(row=2, column=2, rows=2, columns=2)), [At(row=3, column=2), At(row=4, column=4)]) == [Block(row=3, column=4, rows=2, columns=2)]
+assert landingOf(Doing.Enclosed(Block(row=2, column=2, rows=2, columns=2)), [At(row=3, column=2), At(row=4, column=4)]).map(l => l.block) == [Block(row=3, column=4, rows=2, columns=2)]
 assert landingOf(Doing.Enclosed(Block(row=2, column=2, rows=2, columns=2)), [At(row=1, column=2), At(row=4, column=4)]).isEmpty()
 
 // 選んだ囲みを手放した所
@@ -63,6 +66,11 @@ fn emptyDrafts() -> Drafts = Drafts(now=emptyDraft(), past=[], future=[])
 fn drafted(drafts: Drafts, side: Side, next: Draft) -> Drafts = next == drafts.now ? drafts : Drafts(now=next, past=drafts.past.concat([DraftStep(draft=drafts.now, side=side)]), future=[])
 fn undrafted(drafts: Drafts, step: DraftStep) -> Drafts = Drafts(now=step.draft, past=drafts.past.slice(0, -1), future=[DraftStep(draft=drafts.now, side=step.side)].concat(drafts.future))
 fn redrafted(drafts: Drafts, step: DraftStep) -> Drafts = Drafts(now=step.draft, past=drafts.past.concat([DraftStep(draft=drafts.now, side=step.side)]), future=drafts.future.slice(1))
+// 端の減らし目を、なぞり始めた段から、いまの段まで上下にずらした数字。左右のうち、なぞり始めた所に近い端をずらす
+fn draggedDraft(fabric: Fabric, draft: Draft, cut: Shaping, cells: At[]) -> DraftStep:
+  let from = cells.at(0) ?? At(row=0, column=0)
+  let side = sideNear(from, fabric.columns, cut.right, cut.left)
+  DraftStep(side=side, draft=withStages(draft, side, withDropMoved(draftStages(draft, side), side, fabric.rows, from.row, (cells.at(-1) ?? from).row - from.row)))
 
 // 1枚の図の見方。図を切り替えても一覧に戻っても、アプリを閉じるまで覚えておく。
 // held は、段や印を見ている間も手に持っている道具。seenRow は、最後に見た段の名札で、次の注意はそこから上を探す。

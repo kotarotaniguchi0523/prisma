@@ -65,6 +65,7 @@ component BlockPanel(fabric: Fabric, block: Block, unplaced: string, go: action(
   action setUp(n: number):
     up = n
   derive problem = refusalOf(fabric, Edit.FlipBlock(block))
+  derive shown = unplaced != "" ? unplaced : problem
   derive tooMany = refusalOf(fabric, Edit.RepeatBlock(block, across, up))
   action flip:
     apply(Edit.FlipBlock(block), Doing.Enclosed(block))
@@ -78,8 +79,10 @@ component BlockPanel(fabric: Fabric, block: Block, unplaced: string, go: action(
   action repeat:
     apply(Edit.RepeatBlock(block, across, up), Doing.Enclosing)
   view:
-    Panel(title=sizeOf(block)):
+    // 横向きの iPad で、欄が高くならないように2行に収める
+    Panel(title=""):
       row gap=8 align-items="center" flex-wrap="wrap":
+        text sizeOf(block) role="heading" aria-level=2 testId="panel-title" font-size=15 font-weight=600 color="ink" padding="0 8px 0 0" white-space="nowrap"
         Key(label="移す", on=go(Doing.Placing(block, false)), id="block-move")
         Key(label="写す", on=go(Doing.Placing(block, true)), id="block-copy")
         Key(label="左右反転", on=flip, id="block-flip", off=(problem != ""))
@@ -87,16 +90,15 @@ component BlockPanel(fabric: Fabric, block: Block, unplaced: string, go: action(
         Key(label="編まずに残す", on=rest, id="block-rest", off=(refusalOf(fabric, Edit.Rest(block)) != ""))
         if hasWaiting:
           Key(label="残した目も編む", on=unrest, id="block-unrest")
-        box width=1 height=32 background-color="rule" margin="0 8px"
+      row gap=8 align-items="center":
         Stepper(label="左へ", value=across, unit="回", least=1, most=40, on=setAcross, id="across")
         Stepper(label="上へ", value=up, unit="回", least=1, most=40, on=setUp, id="up")
         MainKey(label="くり返す", on=repeat, id="block-repeat", off=(across * up < 2 || tooMany != ""))
-      if unplaced != "":
-        Problem(words=unplaced)
-      if unplaced == "" && problem != "":
-        Problem(words=problem)
-      if unplaced == "" && problem == "" && across * up > 1 && tooMany != "":
-        Quiet(words=tooMany)
+        box flex=1 min-width=0 padding="0 0 0 8px":
+          if shown != "":
+            Problem(words=shown)
+          if shown == "" && across * up > 1 && tooMany != "":
+            Quiet(words=tooMany)
 
 component PlacePanel(copying: bool, cancel: action(), problem: string):
   view:
