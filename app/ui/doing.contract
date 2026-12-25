@@ -19,29 +19,21 @@ enum Doing =
 // 左の道具のうち、どれを選んでいることになるか
 enum Tool = Symbols | Yarns | Sketch | Range | EdgeShape
 fn toolOf(doing: Doing) -> Tool = match doing {
-  case Drawing => Tool.Symbols,
   case Dyeing(yarn) => Tool.Yarns,
   case Sketching => Tool.Sketch,
   case Enclosing => Tool.Range,
   case Enclosed(block) => Tool.Range,
   case Placing(block, copying) => Tool.Range,
   case Shaping(side) => Tool.EdgeShape,
-  case RowPicked(row) => Tool.Symbols,
-  case TornPicked(at) => Tool.Symbols,
-  case Noticed(row) => Tool.Symbols,
+  case _ => Tool.Symbols,
 }
 
 fn isTorn(doing: Doing) -> bool = match doing { case TornPicked(at) => true, case _ => false }
 
-// 取り消した後にすること。段や囲みはもう無いかもしれないので、選ぶのをやめる。選んだ道具は変えない
-fn afterUndo(doing: Doing) -> Doing = match doing {
-  case Enclosed(block) => Doing.Enclosing,
-  case Placing(block, copying) => Doing.Enclosing,
-  case RowPicked(row) => Doing.Drawing,
-  case TornPicked(at) => Doing.Drawing,
-  case Noticed(row) => Doing.Drawing,
-  case _ => doing,
-}
+// 段や印を見ているだけの間は、道具を持ち替えていない
+fn isLooking(doing: Doing) -> bool = match doing { case RowPicked(row) => true, case TornPicked(at) => true, case Noticed(row) => true, case _ => false }
+// 選んだ囲みを手放した所
+fn released(doing: Doing) -> Doing = match doing { case Enclosed(block) => Doing.Enclosing, case Placing(block, copying) => Doing.Enclosing, case _ => doing }
 
 // 端の数字を作っている途中。決めるまでは、編み地を変えない
 type Draft = { right: Stage[], left: Stage[], keep: number }
@@ -56,6 +48,18 @@ fn emptyDrafts() -> Drafts = Drafts(now=emptyDraft(), past=[], future=[])
 fn drafted(drafts: Drafts, side: Side, next: Draft) -> Drafts = next == drafts.now ? drafts : Drafts(now=next, past=drafts.past.concat([DraftStep(draft=drafts.now, side=side)]), future=[])
 fn undrafted(drafts: Drafts, step: DraftStep) -> Drafts = Drafts(now=step.draft, past=drafts.past.slice(0, -1), future=[DraftStep(draft=drafts.now, side=step.side)].concat(drafts.future))
 fn redrafted(drafts: Drafts, step: DraftStep) -> Drafts = Drafts(now=step.draft, past=drafts.past.concat([DraftStep(draft=drafts.now, side=step.side)]), future=drafts.future.slice(1))
+
+// 1枚の図の見方。図を切り替えても一覧に戻っても、アプリを閉じるまで覚えておく。
+// held は、段や印を見ている間も手に持っている道具。seenRow は、最後に見た段の名札で、次の注意はそこから上を探す。
+// zoom は、まだ広げても縮めてもいない時は none
+type Viewing = { work: number, chart: number, doing: Doing, held: Doing, drafts: Drafts, zoom: number?, seenRow: number }
+fn firstViewing(work: number, chart: number, doing: Doing) -> Viewing = Viewing(work=work, chart=chart, doing=doing, held=doing, drafts=emptyDrafts(), zoom=none, seenRow=0)
+fn heldIn(viewing: Viewing) -> Doing = isLooking(viewing.doing) ? viewing.held : viewing.doing
+fn turnedTo(viewing: Viewing, next: Doing) -> Viewing = viewing with { doing: next, held: released(heldIn(viewing)) }
+fn withViewing(views: Viewing[], changed: Viewing) -> Viewing[] = views.filter(v => v.work != changed.work || v.chart != changed.chart).concat([changed])
+
+assert heldIn(turnedTo(turnedTo(firstViewing(1, 1, Doing.Dyeing(2)), Doing.RowPicked(5)), Doing.Noticed(6))) == Doing.Dyeing(2)
+assert heldIn(turnedTo(firstViewing(1, 1, Doing.Enclosed(Block(row=1, column=1, rows=2, columns=2))), Doing.RowPicked(5))) == Doing.Enclosing
 
 // ペン先のまわりに出す8つの記号。used は、最後に選んだのが何回めか
 type Recent = { symbol: Symbol, used: number }

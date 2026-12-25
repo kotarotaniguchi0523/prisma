@@ -150,7 +150,7 @@ test "左右どちらかに数字があれば、形に切れる":
   expect enabled "shape-decide"
 
 
-test "図を足すと、前の図で囲んだ所や端の数字は残らない":
+test "新しい図は、端の形から始まり、前の図の数字を引き継がない":
   at "/work/2"
   clock +200
   tap "tool-edge"
@@ -159,9 +159,44 @@ test "図を足すと、前の図で囲んだ所や端の数字は残らない":
   tap "add-chart"
   tap "done"
   clock +1000
-  expect text "symbol-name" == "表目"
-  tap "tool-edge"
   expect text "steps" == "数字はまだありません"
+  tap "shape-skip"
+  expect text "symbol-name" == "表目"
+
+test "入れかけの端の数字と倍率は、図を切り替えても一覧に戻っても残る":
+  at "/work/2"
+  clock +200
+  tap "tool-edge"
+  tap "step-narrow"
+  tap "zoom-in"
+  expect text "zoom" == "80%"
+  tap "add-chart"
+  tap "done"
+  clock +1000
+  tap "chart-1"
+  expect text "steps" == "2-1-4"
+  expect text "zoom" == "80%"
+  tap "back"
+  tap "work-2"
+  expect text "steps" == "2-1-4"
+  tap "undo"
+  expect text "steps" == "数字はまだありません"
+
+test "段を見ても、使っていた道具は替わらない":
+  at "/work/2"
+  clock +200
+  tap "tool-edge"
+  tap "row-4"
+  tap "row-above"
+  expect text "sentence" == "5段め（表を見て）: 表目×2、裏目×2、表目×4、裏目×2、表目×4、裏目×2、表目×4、裏目×2、表目×6"
+  tap "row-below"
+  tap "row-below"
+  tap "row-close"
+  expect tree has "step-narrow"
+  tap "row-1"
+  expect disabled "row-below"
+  tap "row-21"
+  expect disabled "row-above"
 
 test "図を替えても、選んだ記号は変わらない":
   at "/work/1"

@@ -15,7 +15,7 @@ fn cellsPreview(sheet: Sheet, cells: At[]) -> Preview = touchOnly(cellsBox(sheet
 // 囲む時は、四角に広げた後の形を見せる
 fn blockPreview(sheet: Sheet, cells: At[]) -> Preview = touchOnly(cells.isEmpty() ? "" : blockBox(sheet, blockOf(cells)))
 // 移す時と写す時は、ペン先のマスを右下の角にした形を見せる
-fn placePreview(sheet: Sheet, block: Block, cells: At[]) -> Preview = touchOnly(cells.slice(0, 1).map(at => blockBox(sheet, block with { row: at.row, column: at.column })).join(""))
+fn placePreview(sheet: Sheet, block: Block, cells: At[]) -> Preview = touchOnly(cells.slice(-1).map(at => blockBox(sheet, block with { row: at.row, column: at.column })).join(""))
 
 // 記号を描く時と塗る時は、なぞった段だけを本当に直してみて、替わる目を見せる
 fn symbolPreview(sheet: Sheet, fabric: Fabric, cells: At[], symbol: Symbol) -> Preview = isTooLong(fabric, cells) ? cellsPreview(sheet, cells) : changesPreview(sheet, cells, symbolChanges(fabric, cells, symbol))

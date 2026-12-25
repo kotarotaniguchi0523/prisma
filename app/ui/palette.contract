@@ -25,7 +25,7 @@ component Palette(narrow: bool, gap: number):
         column padding="12px 8px 24px" gap=gap:
           children
 
-component SymbolPalette(narrow: bool, symbol: Symbol, on: action(Symbol)):
+component SymbolPalette(narrow: bool, chosen: Symbol?, on: action(Symbol)):
   view:
     Palette(narrow=narrow, gap=16):
       for group in groups() key=group.name:
@@ -33,7 +33,7 @@ component SymbolPalette(narrow: bool, symbol: Symbol, on: action(Symbol)):
           text group.name font-size=12 color="ink.quiet" padding="0 2px"
           row flex-wrap="wrap" gap=6:
             for choice in group.symbols key=nameOf(choice):
-              SymbolKey(symbol=choice, chosen=choice == symbol, on=on(choice))
+              SymbolKey(symbol=choice, chosen=(some(choice) == chosen), on=on(choice))
 
 component SymbolKey(symbol: Symbol, chosen: bool, on: action()):
   view:

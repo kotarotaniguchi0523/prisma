@@ -191,3 +191,39 @@ test "注意をそのままにしたら、その上の段へ進む。直して�
   clock +1000
   tap "next-notice"
   expect text "panel-title" == "2段め: 下の段の目は4目ですが、この段は3目しか使いません。1目余ります。"
+
+test "直している間に取り消すと、直し終わってから取り消す":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" traced with "115.5,22"
+  emit "pen" undoing
+  clock +1000
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 表目×4"
+  tap "redo"
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 表目、裏目、表目×2"
+
+test "糸の色を塗る途中で段を見ても、続けて塗れる":
+  clock +200
+  tap "symbol-裏目"
+  tap "tool-yarns"
+  tap "row-3"
+  emit "pen" traced with "115.5,22"
+  clock +1000
+  expect tree missing "sentence"
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 表目×4"
+
+test "写す所は、ペンを離したマスで決まる":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" traced with "159.5,55"
+  clock +1000
+  tap "tool-range"
+  emit "pen" traced with "159.5,55"
+  tap "block-copy"
+  emit "pen" traced with "159.5,22 115.5,22 71.5,22"
+  clock +1000
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 表目×2、裏目、表目"

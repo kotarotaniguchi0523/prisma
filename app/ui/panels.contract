@@ -103,21 +103,25 @@ component PlacePanel(copying: bool, cancel: action(), problem: string):
         else:
           Problem(words=problem)
 
-component RowPanel(row: Row, number: number, insert: Edit, remove: Edit, go: action(Doing), apply: action(Edit, Doing)):
+// rest は、段を見るのをやめた後にすること。top は、いちばん上の段
+component RowPanel(row: Row, number: number, top: number, insert: Edit, remove: Edit, move: action(number), close: action(), rest: Doing, apply: action(Edit, Doing)):
   action insertRow:
     apply(insert, Doing.RowPicked(row.id))
   action removeRow:
-    apply(remove, Doing.Drawing)
+    apply(remove, rest)
   action turn:
     apply(Edit.TurnRow(number), Doing.RowPicked(row.id))
   view:
     Panel(title=""):
-      text sentenceOf(row, number) font-size=15 color="ink" line-height=1.5 testId="sentence"
+      row gap=8 align-items="center":
+        text sentenceOf(row, number) flex=1 min-width=0 font-size=15 color="ink" line-height=1.5 testId="sentence"
+        Key(label="下の段", on=move(number - 1), id="row-below", off=number < 2)
+        Key(label="上の段", on=move(number + 1), id="row-above", off=number >= top)
       row gap=8 align-items="center":
         Key(label="上に段を差し込む", on=insertRow, id="row-insert")
         Key(label="この段を消す", on=removeRow, id="row-remove", off=number < 2)
         Key(label=(row.side == "表段" ? "裏を見て編む段にする" : "表を見て編む段にする"), on=turn, id="row-turn")
-        Key(label="閉じる", on=go(Doing.Drawing), id="row-close")
+        Key(label="閉じる", on=close, id="row-close")
 
 component ShapePanel(blank: bool, side: Side, stages: Stage[], drops: Drop[], keep: number, locked: bool, pick: action(Side), setKeep: action(number), add: action(Step), back: action(), blankBack: bool, decide: action(), skip: action(), problem: string):
   state every = 2
