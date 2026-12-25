@@ -30,6 +30,10 @@ case $1 in
     swap ui/controls.contract '
   :active:
     opacity=0.55' ''
+    # Linux 版は、キーボードの組み合わせと、自作の部品を一緒に使えない
+    swap ui/controls.contract ' aria-keyshortcuts=keys' ''
+    swap screens/editor.contract ' aria-keyshortcuts=keys' ''
+    swap screens/editor.contract ' aria-keyshortcuts="Mod+0"' ''
     # Linux 版は、窓の大きさを聞けない。画像と同じ大きさだと答えておく
     swap screens/editor.contract 'resource screen = exactViewport() as shape Screen' "derive screen = Screen(width=${size%x*}, height=${size#*x})"
     # Linux 版は、時計だけを聞くこともできない。作り直した時刻だと答えておく
