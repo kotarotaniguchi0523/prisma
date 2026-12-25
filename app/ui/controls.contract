@@ -97,4 +97,4 @@ component Quiet(words: string, id: string = ""):
 
 component Problem(words: string):
   view:
-    text words font-size=13 color="alert" line-height=1.5 role="status"
+    text words font-size=13 color="alert" line-height=1.5 role="status" testId="problem"

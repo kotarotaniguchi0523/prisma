@@ -1,4 +1,4 @@
-use { Edit, Job, started, advanced, finished, isStroke, result } from "./chart/edit.contract"
+use { Edit, Job, started, advanced, finished, isStroke, strokeOf, result } from "./chart/edit.contract"
 use { Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCanvas, isSame, stepped, newWork, nextChartId, nextWorkId, ownerOf, shownChart, withCanvas, withChart, withNewChart, withWork } from "./chart/work.contract"
 use { samples } from "./chart/samples.contract"
 use { isStuck, settledTries } from "./chart/fabric.contract"
@@ -27,7 +27,9 @@ routes nav:
 
 // 大きい編み地は、画面の1こまごとに何段かずつ直す。直し終わったら、作品 work の図 chart に入れる。
 // chart は、まだ作品にない新しい図のこともある。途中の姿は、取り消しの履歴に残さない
-type Working = { job: Job, work: number, chart: Chart }
+// stroke は、その直しをしたペンの線
+type Working = { job: Job, work: number, chart: Chart, stroke: At[] }
+fn workingOn(edit: Edit, fabric: Fabric, work: number, chart: Chart) -> Working = Working(job=started(edit, fabric), work=work, chart=chart, stroke=strokeOf(edit))
 // 前の直しが終わるのを待っている、図 canvas への頼み。描いた線、取り消し（-1）、やり直し（1）を、頼まれた順に行う
 enum Ask = Redraw(edit: Edit) | Step(by: number)
 type Waiting = { ask: Ask, canvas: Canvas }
@@ -299,7 +301,8 @@ component App:
     if finished(next.job):
       let fabric = result(next.job)
       working = none
-      trail = []
+      // もう次の線をなぞり始めていたら、その線は見せたままにする
+      trail = trail == next.stroke ? [] : trail
       keep(next.work)
       match canvases.find(c => c.work == next.work && c.chart == next.chart.id):
         case some(current)
@@ -312,7 +315,7 @@ component App:
   // 前の直しが終わるまでは、次の直しを始めない。続けて素早く描いた線だけは、順番に待たせる
   action editFabric(edit: Edit):
     if !busy:
-      start(Working(job=started(edit, canvas.now.fabric), work=openId, chart=chart))
+      start(workingOn(edit, canvas.now.fabric, openId, chart))
     else:
       if isLoaded && isStroke(edit) && isDrawing(working):
         wait(Ask.Redraw(edit))
@@ -326,7 +329,7 @@ component App:
         waiting = waiting.slice(1)
         match next.ask:
           case Redraw(edit)
-            start(Working(job=started(edit, own.now.fabric), work=own.work, chart=owner.charts.find(c => c.id == own.chart) ?? shownChart(owner)))
+            start(workingOn(edit, own.now.fabric, own.work, owner.charts.find(c => c.id == own.chart) ?? shownChart(owner)))
           case Step(by)
             if stepped(own, by) != own:
               keep(own.work)
@@ -337,7 +340,7 @@ component App:
   action make(added: Chart, fabric: Fabric, edit: Edit, doing: Doing):
     if !isOccupied:
       views = withViewing(views, firstViewing(openId, added.id, doing))
-      start(Working(job=started(edit, fabric), work=openId, chart=added))
+      start(workingOn(edit, fabric, openId, added))
   // 反転した図は、同じ作品に新しい図として足す（仮決め60）。下書きは、向きが合わなくなるので写さない
   action flipChart:
     if isLoaded:
@@ -350,7 +353,7 @@ component App:
       let added = newWork(nextWorkId(works), name)
       works = [added].concat(works)
       views = withViewing(views, firstViewing(added.id, shownChart(added).id, Doing.Shaping(Side.Right)))
-      start(Working(job=started(Edit.Grow(rows), castOnly(stitches)), work=added.id, chart=shownChart(added)))
+      start(workingOn(Edit.Grow(rows), castOnly(stitches), added.id, shownChart(added)))
       nav = replace(nav, path("work", `${added.id}`))
 
   task beginReading mount:

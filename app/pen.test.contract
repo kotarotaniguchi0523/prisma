@@ -105,7 +105,7 @@ test "ペンの軸をたたくと、ペン先のまわりから記号を選べ�
   clock +200
   emit "pen" summoned with "115.5,22"
   tap "near-裏目"
-  expect tree missing "ring"
+  expect tree missing "near-裏目"
   expect text "symbol-name" == "裏目"
   // いちばん長く選んでいない記号の場所に、新しい記号が入る
   tap "symbol-すべり目"
@@ -113,8 +113,9 @@ test "ペンの軸をたたくと、ペン先のまわりから記号を選べ�
   expect tree has "near-すべり目"
   expect tree has "near-裏目"
   expect tree missing "near-伏せ目"
-  tap "ring-close"
-  expect tree missing "ring"
+  // 1マスだけ触れると、しまうだけ。なぞれば、そのまま描ける
+  emit "pen" traced with "115.5,22"
+  expect tree missing "near-裏目"
   expect disabled "undo"
 
 test "下書きの間にペンの軸をたたくと、消しゴムに替わる":
@@ -122,7 +123,7 @@ test "下書きの間にペンの軸をたたくと、消しゴムに替わる":
   tap "tool-sketch"
   expect name "sketch-eraser" == "消しゴム"
   emit "pen" summoned with "115.5,22"
-  expect tree missing "ring"
+  expect tree missing "near-裏目"
 
 test "減らす段は、ペンで上下にずらせて、取り消せる":
   answer call "loadFiles" with ""
@@ -254,3 +255,52 @@ test "直している間に設定を開いても、頼んだ取り消しは残�
   tap "done"
   tap "row-3"
   expect text "sentence" == "3段め（表を見て）: 表目×4"
+
+test "囲んだ所を、つかんで動かせる":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" traced with "159.5,22"
+  clock +1000
+  tap "tool-range"
+  emit "pen" traced with "159.5,22 115.5,22"
+  // 中から引き始めると、つかんで動かす。動かした後も、囲んだまま
+  emit "pen" traced with "159.5,22 71.5,22"
+  clock +1000
+  expect text "panel-title" == "2目 × 1段"
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 表目×2、裏目、表目"
+
+test "つかんで動かした所に置けない時は、理由を出して動かさない":
+  clock +200
+  tap "tool-range"
+  emit "pen" traced with "159.5,22 115.5,22"
+  emit "pen" tracing with "159.5,22 27.5,22"
+  expect text "pen-place" == "ここには収まりません。"
+  emit "pen" traced with "159.5,22 27.5,22"
+  expect text "problem" == "ここには収まりません。"
+  expect disabled "undo"
+
+test "ペン先の記号を出したままでも、なぞれば描ける":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" summoned with "115.5,22"
+  emit "pen" traced with "159.5,22 115.5,22"
+  clock +1000
+  expect tree missing "near-裏目"
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 裏目×2、表目×2"
+
+test "次の線をなぞっている間に前の直しが終わっても、見本は消えない":
+  clock +200
+  emit "pen" traced with "159.5,22"
+  emit "pen" tracing with "71.5,22 27.5,22"
+  clock +1000
+  expect state trail.length == 2
+
+test "取り消すと、戻った段が分かる":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" traced with "159.5,22"
+  clock +1000
+  tap "undo"
+  expect tree has "changed-rows"

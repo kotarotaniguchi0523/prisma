@@ -56,7 +56,8 @@ component EnclosePanel():
 
 fn sizeOf(block: Block) -> string = `${block.columns}目 × ${block.rows}段`
 
-component BlockPanel(fabric: Fabric, block: Block, go: action(Doing), apply: action(Edit, Doing)):
+// unplaced は、つかんで動かした所に置けなかった理由
+component BlockPanel(fabric: Fabric, block: Block, unplaced: string, go: action(Doing), apply: action(Edit, Doing)):
   state across = 2
   state up = 2
   action setAcross(n: number):
@@ -90,9 +91,11 @@ component BlockPanel(fabric: Fabric, block: Block, go: action(Doing), apply: act
         Stepper(label="左へ", value=across, unit="回", least=1, most=40, on=setAcross, id="across")
         Stepper(label="上へ", value=up, unit="回", least=1, most=40, on=setUp, id="up")
         MainKey(label="くり返す", on=repeat, id="block-repeat", off=(across * up < 2 || tooMany != ""))
-      if problem != "":
+      if unplaced != "":
+        Problem(words=unplaced)
+      if unplaced == "" && problem != "":
         Problem(words=problem)
-      if problem == "" && across * up > 1 && tooMany != "":
+      if unplaced == "" && problem == "" && across * up > 1 && tooMany != "":
         Quiet(words=tooMany)
 
 component PlacePanel(copying: bool, cancel: action(), problem: string):

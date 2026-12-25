@@ -33,6 +33,19 @@ fn isTorn(doing: Doing) -> bool = match doing { case TornPicked(at) => true, cas
 fn isPlacing(doing: Doing) -> bool = match doing { case Placing(block, copying) => true, case _ => false }
 // 段や印を見ているだけの間は、道具を持ち替えていない
 fn isLooking(doing: Doing) -> bool = match doing { case RowPicked(row) => true, case TornPicked(at) => true, case Noticed(row) => true, case _ => false }
+// 囲んだ所を移すか写す時に、cells をなぞったペンが、いまどこへ置こうとしているか。置こうとしていなければ空。
+// 囲みの中から引き始めたら、つかんで動かす。ボタンで選んでからなら、右下の角をペン先のマスに合わせる
+fn landingOf(doing: Doing, cells: At[]) -> Block[] = match doing {
+  case Placing(block, copying) => cells.slice(-1).map(at => block with { row: at.row, column: at.column }),
+  case Enclosed(block) => isGrabbing(block, cells) ? cells.slice(-1).map(at => carried(block, cells.at(0) ?? at, at)) : [],
+  case _ => [],
+}
+fn isGrabbing(block: Block, cells: At[]) -> bool = cells.length > 1 && cells.slice(0, 1).some(c => c.row >= block.row && c.row < block.row + block.rows && c.column >= block.column && c.column < block.column + block.columns)
+fn carried(block: Block, from: At, to: At) -> Block = block with { row: block.row + to.row - from.row, column: block.column + to.column - from.column }
+
+assert landingOf(Doing.Enclosed(Block(row=2, column=2, rows=2, columns=2)), [At(row=3, column=2), At(row=4, column=4)]) == [Block(row=3, column=4, rows=2, columns=2)]
+assert landingOf(Doing.Enclosed(Block(row=2, column=2, rows=2, columns=2)), [At(row=1, column=2), At(row=4, column=4)]).isEmpty()
+
 // 選んだ囲みを手放した所
 fn released(doing: Doing) -> Doing = match doing { case Enclosed(block) => Doing.Enclosing, case Placing(block, copying) => Doing.Enclosing, case _ => doing }
 
