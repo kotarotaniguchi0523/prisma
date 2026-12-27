@@ -1,0 +1,47 @@
+use { n2, Area } from "./draw.contract"
+
+// マス目のない図（かぎ針、タティング）の、紙と点と線。SVG の path の文字列を作る
+
+// マス目のない図の紙。unit は、図の中の長さ1の、画面での長さ。centerX と centerY は、x と y が 0 の所
+type Plane = { isRound: bool, unit: number, wide: number, tall: number, centerX: number, centerY: number }
+type Point = { x: number, y: number }
+
+fn between(a: Point, b: Point, t: number) -> Point = Point(x=a.x + (b.x - a.x) * t, y=a.y + (b.y - a.y) * t)
+fn apart(a: Point, b: Point) -> number = sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y))
+// 長い線を、most 個ほどの点に減らす。最後の点は必ず残す
+fn thinned(points: Point[], most: number) -> Point[] = points.filter((p, i) => i % max(1, ceil(points.length / most)) == 0 || i == points.length - 1)
+fn boundsOf(points: Point[]) -> Area:
+  let xs = sortBy(points.map(p => p.x), n => n)
+  let ys = sortBy(points.map(p => p.y), n => n)
+  Area(left=xs.at(0) ?? 0, top=ys.at(0) ?? 0, wide=(xs.at(-1) ?? 0) - (xs.at(0) ?? 0), tall=(ys.at(-1) ?? 0) - (ys.at(0) ?? 0))
+fn isOver(area: Area, p: Point) -> bool = p.x >= area.left && p.x <= area.left + area.wide && p.y >= area.top && p.y <= area.top + area.tall
+// ペンの線。「x,y x,y」と点を並べた文字を読む
+fn pointsIn(line: string) -> Point[] = line == "" ? [] : line.split(" ").map(p => p.split(",").map(n => parseNumber(n) ?? 0)).map(p => Point(x=p.at(0) ?? 0, y=p.at(1) ?? 0))
+// from から to への、長さ1の向き。同じ点なら上向き
+fn heading(from: Point, to: Point) -> Point = apart(from, to) < 0.01 ? Point(x=0, y=-1) : Point(x=(to.x - from.x) / apart(from, to), y=(to.y - from.y) / apart(from, to))
+// at から、向き d へ along、その左へ side だけ動いた点
+fn moved(at: Point, d: Point, along: number, side: number) -> Point = Point(x=at.x + d.x * along + d.y * side, y=at.y + d.y * along - d.x * side)
+// 線を1本ずつの並びで持ち、文字にするのは最後の1回だけにする。式の途中で文字にすると、組み立てる時に式が大きくなりすぎる
+type Line = { a: Point, by1: Point, by2: Point, b: Point, isBent: bool }
+fn segment(a: Point, b: Point) -> Line = Line(a=a, by1=a, by2=b, b=b, isBent=false)
+fn curve(a: Point, by1: Point, by2: Point, b: Point) -> Line = Line(a=a, by1=by1, by2=by2, b=b, isBent=true)
+fn penned(lines: Line[]) -> string = lines.map(l => `M${n2(l.a.x)} ${n2(l.a.y)}${l.isBent ? `c${ahead(l.a, l.by1)} ${ahead(l.a, l.by2)} ` : "l"}${ahead(l.a, l.b)}`).join("")
+fn ahead(from: Point, to: Point) -> string = `${n2(to.x - from.x)} ${n2(to.y - from.y)}`
+// 向き d に長い、だ円。long と wide は、半分の長さと幅
+type Oval = { at: Point, d: Point, long: number, wide: number }
+fn oval(at: Point, d: Point, long: number, wide: number) -> Oval = Oval(at=at, d=d, long=long, wide=wide)
+fn rounded(ovals: Oval[]) -> string = penned(ovals.map(o => [halfOval(o, 1), halfOval(o, -1)]).flat())
+fn halfOval(o: Oval, half: number) -> Line:
+  let from = moved(o.at, o.d, -1 * half * o.long, 0)
+  let to = moved(o.at, o.d, half * o.long, 0)
+  curve(from, moved(from, o.d, 0, half * o.wide * 1.33), moved(to, o.d, 0, half * o.wide * 1.33), to)
+
+// ペンが動いた幅。軽くたたいた時の揺れと、なぞった線を見分ける
+fn reachOf(points: Point[]) -> number = match points.at(0) { case some(from) => apart(from, points.at(-1) ?? from), case none => 0 }
+fn isTap(points: Point[]) -> bool = reachOf(points) < 9
+// ペンを付けたまま、まだ動かしていないか
+fn isStill(line: string) -> bool = line != "" && line.length <= 600 && isTogether(pointsIn(line))
+fn isTogether(points: Point[]) -> bool = points.every(p => isTap(points.slice(0, 1).concat([p])))
+
+fn isWithin(ring: Point[], p: Point) -> bool = ring.filter((a, i) => crosses(a, ring.at(i - 1) ?? a, p)).length % 2 == 1
+fn crosses(a: Point, b: Point, p: Point) -> bool = (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x

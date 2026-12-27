@@ -1,10 +1,11 @@
+use { Plane, Point, isOver, isTap, pointsIn } from "../chart/line.contract"
 use { Area } from "../chart/draw.contract"
 use { Base, Into, HookTool, plain, hookName, hookOf } from "../crochet/symbol.contract"
 use { Counts, Crochet, Ending, HookRow, rowAt } from "../crochet/fabric.contract"
-use { HookSheet, Point, pointAt, hookSheetOf, fitHook, pointsIn } from "../crochet/draw.contract"
+use { pointAt, hookSheetOf, fitHook } from "../crochet/draw.contract"
 use { dyed, erased, hookedInto, inserted, removed, restarted, swapped, withCounts, withEnding, chained, loopCount } from "../crochet/edit.contract"
 use { Choice, spotNear, stitchNear, stitchesIn } from "../crochet/touch.contract"
-use { Ghost, Plan, chosenInk, ghostOf, gripOf, isOver, isTap, planOf, planWords, planned, pullOf, rubbedIn, spanOf, spotsOf, belowOf, standsOf } from "../crochet/preview.contract"
+use { Ghost, Plan, chosenInk, ghostOf, gripOf, planOf, planWords, planned, pullOf, rubbedIn, spanOf, spotsOf, belowOf, standsOf } from "../crochet/preview.contract"
 use { hookNotices, hookNoticesAt, hookNoticeWords, hooksUsed } from "../crochet/words.contract"
 use { Chart, Work, nextYarn } from "../chart/work.contract"
 use { Board, Page, isReady } from "../chart/board.contract"
@@ -26,14 +27,14 @@ enum HookDoing = Hooking | Rubbing | Enclosing | Chosen(choice: Choice) | RowSee
 
 fn hookZoom(work: Crochet, screen: Screen) -> number = max(0.05, fitHook(work, screen.width - aroundWide() - 24, screen.height - aroundTop() - aroundBottom() - 8))
 // いま線をなぞったら、どうなるか。見本を出す時も、離した時も、ここで決める
-fn linePlan(work: Crochet, sheet: HookSheet, doing: HookDoing, tool: HookTool, points: Point[]) -> Plan = points.isEmpty() ? Plan.Nothing : match doing {
+fn linePlan(work: Crochet, sheet: Plane, doing: HookDoing, tool: HookTool, points: Point[]) -> Plan = points.isEmpty() ? Plan.Nothing : match doing {
   case Chosen(choice) => chosenPlan(work, sheet, choice, tool, points, pullOf(work, sheet, choice, points)),
   case Hooking => planOf(work, sheet, tool, points),
   case RowSeen(row) => planOf(work, sheet, tool, points),
   case _ => Plan.Nothing,
 }
 // 選んだ目の上で離しただけなら、何もしない
-fn chosenPlan(work: Crochet, sheet: HookSheet, choice: Choice, tool: HookTool, points: Point[], pull: Plan) -> Plan = pull != Plan.Nothing || isOver(spanOf(work, sheet, choice), points.at(0) ?? Point(x=0, y=0)) ? pull : planOf(work, sheet, tool, points)
+fn chosenPlan(work: Crochet, sheet: Plane, choice: Choice, tool: HookTool, points: Point[], pull: Plan) -> Plan = pull != Plan.Nothing || isOver(spanOf(work, sheet, choice), points.at(0) ?? Point(x=0, y=0)) ? pull : planOf(work, sheet, tool, points)
 
 component HookEditor:
   inject:
@@ -387,7 +388,7 @@ component HookChart(page: Page, undoable: bool, redoable: bool):
         Troubles()
 
 // 目の線を、上から色で重ねる
-component Traced(ghost: Ghost, sheet: HookSheet, color: string):
+component Traced(ghost: Ghost, sheet: Plane, color: string):
   view:
     box style=OverHook(sheet) pointer-events="none":
       HookInk(
@@ -399,14 +400,14 @@ component Traced(ghost: Ghost, sheet: HookSheet, color: string):
       )
 
 fn lassoOf(line: Point[]) -> string = line.length < 2 ? "" : `M${line.map(p => `${p.x} ${p.y}`).join("L")}Z`
-fn placeWords(work: Crochet, sheet: HookSheet, doing: HookDoing, tool: HookTool, line: Point[], boxing: bool) -> string = line.isEmpty() || boxing ? "" : planWords(linePlan(work, sheet, doing, tool, line))
+fn placeWords(work: Crochet, sheet: Plane, doing: HookDoing, tool: HookTool, line: Point[], boxing: bool) -> string = line.isEmpty() || boxing ? "" : planWords(linePlan(work, sheet, doing, tool, line))
 
 fn indexOfRow(work: Crochet, id: number) -> number = work.rows.map(r => r.id).indexOf(id)
 fn seenRow(work: Crochet, doing: HookDoing) -> number = match doing { case RowSeen(id) => indexOfRow(work, id), case _ => -1 }
 // 1周を模様の数で分ける線
-fn spokes(work: Crochet, sheet: HookSheet) -> string = range(work.fold).map(n => pointAt(sheet, n / work.fold, sheet.centerX / sheet.unit - 0.4)).map(p => `M${sheet.centerX} ${sheet.centerY}L${p.x} ${p.y}`).join("")
+fn spokes(work: Crochet, sheet: Plane) -> string = range(work.fold).map(n => pointAt(sheet, n / work.fold, sheet.centerX / sheet.unit - 0.4)).map(p => `M${sheet.centerX} ${sheet.centerY}L${p.x} ${p.y}`).join("")
 
-component ChosenStitches(work: Crochet, sheet: HookSheet, spare: number, choice: Choice, put: action(Crochet), leave: action()):
+component ChosenStitches(work: Crochet, sheet: Plane, spare: number, choice: Choice, put: action(Crochet), leave: action()):
   derive span = spanOf(work, sheet, choice)
   action erase:
     put(erased(work, choice.row, choice.ids))
@@ -432,7 +433,7 @@ component ChosenStitches(work: Crochet, sheet: HookSheet, spare: number, choice:
       close=leave
     )
 
-component SeenRow(work: Crochet, sheet: HookSheet, spare: number, row: HookRow, tool: HookTool, put: action(Crochet), move: action(number), leave: action()):
+component SeenRow(work: Crochet, sheet: Plane, spare: number, row: HookRow, tool: HookTool, put: action(Crochet), move: action(number), leave: action()):
   derive i = indexOfRow(work, row.id)
   derive middle = (row.base + row.top) / 2 * sheet.unit
   action insert:
@@ -468,10 +469,10 @@ component SeenRow(work: Crochet, sheet: HookSheet, spare: number, row: HookRow, 
       setCounts=setCounts,
       close=leave
     )
-fn ringAt(sheet: HookSheet, r: number) -> string = `M${sheet.centerX - r} ${sheet.centerY}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0 ${-2 * r} 0`
+fn ringAt(sheet: Plane, r: number) -> string = `M${sheet.centerX - r} ${sheet.centerY}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0 ${-2 * r} 0`
 
 // 段の数字。円の図でも、真上へ伸ばした高さに合わせて、右の余白に並べる
-component HookNumbers(work: Crochet, sheet: HookSheet, picked: number, on: action(number)):
+component HookNumbers(work: Crochet, sheet: Plane, picked: number, on: action(number)):
   view:
     box position="absolute" left=sheet.wide top=0 width=56 height=sheet.tall:
       for row, i in work.rows key=row.id:
@@ -501,7 +502,7 @@ component HookNumber(work: Crochet, i: number, isPicked: bool, top: number, tall
           text "!" font-size=13 font-weight=700 color="alert"
 
 // まだ何も編んでいない図に、最初に触れる所の見本を薄く置く
-component FirstLoop(work: Crochet, sheet: HookSheet):
+component FirstLoop(work: Crochet, sheet: Plane):
   derive stands = standsOf(work, hookOf(plain(Base.Single)), work.isRound ? Plan.HookRing(0.92) : Plan.Hook(0, range(min(4, loopCount(work, 0)))))
   derive tip = work.isRound ? pointAt(sheet, 0.92, 2) : pointAt(sheet, 4, 2)
   view:

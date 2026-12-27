@@ -1,6 +1,7 @@
+use { Plane } from "../chart/line.contract"
 use { HookTool, hookName, isChain } from "./symbol.contract"
 use { Crochet, HookRow } from "./fabric.contract"
-use { HookSheet, hookDotsOf, hookInkOf, hookSheetOf, fitHook, fullUnit } from "./draw.contract"
+use { hookDotsOf, hookInkOf, hookSheetOf, fitHook, fullUnit } from "./draw.contract"
 use { hookGlyph } from "./preview.contract"
 use { hooksUsed } from "./words.contract"
 use { chartTop, drawnLines, isBetterSideways, isNumbered, roomTall, roomWide, wholePage } from "../chart/paper.contract"
@@ -10,7 +11,7 @@ use { Tint, Yarn } from "../chart/work.contract"
 
 // 図を何枚かに分ける時の1枚ぶん。図の左上から
 type Pane = { left: number, top: number, wide: number, tall: number }
-type HookLayout = { wide: number, tall: number, sheet: HookSheet, panes: Pane[] }
+type HookLayout = { wide: number, tall: number, sheet: Plane, panes: Pane[] }
 fn hookLayoutOf(work: Crochet) -> HookLayout:
   let upright = layoutIn(work, 595, 842)
   let sideways = layoutIn(work, 842, 595)
@@ -27,7 +28,7 @@ fn layoutIn(work: Crochet, wide: number, tall: number) -> HookLayout:
   HookLayout(wide=wide, tall=tall, sheet=sheet, panes=panes)
 fn paneLeft(layout: HookLayout, pane: Pane) -> number = (layout.wide - pane.wide) / 2
 fn paneBegun(layout: HookLayout, pane: Pane) -> string[] = (layout.panes.length > 1 ? [`clip\t${paneLeft(layout, pane)}\t${chartTop()}\t${pane.wide}\t${pane.tall}`] : []).concat([`at\t${paneLeft(layout, pane) - pane.left}\t${chartTop() - pane.top}`])
-fn rowOnPaper(sheet: HookSheet, work: Crochet, i: number, yarns: Yarn[]) -> string[]:
+fn rowOnPaper(sheet: Plane, work: Crochet, i: number, yarns: Yarn[]) -> string[]:
   let color = threadColor(yarns.find(y => some(y.id) == work.rows.at(i)?.yarn)?.tint ?? Tint.Plain)
   drawnLines([`line\t${color}\t${max(0.4, sheet.unit / 20)}\t${hookInkOf(sheet, work, i)}`, `fill\t${color}\t${hookDotsOf(sheet, work, i)}`])
 // 画面の明るい方の thread の色（app.forma）と同じ
@@ -47,7 +48,7 @@ fn paneEnded(layout: HookLayout, pane: Pane, work: Crochet, hasNumbers: bool) ->
   let isTight = layout.sheet.unit < 8 && work.rows.length > 1
   let numbers = work.rows.map((r, i) => numberOf(layout.sheet, r, i, pane, right, isTight)).flat()
   wholePage(layout.wide, layout.tall).concat(frame).concat(hasNumbers ? numbers : [])
-fn numberOf(sheet: HookSheet, row: HookRow, i: number, pane: Pane, right: number, isTight: bool) -> string[]:
+fn numberOf(sheet: Plane, row: HookRow, i: number, pane: Pane, right: number, isTight: bool) -> string[]:
   let y = sheet.centerY - (row.base + row.top) / 2 * sheet.unit - pane.top
   let arrow = sheet.isRound ? "" : row.direction == "右から左" ? " ←" : " →"
   i == 0 || y < 0 || y > pane.tall || !isNumbered(!isTight, i) ? [] : [`text\tstart\t8\t${right + 5}\t${chartTop() + y + 3}\t${i}${arrow}`]

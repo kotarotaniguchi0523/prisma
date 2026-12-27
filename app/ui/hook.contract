@@ -1,8 +1,9 @@
+use { Plane } from "../chart/line.contract"
 use { Area } from "../chart/draw.contract"
 use { hookGlyph, Ghost } from "../crochet/preview.contract"
 use { Base, Gather, HookSymbol, Into, HookTool, chain, gathered, heightOf, isChain, plain, hookName, hookOf } from "../crochet/symbol.contract"
 use { Counts, Crochet, Ending, HookRow, isPost, rowAt } from "../crochet/fabric.contract"
-use { HookSheet, lineInk, rowDots } from "../crochet/draw.contract"
+use { lineInk, rowDots } from "../crochet/draw.contract"
 use { groupOf } from "../crochet/edit.contract"
 use { hookNoticeWords, hookNoticesAt, hookSentence } from "../crochet/words.contract"
 use { Choice } from "../crochet/touch.contract"
@@ -15,11 +16,11 @@ use { DockRow, RingKey, DockKey, Drawer, KeyGroup, NamedKey } from "./palette.co
 
 // === 紙 ===
 
-style OverHook(sheet: HookSheet):
+style OverHook(sheet: Plane):
   position="absolute" left=0 top=0
   width=sheet.wide height=sheet.tall
 
-fn hookWidth(sheet: HookSheet) -> number = max(0.8, sheet.unit / 20)
+fn hookWidth(sheet: Plane) -> number = max(0.8, sheet.unit / 20)
 // 糸の色は、線の色にする。地糸は墨のまま
 fn threadOf(tint: Tint) -> string = match tint {
   case Plain => "ink",
@@ -31,7 +32,7 @@ fn threadOf(tint: Tint) -> string = match tint {
   case Sumi => "thread.sumi",
 }
 
-component HookPaper(work: Crochet, sheet: HookSheet, yarns: Yarn[]):
+component HookPaper(work: Crochet, sheet: Plane, yarns: Yarn[]):
   view:
     box position="relative" width=sheet.wide height=sheet.tall flex-shrink=0 background-color="paper" border-radius=(sheet.isRound ? sheet.wide / 2 : 16):
       for row, i in work.rows key=row.id:
@@ -42,9 +43,9 @@ component HookPaper(work: Crochet, sheet: HookSheet, yarns: Yarn[]):
           tint=(yarns.find(y => y.id == row.yarn)?.tint ?? Tint.Plain)
         )
 
-component HookLine(sheet: HookSheet, row: HookRow, below: HookRow[], tint: Tint):
+component HookLine(sheet: Plane, row: HookRow, below: HookRow[], tint: Tint):
   view:
-    svg style=OverHook(sheet):
+    svg style = OverHook(sheet):
       path d=lineInk(sheet, row, below)
         fill="none"
         stroke=threadOf(tint)
@@ -160,7 +161,7 @@ component RingTools(x: number, y: number, held: HookTool, on: action(HookTool)):
 
 fn intosFor(symbol: HookSymbol) -> Into[] = heightOf(symbol) > 1 ? [Into.Top, Into.BackLoop, Into.FrontLoop, Into.FrontPost, Into.BackPost] : [Into.Top, Into.BackLoop, Into.FrontLoop]
 
-component StitchBubble(work: Crochet, sheet: HookSheet, spare: number, choice: Choice, area: Area, erase: action(), hookInto: action(Into), setChain: action(number), close: action()):
+component StitchBubble(work: Crochet, sheet: Plane, spare: number, choice: Choice, area: Area, erase: action(), hookInto: action(Into), setChain: action(number), close: action()):
   state isChoosing = false
   action openInto:
     isChoosing = !isChoosing
@@ -190,7 +191,7 @@ component StitchBubble(work: Crochet, sheet: HookSheet, spare: number, choice: C
 
 // === 選んだ段のそば ===
 
-component HookRowBubble(work: Crochet, sheet: HookSheet, spare: number, i: number, row: HookRow, area: Area, insert: action(), remove: action(), move: action(number), setStart: action(number), setEnding: action(Ending), setCounts: action(Counts), close: action()):
+component HookRowBubble(work: Crochet, sheet: Plane, spare: number, i: number, row: HookRow, area: Area, insert: action(), remove: action(), move: action(number), setStart: action(number), setEnding: action(Ending), setCounts: action(Counts), close: action()):
   derive notices = hookNoticesAt(work, i)
   derive start = sum(row.stitches.map(s => s.symbol.count))
   view:
@@ -241,7 +242,7 @@ component HookRowBubble(work: Crochet, sheet: HookSheet, spare: number, i: numbe
 fn risesAsStitch(row: HookRow) -> bool = row.counts == Counts.Always || row.counts == Counts.ByHeight && row.stitches.some(s => heightOf(s.symbol) > 1)
 
 // 紙に印刷する段の数字。編集画面の数字は、押して段を選べる
-component PrintedHookNumbers(work: Crochet, sheet: HookSheet):
+component PrintedHookNumbers(work: Crochet, sheet: Plane):
   view:
     box position="absolute" left=sheet.wide top=0 width=40 height=sheet.tall:
       for row, i in work.rows key=row.id:

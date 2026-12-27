@@ -1,3 +1,4 @@
+use { isStill } from "./chart/line.contract"
 use { galleryBoards, hookGallery } from "./crochet/gallery.contract"
 use { Symbol } from "./chart/symbol.contract"
 use { Edit, Job, started, advanced, finished, keepsCells, strokeOf, result } from "./chart/edit.contract"
@@ -9,7 +10,7 @@ use { Form, endingOf, Included, Printed, Printing, hasPrinted, printingOf, inked
 use { Board, Copying, Opening, Page, boardOf, copiedOn, copyingOf, hasCopied, hasOpened, isLoose, isOn, openedOn, openingOf, settledBoard, steppedBoard, turnedPage, uncopied, unreadBoards, withBoard, withCopied, hasMissed, skippedBoard, lostKey } from "./chart/board.contract"
 use { Crochet } from "./crochet/fabric.contract"
 use { Base, HookTool, plain, hookOf } from "./crochet/symbol.contract"
-use { isStill } from "./crochet/preview.contract"
+
 use { chartText } from "./crochet/saved.contract"
 use { workText } from "./chart/saved.contract"
 use { Reading, Writing, allSaved, asked, canvasRead, filesIn, hasRead, hasWritten, isBroken, isWritable, isWritten, isReadable, notSent, readOn, readingOf, sending, sent, unread, unwritten, withWritten, withoutExpired, withoutRemovals, workFile, worksIn, writingOf, wroteOn } from "./chart/library.contract"

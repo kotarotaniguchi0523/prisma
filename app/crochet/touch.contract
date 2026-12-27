@@ -1,11 +1,12 @@
+use { Plane, Point, apart, between, boundsOf, isOver, thinned, isWithin } from "../chart/line.contract"
 use { Base, isChain, isRing } from "./symbol.contract"
 use { Crochet, HookRow, HookStitch, Loop, isPost, pi, rowAt, loopCount } from "./fabric.contract"
-use { HookSheet, Point, between, pointAt, apart, boundsOf, isOver, thinned } from "./draw.contract"
+use { pointAt } from "./draw.contract"
 
 // ペン先が、図のどこを指しているか。目の頭、鎖をはさむすき間、囲んだ目を求める
 
 // 画面の点を、図の x と y にする。円では、x は何周めか
-fn placeOf(sheet: HookSheet, p: Point) -> Loop:
+fn placeOf(sheet: Plane, p: Point) -> Loop:
   let dx = (sheet.centerX - p.x) / sheet.unit
   let dy = (sheet.centerY - p.y) / sheet.unit
   sheet.isRound ? Loop(x=turnsIn(atan2(dx, dy) / (2 * pi())), y=sqrt(dx * dx + dy * dy)) : Loop(x=dx, y=dy)
@@ -16,24 +17,24 @@ type Spot = { row: number, loop: number }
 type Near = { spot: Spot, away: number }
 
 // 目の頭のうち、点にいちばん近い物。目は頭の上に編むので、頭より上にずれた点は近いとみなす
-fn spotNear(work: Crochet, sheet: HookSheet, p: Point) -> Spot[]:
+fn spotNear(work: Crochet, sheet: Plane, p: Point) -> Spot[]:
   let at = placeOf(sheet, p)
   let last = work.rows.length - 1
   let near = work.rows.map((r, i) => i == 0 && sheet.isRound ? [Near(spot=Spot(row=0, loop=0), away=ringAway(at.y, r.top))] : r.top + 6 < at.y && i < last || r.base - 2 > at.y ? [] : loopNear(r, sheet, at).map(l => Near(spot=Spot(row=i, loop=l), away=awayFrom(r.loops.at(l) ?? at, at, sheet) + (i < last ? 0.3 : 0)))).flat()
   sortBy(near, n => n.away).slice(0, 1).filter(n => n.away < (n.spot.row == last ? 5 : 2)).map(n => n.spot)
 // わには、内がわのどこに触れても編み入れる
 fn ringAway(y: number, top: number) -> number = max(0, y - top) * 0.6
-fn awayFrom(loop: Loop, at: Loop, sheet: HookSheet) -> number:
+fn awayFrom(loop: Loop, at: Loop, sheet: Plane) -> number:
   let across = sheet.isRound ? (loop.x - at.x - round(loop.x - at.x)) * 2 * pi() * max(at.y, 0.5) : loop.x - at.x
   let up = (at.y - loop.y) * (at.y > loop.y ? 0.6 : 1)
   sqrt(across * across + up * up)
 // 円では、輪は1周に等しい間で並ぶ。平らな図では、いちばん近い輪を探す
-fn loopNear(row: HookRow, sheet: HookSheet, at: Loop) -> number[]:
+fn loopNear(row: HookRow, sheet: Plane, at: Loop) -> number[]:
   let count = row.loops.length
   count == 0 ? [] : sheet.isRound ? [round(turnsIn(at.x - (row.loops.at(0)?.x ?? 0)) * count) % count] : [count - 1 - row.loops.filter((l, i) => i > 0 && (l.x + (row.loops.at(i - 1)?.x ?? l.x)) / 2 > at.x).length]
 
 // なぞった線が通った、段 row の輪。速い線で飛ばした所も拾う
-fn loopsAlong(work: Crochet, sheet: HookSheet, row: number, points: Point[]) -> number[]:
+fn loopsAlong(work: Crochet, sheet: Plane, row: number, points: Point[]) -> number[]:
   let count = loopCount(work, row)
   let hits = thinned(points, 40).map(p => rowAt(work.rows, row).map(r => loopNear(r, sheet, placeOf(sheet, p))).flat()).flat()
   hits.map((h, i) => i == 0 ? [h] : steppedTo(hits.at(i - 1) ?? h, h, count, sheet.isRound)).flat()
@@ -45,37 +46,35 @@ fn steppedTo(from: number, to: number, count: number, isRound: bool) -> number[]
 
 // 鎖をはさむ所。目 after の左。after が鎖なら、その鎖の数を増やす
 type Gap = { row: number, after: number, count: number, at: Loop }
-fn gapNear(work: Crochet, sheet: HookSheet, p: Point) -> Gap[]:
+fn gapNear(work: Crochet, sheet: Plane, p: Point) -> Gap[]:
   let at = placeOf(sheet, p)
   let gaps = work.rows.map((r, i) => i == 0 || r.top + 4 < at.y || r.base - 2 > at.y ? [] : gapsIn(r, i, sheet)).flat()
   sortBy(gaps, g => awayFrom(g.at, at, sheet)).slice(0, 1).filter(g => awayFrom(g.at, at, sheet) < 4)
-fn gapsIn(row: HookRow, i: number, sheet: HookSheet) -> Gap[] = row.stitches.map((s, k) => isChain(s.symbol) ? [Gap(row=i, after=s.id, count=s.symbol.count, at=Loop(x=s.x, y=s.y))] : nextIn(row, k, sheet).map(n => isChain(n.symbol) || n.symbol.base == Base.Picot ? [] : [Gap(row=i, after=s.id, count=0, at=Loop(x=(s.x + n.x) / 2, y=(s.y + n.y) / 2))]).flat()).flat()
+fn gapsIn(row: HookRow, i: number, sheet: Plane) -> Gap[] = row.stitches.map((s, k) => isChain(s.symbol) ? [Gap(row=i, after=s.id, count=s.symbol.count, at=Loop(x=s.x, y=s.y))] : nextIn(row, k, sheet).map(n => isChain(n.symbol) || n.symbol.base == Base.Picot ? [] : [Gap(row=i, after=s.id, count=0, at=Loop(x=(s.x + n.x) / 2, y=(s.y + n.y) / 2))]).flat()).flat()
 // 左どなりの目。平らな図の左端では、1目先に目があるとみなす
-fn nextIn(row: HookRow, k: number, sheet: HookSheet) -> HookStitch[] = k + 1 < row.stitches.length ? row.stitches.slice(k + 1, k + 2) : sheet.isRound ? row.stitches.slice(0, 1).map(s => s with { x: s.x + 1 }) : row.stitches.slice(k).map(s => s with { x: s.x + 1.4 })
+fn nextIn(row: HookRow, k: number, sheet: Plane) -> HookStitch[] = k + 1 < row.stitches.length ? row.stitches.slice(k + 1, k + 2) : sheet.isRound ? row.stitches.slice(0, 1).map(s => s with { x: s.x + 1 }) : row.stitches.slice(k).map(s => s with { x: s.x + 1.4 })
 
 // === 目を選ぶ ===
 
 type Choice = { row: number, ids: number[] }
 // 目の真ん中。選ぶ時は、ここが囲みに入ったかを見る
-fn bodyAt(sheet: HookSheet, stitch: HookStitch, below: HookRow) -> Point:
+fn bodyAt(sheet: Plane, stitch: HookStitch, below: HookRow) -> Point:
   let head = pointAt(sheet, stitch.x, stitch.y)
   let feet = stitch.feet.map(f => below.loops.at(f) ?? Loop(x=stitch.x, y=below.top)).map(l => pointAt(sheet, l.x, l.y))
   isPost(stitch) ? between(isRing(below.stitches.at(0)?.symbol ?? stitch.symbol) || feet.isEmpty() ? pointAt(sheet, stitch.x, below.top) : between(feet.at(0) ?? head, feet.at(-1) ?? head, 0.5), head, 0.6) : head
 type Body = { row: number, id: number, at: Point }
-fn bodiesIn(work: Crochet, sheet: HookSheet, row: number) -> Body[] = rowAt(work.rows, row).map(r => rowAt(work.rows, row - 1).map(b => r.stitches.map(s => Body(row=row, id=s.id, at=bodyAt(sheet, s, b))))).flat().flat()
+fn bodiesIn(work: Crochet, sheet: Plane, row: number) -> Body[] = rowAt(work.rows, row).map(r => rowAt(work.rows, row - 1).map(b => r.stitches.map(s => Body(row=row, id=s.id, at=bodyAt(sheet, s, b))))).flat().flat()
 // 線 points が通る高さの段。中心を囲む線では、内がわの段も全部見る
-fn rowsAcross(work: Crochet, sheet: HookSheet, points: Point[]) -> number[]:
+fn rowsAcross(work: Crochet, sheet: Plane, points: Point[]) -> number[]:
   let heights = sortBy(points.map(p => placeOf(sheet, p).y), y => y)
-  let isAroundAll = sheet.isRound && isInside(points, Point(x=sheet.centerX, y=sheet.centerY))
+  let isAroundAll = sheet.isRound && isWithin(points, Point(x=sheet.centerX, y=sheet.centerY))
   range(work.rows.length).filter(i => i > 0 && work.rows.slice(i, i + 1).some(r => (r.top + 2 >= (heights.at(0) ?? 0) || isAroundAll) && r.base - 2 <= (heights.at(-1) ?? 0)))
 // 点にいちばん近い目を1つ
-fn bodyNear(work: Crochet, sheet: HookSheet, p: Point) -> Body[] = sortBy(rowsAcross(work, sheet, [p]).map(i => bodiesIn(work, sheet, i)).flat(), b => apart(b.at, p)).slice(0, 1)
-fn stitchNear(work: Crochet, sheet: HookSheet, p: Point) -> Choice[] = bodyNear(work, sheet, p).filter(b => apart(b.at, p) < 2 * sheet.unit).map(b => Choice(row=b.row, ids=[b.id]))
+fn bodyNear(work: Crochet, sheet: Plane, p: Point) -> Body[] = sortBy(rowsAcross(work, sheet, [p]).map(i => bodiesIn(work, sheet, i)).flat(), b => apart(b.at, p)).slice(0, 1)
+fn stitchNear(work: Crochet, sheet: Plane, p: Point) -> Choice[] = bodyNear(work, sheet, p).filter(b => apart(b.at, p) < 2 * sheet.unit).map(b => Choice(row=b.row, ids=[b.id]))
 // 線で囲んだ目。いくつもの段に掛かったら、いちばん多く入った段の目だけを選ぶ
-fn stitchesIn(work: Crochet, sheet: HookSheet, points: Point[]) -> Choice[]:
+fn stitchesIn(work: Crochet, sheet: Plane, points: Point[]) -> Choice[]:
   let ring = thinned(points, 24)
   let box = boundsOf(ring)
-  let inside = rowsAcross(work, sheet, ring).map(i => Choice(row=i, ids=bodiesIn(work, sheet, i).filter(b => isOver(box, b.at)).filter(b => isInside(ring, b.at)).map(b => b.id)))
+  let inside = rowsAcross(work, sheet, ring).map(i => Choice(row=i, ids=bodiesIn(work, sheet, i).filter(b => isOver(box, b.at)).filter(b => isWithin(ring, b.at)).map(b => b.id)))
   sortBy(inside.filter(c => !c.ids.isEmpty()), c => -1 * c.ids.length).slice(0, 1)
-fn isInside(ring: Point[], p: Point) -> bool = ring.filter((a, i) => crosses(a, ring.at(i - 1) ?? a, p)).length % 2 == 1
-fn crosses(a: Point, b: Point, p: Point) -> bool = (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x

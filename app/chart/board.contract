@@ -1,9 +1,10 @@
+use { Plane } from "./line.contract"
 use { Craft, craftOf, Work, Chart, keptCharts, shownChart, withContent } from "./work.contract"
 use { Picture } from "./draw.contract"
 use { rowsPerFrame } from "./fabric.contract"
 use { Crochet, isSettled } from "../crochet/fabric.contract"
 use { settledRow, skippedRow } from "../crochet/settle.contract"
-use { HookSheet, hookDotsOf, hookInkOf, hookSheetOf, fitHook } from "../crochet/draw.contract"
+use { hookDotsOf, hookInkOf, hookSheetOf, fitHook } from "../crochet/draw.contract"
 use { frameIn, headText, rowText, sketchIn, stackedLines } from "../crochet/saved.contract"
 
 // マス目のない図（かぎ針）の、開いている間の持ち方。棒針の図は work.contract の Canvas が持つ。
@@ -55,7 +56,7 @@ fn linesAtOnce(opening: Opening, tries: number) -> number = min(rowsPerFrame(150
 // === 写す ===
 
 // lines は、もう写した行。ink と dots は、一覧の絵の、もう描いた段
-type Copying = { board: Board, sheet: HookSheet, lines: string[], ink: string[], dots: string[] }
+type Copying = { board: Board, sheet: Plane, lines: string[], ink: string[], dots: string[] }
 fn copyingOf(board: Board) -> Copying = Copying(board=board with { past: [], future: [] }, sheet=hookSheetOf(board.now.work, fitHook(board.now.work, 268, 196)), lines=[headText(board.now.work, board.now.sketch)], ink=[], dots=[])
 fn hasCopied(copying: Copying) -> bool = copying.ink.length >= copying.board.now.work.rows.length
 fn copiedOn(copying: Copying, tries: number) -> Copying:

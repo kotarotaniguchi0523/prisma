@@ -1,7 +1,8 @@
+use { Plane } from "./line.contract"
 use { Paper, withLines, chartTop, edgeOfPaper, numberSize, oneLine, turnedOver, withLegend, withSentences, drawnLines, isBetterSideways, isNumbered, roomTall, roomWide, wholePage } from "./paper.contract"
 use { HookLayout, Pane, hookLayoutOf, hookLegend, paneBegun, paneEnded, rowOnPaper, stitchesPerRow } from "../crochet/print.contract"
 use { hookSentence } from "../crochet/words.contract"
-use { HookSheet } from "../crochet/draw.contract"
+
 use { Crochet } from "../crochet/fabric.contract"
 use { Symbol, cellsWide, nameOf } from "./symbol.contract"
 use { Row, filled, rowsPerFrame, sentenceOf, waiting } from "./fabric.contract"
@@ -26,7 +27,7 @@ type Tile = { row: number, column: number, rows: number, columns: number }
 // 図を順に、段は下から割り付ける。tile は何枚めか。row はその1枚の、word は文章の、もう済んだ段の数
 type Printing = { work: Work, included: Included, charts: Printed[], paper: Paper, sheet: Sheet, tiles: Tile[], tile: number, row: number, word: number, hook: HookLayout }
 
-fn printingOf(work: Work, included: Included, charts: Printed[]) -> Printing = begun(Printing(work=work, included=included, charts=charts, paper=Paper(wide=595, tall=842, y=0, text=""), sheet=Sheet(columns=1, rows=1, wide=1, tall=1), tiles=[], tile=0, row=0, word=0, hook=HookLayout(wide=595, tall=842, sheet=HookSheet(isRound=false, unit=1, wide=1, tall=1, centerX=0, centerY=0), panes=[])))
+fn printingOf(work: Work, included: Included, charts: Printed[]) -> Printing = begun(Printing(work=work, included=included, charts=charts, paper=Paper(wide=595, tall=842, y=0, text=""), sheet=Sheet(columns=1, rows=1, wide=1, tall=1), tiles=[], tile=0, row=0, word=0, hook=HookLayout(wide=595, tall=842, sheet=Plane(isRound=false, unit=1, wide=1, tall=1, centerX=0, centerY=0), panes=[])))
 fn hasPrinted(printing: Printing) -> bool = printing.charts.isEmpty()
 
 // 次の図の割り付けを決めて、1枚めを始める
