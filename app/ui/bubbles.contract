@@ -6,41 +6,27 @@ use { Remedy, noticeWords } from "../chart/remedy.contract"
 use { Doing } from "./doing.contract"
 use { Glyph } from "./palette.contract"
 use { Icon } from "./icons.contract"
-use { Divider, Floating, IconKey, Problem, Raised, Stepper } from "./controls.contract"
+use { Area, Balloon } from "./balloon.contract"
+use { Divider, IconKey, Problem, Raised, Stepper } from "./controls.contract"
 use { Edit, refusalOf, settle } from "../chart/edit.contract"
 use { waitingCells } from "../chart/placement.contract"
 
 // 選んだ所のすぐそばに出る、小さな台。選んだ物に、できることだけを絵で並べる。
 // 図と一緒に動くので、目を離さずに押せる
 
-// 選んだ所。block の上に置く。上に場所がなければ、下に置く
-// 選んだ所が台より広い時は、右の端にそろえる。段の番号も編み始めも右にあるので、広げて見ていても、図が横へ動かない。
-// away は、選んだ所と台のあいだ。囲んだ時は、左上の丸をつまめるだけ空ける
+// 棒針の図の、囲んだマス block のそばに置く
 component Bubble(sheet: Sheet, block: Block, wide: number, away: number = 12):
   slot
-  derive top = topOf(sheet, block.row + block.rows - 1)
-  derive isAbove = top > 48 + away
-  derive blockLeft = leftOf(sheet, block.column, block.columns)
-  derive slack = block.columns * sheet.wide - wide
-  derive left = max(-56, min(blockLeft + (slack > 0 ? slack : slack / 2), sheetWide(sheet) + 56 - wide))
   view:
-    // 台と、選んだ所の端の1段までが見えるように、図を動かす。その段の分は、すき間で取る
-    box id="picked"
-      testId="bubble"
-      z-index=2
-      position="absolute"
-      left=left
-      top=(isAbove ? "auto" : `${topOf(sheet, block.row)}px`)
-      bottom=(isAbove ? `${sheetTall(sheet) - top - sheet.tall}px` : "auto")
-      width=wide
-      padding-bottom=(isAbove ? sheet.tall + away : 0)
-      padding-top=(isAbove ? 0 : sheet.tall + 12)
-      display="flex"
-      flex-direction="column"
-      align-items="center"
-      pointer-events="none"
-      column style=Floating max-width=wide padding=5 gap=6 pointer-events="auto":
-        children
+    Balloon(
+      area=Area(left=leftOf(sheet, block.column, block.columns), top=topOf(sheet, block.row + block.rows - 1), wide=block.columns * sheet.wide, tall=block.rows * sheet.tall),
+      sheetWide=sheetWide(sheet),
+      sheetTall=sheetTall(sheet),
+      wide=wide,
+      away=away,
+      seen=sheet.tall
+    ):
+      children
 
 // 囲んだ所の大きさ。測り直さなくても、囲みの外に出す数字で分かるようにする
 fn sizeOf(block: Block) -> string = `${block.columns} × ${block.rows}`

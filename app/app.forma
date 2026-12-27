@@ -20,6 +20,13 @@ theme
   yarn.momo = light-dark(#f1bfc4, #7a4249)
   yarn.wakaba = light-dark(#bcd9ab, #43623a)
   yarn.sumi = light-dark(#b9bfc5, #565e66)
+  // 線の色として使う時の糸の色。紙の上でも細い線が読める濃さにする
+  thread.ai = light-dark(#2f62a8, #a9c3e6)
+  thread.karashi = light-dark(#94700c, #ecd38a)
+  thread.fuji = light-dark(#7a5aa6, #d3c4e6)
+  thread.momo = light-dark(#bd4a59, #f1bfc4)
+  thread.wakaba = light-dark(#3f7d2a, #bcd9ab)
+  thread.sumi = light-dark(#747d86, #b9bfc5)
   AccentColor = light-dark(#1f4e8c, #8ab8f2)
   radius.key = 10px
   radius.card = 14px

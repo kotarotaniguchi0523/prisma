@@ -1,5 +1,5 @@
-use { Base, Gather, Into, HookSymbol, heightOf, isAround, isChain, isRing } from "./symbol.contract"
-use { Counts, Crochet, Ending, Loop, Mate, matesOf, HookRow, HookStitch, footX, isPost, pi, rowAt } from "./fabric.contract"
+use { Base, Gather, Into, HookSymbol, heightOf, isChain, isRing } from "./symbol.contract"
+use { Counts, Crochet, Ending, Loop, Mate, matesOf, HookRow, HookStitch, isPost, pi, rowAt } from "./fabric.contract"
 use { totalsBefore } from "../chart/fabric.contract"
 use { n2 } from "../chart/draw.contract"
 
@@ -100,7 +100,7 @@ fn intoInk(into: Into, foot: Point, d: Point, u: number) -> string = match into 
   case BackPost => curve(foot, moved(foot, d, u * -0.35, 0), moved(foot, d, u * -0.35, u * 0.5), moved(foot, d, u * 0.05, u * 0.42)),
   case _ => "",
 }
-fn dot(at: Point, d: Point, u: number) -> string = oval(at, sideways(d), u * 0.22, u * 0.15)
+fn dot(at: Point, d: Point, u: number) -> string = oval(at, sideways(d), u * 0.17, u * 0.12)
 
 // === 鎖 ===
 
@@ -148,19 +148,23 @@ fn joinDot(sheet: HookSheet, row: HookRow) -> string:
 fn rowInk(sheet: HookSheet, row: HookRow, below: HookRow) -> string:
   let riser = riserOf(row)
   let hidden = riser.filter(s => replaces(row, s)).at(0)?.id ?? 0
-  let posts = row.stitches.filter(s => isPost(s) && !isRing(s.symbol))
+  let posts = standingIn(row)
   let mates = matesOf(posts)
-  `${posts.map((s, k) => s.id == hidden ? "" : stitchInk(sheet, s, below, mates.at(k) ?? Mate(order=0, count=1))).join("")}${riser.map(s => riseInk(sheet, row, below, s)).join("")}${row.stitches.some(s => !isPost(s)) ? looseInk(sheet, row) : ""}`
-// 鎖とピコット
-fn looseInk(sheet: HookSheet, row: HookRow) -> string:
+  `${posts.map((s, k) => s.id == hidden ? "" : stitchInk(sheet, s, below, mates.at(k) ?? Mate(order=0, count=1))).join("")}${riser.map(s => riseInk(sheet, row, below, s)).join("")}${row.stitches.some(s => !isPost(s)) ? looseInk(sheet, row, row.stitches) : ""}`
+fn standingIn(row: HookRow) -> HookStitch[] = row.stitches.filter(s => isPost(s) && !isRing(s.symbol))
+// 段の目のうち、鎖とピコット。only にある物だけを描く
+fn looseInk(sheet: HookSheet, row: HookRow, only: HookStitch[]) -> string:
   let starts = totalsBefore(row.stitches.map(s => isChain(s.symbol) ? s.symbol.count : isPost(s) ? 1 : 0))
-  row.stitches.map((s, i) => isPost(s) ? "" : isChain(s.symbol) ? chainInk(sheet, row.loops.slice(starts.at(i) ?? 0, (starts.at(i) ?? 0) + s.symbol.count), nearPoint(sheet, row, i, -1, s), nearPoint(sheet, row, i, 1, s)) : picotInk(pointAt(sheet, s.x, s.y), heading(pointAt(sheet, s.x, 0), pointAt(sheet, s.x, max(1, s.y))), sheet.unit)).join("")
+  let ids = only.length == row.stitches.length ? "" : `|${only.map(s => s.id).join("|")}|`
+  row.stitches.map((s, i) => isPost(s) || ids != "" && !ids.includes(`|${s.id}|`) ? "" : isChain(s.symbol) ? chainInk(sheet, row.loops.slice(starts.at(i) ?? 0, (starts.at(i) ?? 0) + s.symbol.count), nearPoint(sheet, row, i, -1, s), nearPoint(sheet, row, i, 1, s)) : picotInk(pointAt(sheet, s.x, s.y), heading(pointAt(sheet, s.x, 0), pointAt(sheet, s.x, max(1, s.y))), sheet.unit)).join("")
 // 鎖のとなりの目の頭。端なら、鎖の外へ少し出た所
 fn nearPoint(sheet: HookSheet, row: HookRow, i: number, by: number, chain: HookStitch) -> Point:
   let at = i + by
   let near = at >= 0 && at < row.stitches.length ? row.stitches.at(at) : sheet.isRound ? row.stitches.at(at < 0 ? -1 : 0) : none
   match near { case some(s) => pointAt(sheet, s.x, s.y), case none => pointAt(sheet, chain.x + by * (chain.symbol.count + 1) / 2, chain.y) }
-fn rowDots(sheet: HookSheet, row: HookRow, below: HookRow) -> string = `${row.stitches.filter(s => s.symbol.base == Base.SlipStitch).map(s => pointAt(sheet, s.x, s.y)).map((p, i) => dot(p, Point(x=0, y=-1), sheet.unit)).join("")}${joinDot(sheet, row)}`
+fn rowDots(sheet: HookSheet, row: HookRow, below: HookRow) -> string = `${row.stitches.map(s => slipDot(sheet, s)).join("")}${joinDot(sheet, row)}`
+// 引き抜き編みの点。ほかの目なら空
+fn slipDot(sheet: HookSheet, stitch: HookStitch) -> string = stitch.symbol.base == Base.SlipStitch ? dot(pointAt(sheet, stitch.x, stitch.y), Point(x=0, y=-1), sheet.unit) : ""
 // 作り目。わは丸、鎖の輪は丸く並べた鎖、平らな図は横に並べた鎖
 fn startInk(sheet: HookSheet, row: HookRow) -> string = row.stitches.map(s => sheet.isRound ? ringInk(sheet, s) : row.loops.map(l => oval(pointAt(sheet, l.x, l.y - 0.3), Point(x=1, y=0), sheet.unit * 0.42, sheet.unit * 0.18)).join("")).join("")
 fn ringInk(sheet: HookSheet, start: HookStitch) -> string:

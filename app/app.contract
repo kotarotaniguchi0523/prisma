@@ -1,10 +1,15 @@
 use { Symbol } from "./chart/symbol.contract"
 use { Edit, Job, started, advanced, finished, keepsCells, strokeOf, result } from "./chart/edit.contract"
-use { Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCanvas, isSame, stepped, newWork, nextChartId, nextWorkId, ownerOf, changedRows, Band, shownChart, withCanvas, withChart, withNewChart, withWork } from "./chart/work.contract"
+use { craftOf, Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCanvas, isSame, stepped, newWork, nextChartId, nextWorkId, ownerOf, changedRows, Band, shownChart, withCanvas, withChart, withNewChart, withWork } from "./chart/work.contract"
 use { samples } from "./chart/samples.contract"
 use { isStuck, settledTries } from "./chart/fabric.contract"
 use { At, Fabric, Side, isCut } from "./chart/shape.contract"
 use { Form, endingOf, Included, Printed, Printing, hasPrinted, printedOn, printingOf } from "./chart/print.contract"
+use { Board, Copying, Opening, Page, boardOf, copiedOn, copyingOf, hasCopied, hasOpened, isLoose, isOn, openedOn, openingOf, settledBoard, steppedBoard, turnedPage, uncopied, unreadBoards, withBoard, withCopied } from "./chart/board.contract"
+use { Crochet } from "./crochet/fabric.contract"
+use { Base, HookTool, plain, hookOf } from "./crochet/symbol.contract"
+use { isStill } from "./crochet/preview.contract"
+use { chartText } from "./crochet/saved.contract"
 use { workText } from "./chart/saved.contract"
 use { Reading, Writing, allSaved, asked, canvasRead, filesIn, hasRead, hasWritten, isBroken, isWritable, isWritten, isReadable, notSent, readOn, readingOf, sending, sent, unread, unwritten, withWritten, withoutExpired, withoutRemovals, workFile, worksIn, writingOf, wroteOn } from "./chart/library.contract"
 use { Shelf } from "./ui/shelf.contract"
@@ -36,8 +41,8 @@ enum Ask = Redraw(edit: Edit) | Step(by: number)
 type Waiting = { ask: Ask, canvas: Canvas }
 fn isStep(ask: Ask) -> bool = match ask { case Step(by) => true, case _ => false }
 // いまの所を、続けて何回やってみたか。大きい値の中に入れると、数えるだけで重くなるので、分けて持つ
-type Tries = { working: number, reading: number, writing: number, printing: number }
-fn untried() -> Tries = Tries(working=0, reading=0, writing=0, printing=0)
+type Tries = { working: number, reading: number, writing: number, printing: number, opening: number, copying: number }
+fn untried() -> Tries = Tries(working=0, reading=0, writing=0, printing=0, opening=0, copying=0)
 type Clock = { epochAtZero: number }
 
 fn isWorkingOn(working: Working?, work: number, chart: number) -> bool = match working { case some(w) => w.work == work && w.chart.id == chart, case none => false }
@@ -54,6 +59,11 @@ component App:
   state reading: Reading? = none
   // 読めなかった図。中身のファイルには触らない
   state broken: Canvas[] = []
+  // マス目のない図（かぎ針）は、別に持つ。opening は読んでいる途中、copying は文字に写している途中
+  state boards: Board[] = []
+  state opening: Opening? = none
+  state copying: Copying? = none
+  state lostBoards: string[] = []
   state working: Working? = none
   // 直しを途中でやめたか
   state gaveUp = false
@@ -68,6 +78,10 @@ component App:
   state printer: enum<"idle", "busy", "failed"> = "idle"
   // ペンの線が、いま通っているマス。編集画面に置くと、ペンが動くたびに画面を全部描き直すので、ここに置く
   state trail: At[] = []
+  // マス目のない図では、ペンの線の点を、そのまま持つ
+  state stroke = ""
+  // かぎ針で手に持っている物
+  state tool = hookOf(plain(Base.Single))
   state isTracing = false
   // ペンを置いたまま、少し待ったか。そこから引くと囲む
   state isHolding = false
@@ -109,8 +123,10 @@ component App:
   derive held = heldOn(viewing, isCut(canvas.now.fabric))
   derive symbol = hand.work == openId ? hand.symbol : firstHand(openId).symbol
   derive recent = hand.work == openId ? hand.recent : firstHand(openId).recent
-  derive isLoaded = canvases.some(c => isSame(c, canvas))
-  derive isBrokenChart = broken.some(c => isSame(c, canvas))
+  derive craft = craftOf(chart)
+  derive board = boards.filter(b => isOn(b, openId, chart.id))
+  derive isLoaded = canvases.some(c => isSame(c, canvas)) || !board.isEmpty()
+  derive isBrokenChart = broken.some(c => isSame(c, canvas)) || lostBoards.includes(`${openId} ${chart.id}`)
   derive isOccupied = working != none || !waiting.isEmpty() || library != "open"
   derive busy = isOccupied || !isLoaded
   // いまの直しの後に、なぞった線や、囲みを置く直しを続けられるか
@@ -120,7 +136,9 @@ component App:
   // 開いている図を、いま直しているか
   derive isChanging = isLoaded && (isWorkingOn(working, openId, chart.id) || waiting.some(w => isSame(w.canvas, canvas)))
   derive needsReading = reading != none || !unread(work, canvases, broken).isEmpty()
-  derive hasSteps = working != none || needsReading || saving.writing != none || printing != none
+  derive needsOpening = opening != none || !unreadBoards(work, boards, lostBoards).isEmpty()
+  derive hasLoose = boards.some(b => isLoose(b))
+  derive hasSteps = working != none || needsReading || saving.writing != none || printing != none || needsOpening || copying != none
   // 編集画面の上に、設定などが重なっていないか。重なっている間は、図を動かせない
   derive isChartInFront = top(nav).name == "work"
   derive viewed = `${top(nav).id} ${chart.id}`
@@ -135,6 +153,16 @@ component App:
     if isLoaded:
       keep(changed.work)
       canvases = withCanvas(canvases, changed)
+  // マス目のない図を直す
+  action putPage(page: Page):
+    boards = boards.map(b => isOn(b, openId, chart.id) ? settledBoard(turnedPage(b, page)) : b)
+    keep(openId)
+  action stepBoard(by: number):
+    boards = boards.map(b => isOn(b, openId, chart.id) ? steppedBoard(b, by) : b)
+    keep(openId)
+  // 上の段の位置を、1拍に1段ずつ求め直す
+  action settleOn:
+    boards = boards.map(b => isLoose(b) ? settledBoard(b) : b)
   action putViewing(changed: Viewing):
     views = withViewing(views, changed)
   // 1つ取り消す（-1）か、やり直す（1）
@@ -181,7 +209,7 @@ component App:
     hasBegun = hasBegun || saving.queue.isEmpty()
     saving = sent(saving)
   action sendWork(changed: Work):
-    saving = sending(saving, changed.id, !unwritten(changed, canvases).isEmpty())
+    saving = sending(saving, changed.id, !unwritten(changed, canvases).isEmpty() || !uncopied(changed, boards).isEmpty())
     send saved = saveFile(name=workFile(changed.id), text=workText(changed))
   // 直した図があれば文字に写してから、なければすぐに送る
   action saveNext:
@@ -193,17 +221,22 @@ component App:
             saving = saving with { writing: some(writingOf(unsaved, owner.ratio)) }
             canvases = withCanvas(canvases, unsaved with { isSaved: true })
           case none
-            if isWritable(owner):
-              sendWork(owner)
-            else:
-              saving = sent(sending(saving, id, false))
+            match uncopied(owner, boards).at(0):
+              case some(unsaved)
+                copying = some(copyingOf(unsaved))
+                boards = withBoard(boards, unsaved with { isSaved: true })
+              case none
+                if isWritable(owner):
+                  sendWork(owner)
+                else:
+                  saving = sent(sending(saving, id, false))
       case none
         saving = sending(saving, id, false)
         send removed = removeFile(name=workFile(id))
   // 計算の上限を超えると、その計算は無かったことになる。先に数えておけば、次のこまで気づける
   action countTries:
     beat = beat + 1
-    tries = Tries(working=working == none ? 0 : tries.working + 1, reading=reading == none ? 0 : tries.reading + 1, writing=saving.writing == none ? 0 : tries.writing + 1, printing=printing == none ? 0 : tries.printing + 1)
+    tries = Tries(working=working == none ? 0 : tries.working + 1, reading=reading == none ? 0 : tries.reading + 1, writing=saving.writing == none ? 0 : tries.writing + 1, printing=printing == none ? 0 : tries.printing + 1, opening=opening == none ? 0 : tries.opening + 1, copying=copying == none ? 0 : tries.copying + 1)
   // どうしても上限を超える所は、止まったままにせず、あきらめて知らせる
   action giveUpWorking:
     tries = untried()
@@ -241,6 +274,29 @@ component App:
       sendWork(changed)
     else:
       saving = saving with { writing: some(next) }
+
+  action copyOn:
+    match copying:
+      case some(current)
+        if isStuck(tries.copying):
+          tries = untried()
+          copying = none
+          boards = boards.map(b => isOn(b, current.board.work, current.board.chart) ? b with { isSaved: false } : b)
+          saving = notSent(saving, current.board.work)
+        else:
+          passCopying(copiedOn(current, tries.copying))
+      case none
+        copying = none
+  action passCopying(next: Copying):
+    tries = tries with { copying: settledTries(tries.copying) }
+    if hasCopied(next):
+      let owner = works.find(w => w.id == next.board.work) ?? newWork(0, "")
+      let changed = withCopied(owner, next)
+      copying = none
+      works = withWork(works, changed)
+      sendWork(changed)
+    else:
+      copying = some(next)
 
   action readAgain:
     library = "waiting"
@@ -291,6 +347,38 @@ component App:
           keep(read.work)
       else:
         reading = some(next)
+  // マス目のない図を読む
+  action openNext:
+    match opening:
+      case some(current)
+        if isStuck(tries.opening):
+          loseBoard(current.board.work, current.board.chart)
+        else:
+          passOpening(current, openedOn(current, tries.opening))
+      case none
+        match unreadBoards(work, boards, lostBoards).at(0):
+          case some(unread)
+            startOpening(openingOf(work, unread), unread.id)
+          case none
+            opening = none
+  action startOpening(started: Opening[], id: number):
+    opening = started.at(0)
+    if started.isEmpty():
+      loseBoard(openId, id)
+  action loseBoard(owner: number, id: number):
+    tries = untried()
+    opening = none
+    lostBoards = lostBoards.concat([`${owner} ${id}`])
+  action passOpening(current: Opening, next: Opening):
+    if next == current:
+      loseBoard(current.board.work, current.board.chart)
+    else:
+      tries = tries with { opening: settledTries(tries.opening) }
+      if hasOpened(next):
+        opening = none
+        boards = boards.concat([next.board])
+      else:
+        opening = some(next)
   // === 紙に書き出す ===
 
   action startPrinting(charts: Printed[], included: Included, chosen: Form):
@@ -324,6 +412,7 @@ component App:
   action releaseCanvases:
     let kept = canvases.filter(c => c.work == openId || !isWritten(ownerOf(works, c), c))
     canvases = kept
+    boards = boards.filter(b => b.work == openId || !b.isSaved)
     // 読み直すと段の名札が変わるので、見ていた段は忘れる
     views = views.map(v => kept.some(c => c.work == v.work && c.chart == v.chart) ? v : withoutRow(v))
 
@@ -334,12 +423,19 @@ component App:
     scrollIntoView("chart-start", block="end", inline="end")
   action follow(cells: At[]):
     trail = cells
+    stroke = ""
     isTracing = false
     isHolding = false
   // ペンを付けて、なぞっている間
   action trace(cells: At[]):
     trail = cells
     isTracing = true
+
+  // マス目のない図では、ペンを近づけている時（isDown が false）も、なぞっている時も、点をそのまま渡す
+  action drawLine(points: string, isDown: bool):
+    stroke = points
+    isTracing = isDown
+    isHolding = isHolding && isDown
 
   action start(next: Working):
     gaveUp = false
@@ -411,8 +507,25 @@ component App:
       start(workingOn(Edit.Grow(rows), castOnly(stitches), added.id, shownChart(added)))
       nav = replace(nav, path("work", `${added.id}`))
 
+  // マス目のない図は、すぐに文字にして足す。中身が空の作品を残さない
+  action addBoardWork(name: string, first: Crochet):
+    if !isOccupied:
+      let id = nextWorkId(works)
+      let empty = newWork(id, name)
+      works = [empty with { charts: [chartOf(1, "図1") with { text: chartText(first, "") }] }].concat(works)
+      boards = boards.concat([boardOf(id, 1, Page(work=first, sketch="")) with { isSaved: false }])
+      keep(id)
+      nav = replace(nav, path("work", `${id}`))
+  action addBoardChart(name: string, first: Crochet):
+    if !isOccupied:
+      let added = chartOf(nextChartId(work), name) with { text: chartText(first, "") }
+      boards = boards.concat([boardOf(openId, added.id, Page(work=first, sketch="")) with { isSaved: false }])
+      putWork(withNewChart(work, added))
+
   action setSymbol(chosen: Symbol):
     hand = Hand(work=openId, symbol=chosen, recent=withRecent(recent, chosen))
+  action setTool(chosen: HookTool):
+    tool = chosen
   action setOpen(on: bool):
     unfolded = on ? viewed : ""
   // ペンを置いたまま動かさずに待つと、囲む線に替わる
@@ -432,6 +545,12 @@ component App:
     after(8, countTries)
   task readSteps when needsReading key=beat:
     after(1, readNext)
+  task openSteps when needsOpening key=beat:
+    after(1, openNext)
+  task copySteps when copying != none key=beat:
+    after(1, copyOn)
+  task settleSteps when hasLoose key=boards.map(b => `${b.chart} ${b.now.work.loose}`).join(","):
+    after(8, settleOn)
   task workSteps when working != none key=beat:
     after(1, keepWorking)
   task writeSteps when saving.writing != none key=beat:
@@ -441,15 +560,17 @@ component App:
   task waitingSteps when working == none && !waiting.isEmpty() key=waiting.length:
     after(1, startWaiting)
   // 直すたびに書かず、少しのあいだの直しをまとめて書く
-  task saveSteps when !saving.queue.isEmpty() && saving.writing == none && saving.sending == 0 && saving.pace != "held":
+  task saveSteps when !saving.queue.isEmpty() && saving.writing == none && copying == none && !hasLoose && saving.sending == 0 && saving.pace != "held":
     after(saving.pace == "now" ? 1 : 500, saveNext)
-  task releaseSoon when saving.writing == none && !isOccupied && canvases.some(c => c.work != openId && isWritten(ownerOf(works, c), c)):
+  task releaseSoon when saving.writing == none && copying == none && !isOccupied && (canvases.some(c => c.work != openId && isWritten(ownerOf(works, c), c)) || boards.some(b => b.work != openId && b.isSaved)):
     after(1, releaseCanvases)
   // 設定などが重なっている間に戻った段は、閉じてから見せる
   task turnSoon when isChartInFront && !turnedBack.isEmpty() key=turnedBack.at(0)?.nth ?? 0:
     after(1, showTurned)
   task dimSoon when isChartInFront && !turnedBack.isEmpty() key=turnedBack.at(0)?.nth ?? 0:
     after(600, forgetTurned)
+  task holdLine when isTracing && isStill(stroke):
+    after(450, hold)
   task holdSoon when isTracing && trail.length == 1 && canHold(viewing.doing, held) key=trail.map(at => `${at.row} ${at.column}`).join(""):
     after(450, hold)
   task hushSoon when told != "" key=told:
@@ -475,6 +596,16 @@ component App:
     readAgain
     saveAgain
     trail
+    stroke
+    drawLine
+    craft
+    board
+    putPage
+    stepBoard
+    tool
+    setTool
+    addBoardWork
+    addBoardChart
     follow
     trace
     isTracing

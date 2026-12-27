@@ -76,9 +76,9 @@ fn workName(symbol: HookSymbol, into: Into) -> string = match into {
 // === 台から選んで、手に持つ物 ===
 
 // 1つの絵で、記号とすくう所と、同じ所に編む数まで決まる。times が5なら松編み
-type Tool = { symbol: HookSymbol, into: Into, times: number }
-fn toolOf(symbol: HookSymbol) -> Tool = Tool(symbol=symbol, into=Into.Top, times=1)
-fn toolName(tool: Tool) -> string = `${workName(tool.symbol, tool.into)}${tool.times > 1 ? `${tool.times}目編み入れる` : ""}`
+type HookTool = { symbol: HookSymbol, into: Into, times: number }
+fn hookOf(symbol: HookSymbol) -> HookTool = HookTool(symbol=symbol, into=Into.Top, times=1)
+fn hookName(tool: HookTool) -> string = `${workName(tool.symbol, tool.into)}${tool.times > 1 ? `${tool.times}目編み入れる` : ""}`
 
 // === 短い書き方 ===
 
@@ -103,12 +103,11 @@ fn symbolsIn(code: string) -> HookSymbol[]:
   let rest = parts.at(1) ?? "1"
   let gather = [Gather.Together, Gather.Cluster, Gather.Popcorn].find(g => rest.endsWith(gatherCode(g))) ?? Gather.Plain
   bases().filter(b => some(baseCode(b)) == parts.at(0)).map(b => HookSymbol(base=b, gather=gather, count=parseNumber(rest.replaceAll(gatherCode(gather), "")) ?? 1))
-fn intos() -> Into[] = [Into.Top, Into.BackLoop, Into.FrontLoop, Into.FrontPost, Into.BackPost, Into.Space, Into.InRing]
 fn intoCode(into: Into) -> string = match into { case Top => "t", case BackLoop => "b", case FrontLoop => "f", case FrontPost => "p", case BackPost => "q", case Space => "s", case InRing => "r" }
-fn intoIn(code: string) -> Into = intos().find(i => intoCode(i) == code) ?? Into.Top
+fn intoIn(code: string) -> Into = match code { case "b" => Into.BackLoop, case "f" => Into.FrontLoop, case "p" => Into.FrontPost, case "q" => Into.BackPost, case "s" => Into.Space, case "r" => Into.InRing, case _ => Into.Top }
 
 assert nameOf(gathered(Base.Double, Gather.Together, 2)) == "長編み2目一度"
 assert symbolsIn(codeOf(gathered(Base.HalfDouble, Gather.Cluster, 3))) == [gathered(Base.HalfDouble, Gather.Cluster, 3)]
 assert symbolsIn(codeOf(chain(12))) == [chain(12)]
 assert symbolsIn("zz") == []
-assert toolName(Tool(symbol=plain(Base.Double), into=Into.Top, times=5)) == "長編み5目編み入れる"
+assert hookName(HookTool(symbol=plain(Base.Double), into=Into.Top, times=5)) == "長編み5目編み入れる"

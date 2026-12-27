@@ -1,0 +1,104 @@
+use { Chart, Work, keptCharts } from "../chart/work.contract"
+use { Divider, Floating, IconKey, NameKey, Pill, Pressable, Unseen } from "./controls.contract"
+
+// 編集画面の、図のまわりに浮かべる物。棒針でも、かぎ針でも、同じ物を使う
+
+type Screen = { width: number, height: number, prefersReducedMotion: bool }
+// 図のまわりの余白。段と目の数字と、浮かべた道具が、ここに収まる
+fn aroundWide() -> number = 128
+fn aroundTop() -> number = 80
+fn aroundBottom() -> number = 116
+fn numbersIn(points: string) -> number[] = points.split(" ").map(p => p.split(",").map(n => parseNumber(n) ?? 0)).flat()
+
+// 囲みの左上の丸。ここから引くと、囲んだ模様がくり返す。つまめる広さは、使う側が決める
+component Handle(x: number, y: number):
+  view:
+    box position="absolute"
+      left=x - 20
+      top=y - 20
+      width=20
+      height=20
+      border-radius=10
+      background-color="chosen"
+      border-style="solid"
+      border-width=2
+      border-color="paper"
+      box-sizing="border-box"
+      pointer-events="none"
+      testId="handle"
+
+component TopPills(show: action(number), undo: action(), redo: action(), undoable: bool, redoable: bool):
+  slot
+  inject:
+    work: Work
+    chart: Chart
+    close: action()
+    openNewChart: action()
+    openSettings: action()
+    openExport: action()
+  view:
+    row position="absolute" left=16 right=16 top=12 z-index=2 gap=10 align-items="center" pointer-events="none":
+      box pointer-events="auto" flex-shrink=0:
+        Pill():
+          IconKey(name="一覧", say="一覧", on=close, id="back")
+          text work.name role="heading"
+            aria-level=1
+            font-size=15
+            font-weight=600
+            color="ink"
+            padding="0 12px 0 4px"
+            max-width=220
+            overflow="hidden"
+            text-overflow="ellipsis"
+            white-space="nowrap"
+      box pointer-events="auto" flex-shrink=1 min-width=0:
+        row style=Floating padding=5 align-items="center" max-width="100%":
+          if keptCharts(work).length > 1:
+            scroll flex-shrink=1 min-width=0 overflow-x="auto" overflow-y="hidden":
+              row gap=2:
+                for one in keptCharts(work) key=one.id:
+                  NameKey(
+                    name=one.name,
+                    on=show(one.id),
+                    id=`chart-${one.id}`,
+                    chosen=(one.id == chart.id)
+                  )
+          IconKey(name="足す", say="図を足す", on=openNewChart, id="add-chart")
+      box flex=1
+      row gap=10 align-items="center" pointer-events="auto" flex-shrink=0:
+        children
+        Pill():
+          IconKey(name="取り消し", say="取り消し", on=undo, id="undo", off=!undoable, keys="Mod+Z")
+          IconKey(name="やり直し", say="やり直し", on=redo, id="redo", off=!redoable, keys="Mod+Shift+Z")
+          Divider()
+          IconKey(name="設定", say="設定", on=openSettings, id="settings")
+          IconKey(name="渡す", say="書き出し", on=openExport, id="export")
+
+// 注意のある段の数。触れるたびに、次の段を見せる
+component NoticeKey(count: number, on: action()):
+  view:
+    button aria-label=`注意のある段が${count}段。次の段を見る` press=on testId="next-notice" width=46 height=44 box-sizing="border-box" border-radius="radius.key" background-color="alert.wash" border-style="solid" border-width=1 border-color="alert" class=Pressable:
+      text `! ${count}` font-size=15
+        font-weight=600
+        color="alert"
+        font-variant-numeric="tabular-nums"
+
+// 広げたり縮めたりするのは、2本の指。ここには、全体に戻す印だけを出す
+component ZoomKeys(zoom: number, on: action(number), whole: action()):
+  view:
+    IconKey(
+      name="全体",
+      say=`全体を見る。いま${round(zoom * 100)}パーセント`,
+      on=whole,
+      id="zoom-whole",
+      keys="Mod+0"
+    )
+    Unseen():
+      IconKey(
+        name="足す",
+        say="広げる",
+        on=on(1.25),
+        id="zoom-in",
+        keys="Mod+= Mod+Plus Mod+Shift+Plus"
+      )
+      IconKey(name="引く", say="縮める", on=on(0.8), id="zoom-out", keys="Mod+-")

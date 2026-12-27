@@ -1,0 +1,232 @@
+use { Base, Gather, HookSymbol, Into, HookTool, chain, gathered, heightOf, isChain, loopsUsed, plain, hookName, hookOf } from "../crochet/symbol.contract"
+use { Counts, Crochet, Ending, HookRow, HookStitch, flatOf, isPost } from "../crochet/fabric.contract"
+use { HookSheet, Point, dotsOf, inkOf, oval, picotInk } from "../crochet/draw.contract"
+use { Footing, groupOf } from "../crochet/edit.contract"
+use { Ghost, fannedAt } from "../crochet/preview.contract"
+use { noticeWords, noticesAt, sentenceOf } from "../crochet/words.contract"
+use { Choice } from "../crochet/touch.contract"
+use { Tint, Yarn } from "../chart/work.contract"
+use { Centered } from "./icons.contract"
+use { Area, Balloon } from "./balloon.contract"
+use { Divider, Floating, IconKey, Pressable, Problem, Stepper } from "./controls.contract"
+use { DockRow, RingKey } from "./palette.contract"
+
+// かぎ針の図の紙と、台に並べる記号と、選んだ目や段のそばに出す台
+
+// === 紙 ===
+
+style OverHook(sheet: HookSheet):
+  position="absolute" left=0 top=0
+  width=sheet.wide height=sheet.tall
+
+fn hookWidth(sheet: HookSheet) -> number = max(0.8, sheet.unit / 20)
+// 糸の色は、線の色にする。地糸は墨のまま
+fn threadOf(tint: Tint) -> string = match tint {
+  case Plain => "ink",
+  case Ai => "thread.ai",
+  case Karashi => "thread.karashi",
+  case Fuji => "thread.fuji",
+  case Momo => "thread.momo",
+  case Wakaba => "thread.wakaba",
+  case Sumi => "thread.sumi",
+}
+
+component HookPaper(work: Crochet, sheet: HookSheet, yarns: Yarn[]):
+  view:
+    box position="relative" width=sheet.wide height=sheet.tall flex-shrink=0 background-color="paper" border-radius=(sheet.isRound ? sheet.wide / 2 : 16):
+      for row, i in work.rows key=row.id:
+        HookLine(
+          work=work,
+          sheet=sheet,
+          i=i,
+          tint=(yarns.find(y => y.id == row.yarn)?.tint ?? Tint.Plain)
+        )
+
+component HookLine(work: Crochet, sheet: HookSheet, i: number, tint: Tint):
+  view:
+    svg style=OverHook(sheet):
+      path d=inkOf(sheet, work, i)
+        fill="none"
+        stroke=threadOf(tint)
+        stroke-width=hookWidth(sheet)
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      path d=dotsOf(sheet, work, i) fill=threadOf(tint)
+
+// === 記号の絵 ===
+
+// 道具を、幅 wide、高さ tall の中に描く。図に描く時と同じ線を使う
+fn glyphOf(tool: HookTool, wide: number, tall: number) -> Ghost:
+  let used = max(1, loopsUsed(tool.symbol))
+  let height = max(1, heightOf(tool.symbol))
+  let unit = min(20, min((tall - 6) / (height + 0.4), wide / (max(used, tool.times * 0.9) + 0.5)))
+  let sheet = HookSheet(isRound=false, unit=unit, wide=wide, tall=tall, centerX=wide / 2 + (used + 1) / 2 * unit, centerY=tall / 2 + (1 + height / 2) * unit)
+  let middle = Point(x=wide / 2, y=tall / 2)
+  tool.symbol.base == Base.Chain ? Ghost(ink=oval(middle, Point(x=1, y=0), 10, 5), dots="") : tool.symbol.base == Base.Picot ? Ghost(ink=picotInk(Point(x=wide / 2, y=tall / 2 + 9), Point(x=0, y=-1), 24), dots="") : flatOf(used).rows.map(b => fannedAt(sheet, b, tool, Footing(into=tool.into, feet=range(used)), (used + 1) / 2)).at(0) ?? Ghost(ink="", dots="")
+
+component HookGlyph(tool: HookTool, wide: number = 44, tall: number = 38):
+  derive glyph = glyphOf(tool, wide, tall)
+  view:
+    svg width=wide height=tall aria-hidden=true:
+      path d=glyph.ink
+        fill="none"
+        stroke="ink"
+        stroke-width=1.5
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      path d=glyph.dots fill="ink"
+
+component ToolKey(tool: HookTool, chosen: bool, on: action(), place: string = "hook"):
+  inject:
+    tell: action(string)
+  view:
+    button aria-label=hookName(tool) aria-pressed=chosen press=on contextmenu=tell(hookName(tool)) testId=`${place}-${hookName(tool)}` width=52 height=48 flex-shrink=0 border-radius=12 background-color=(chosen ? "chosen.wash" : "panel") class=Pressable:
+      Centered():
+        HookGlyph(tool=tool)
+
+// === 台 ===
+
+fn everydayTools() -> HookTool[] = [hookOf(chain(1)), hookOf(plain(Base.SlipStitch)), hookOf(plain(Base.Single)), hookOf(plain(Base.HalfDouble)), hookOf(plain(Base.Double)), hookOf(plain(Base.Treble))]
+fn manyOf(base: Base, times: number) -> HookTool = hookOf(plain(base)) with { times: times }
+fn intoOf(base: Base, into: Into) -> HookTool = hookOf(plain(base)) with { into: into }
+
+type ToolGroup = { name: string, tools: HookTool[] }
+fn toolGroups() -> ToolGroup[] = [
+  ToolGroup(name="編む", tools=everydayTools().concat([hookOf(plain(Base.DoubleTreble)), hookOf(plain(Base.Crab)), hookOf(plain(Base.Picot))])),
+  ToolGroup(name="増やす", tools=[manyOf(Base.Single, 2), manyOf(Base.Single, 3), manyOf(Base.HalfDouble, 2), manyOf(Base.Double, 2), manyOf(Base.Double, 3), manyOf(Base.Double, 5)]),
+  ToolGroup(name="減らす", tools=[hookOf(gathered(Base.Single, Gather.Together, 2)), hookOf(gathered(Base.Single, Gather.Together, 3)), hookOf(gathered(Base.HalfDouble, Gather.Together, 2)), hookOf(gathered(Base.Double, Gather.Together, 2)), hookOf(gathered(Base.Double, Gather.Together, 3))]),
+  ToolGroup(name="ふくらむ", tools=[hookOf(gathered(Base.HalfDouble, Gather.Cluster, 3)), hookOf(gathered(Base.Double, Gather.Cluster, 3)), hookOf(gathered(Base.Double, Gather.Cluster, 5)), hookOf(gathered(Base.Double, Gather.Popcorn, 5))]),
+  ToolGroup(name="すくう所を変える", tools=[intoOf(Base.Single, Into.BackLoop), intoOf(Base.Single, Into.FrontLoop), intoOf(Base.Double, Into.FrontPost), intoOf(Base.Double, Into.BackPost)]),
+]
+// いつもの6つの後に、図で使っている物と、いま持っている物を足す
+fn toolsAtHand(used: HookStitch[], held: HookTool) -> HookTool[]:
+  let more = used.filter(s => !isChain(s.symbol)).map(s => HookTool(symbol=s.symbol, into=s.into, times=1)).concat([held])
+  let all = everydayTools().concat(more)
+  let names = all.map(t => hookName(t))
+  all.filter((t, i) => names.indexOf(hookName(t)) == i)
+// ペン先のまわりに出す8つ
+fn ringTools(held: HookTool) -> HookTool[] = toolsAtHand([], held).concat([manyOf(Base.Single, 2), manyOf(Base.Double, 5)].filter(t => t != held)).slice(0, 8)
+
+component ToolRow(tools: HookTool[], held: HookTool, isHeld: bool, on: action(HookTool)):
+  view:
+    DockRow():
+      for tool in tools key=hookName(tool):
+        ToolKey(tool=tool, chosen=(isHeld && tool == held), on=on(tool))
+
+component AllTools(held: HookTool, on: action(HookTool)):
+  slot
+  view:
+    box position="absolute" left=16 right=16 bottom=88 top=72 z-index=3 display="flex" justify-content="center" align-items="flex-end" pointer-events="none":
+      column style=Floating z-index=3 width=680 max-width="100%" max-height="100%" padding=12 gap=6 pointer-events="auto" testId="all-tools":
+        row gap=4 justify-content="center" flex-shrink=0:
+          children
+        box height=1 background-color="rule" flex-shrink=0
+        scroll flex-shrink=1 min-height=0:
+          column gap=8:
+            for group in toolGroups() key=group.name:
+              row flex-wrap="wrap" gap=4 aria-label=group.name role="group":
+                for tool in group.tools key=hookName(tool):
+                  column width=68 gap=0 align-items="center":
+                    ToolKey(tool=tool, chosen=(tool == held), on=on(tool), place="all")
+                    text hookName(tool) font-size=10
+                      color="ink.quiet"
+                      text-align="center"
+                      line-height=1.2
+
+component RingTools(x: number, y: number, held: HookTool, on: action(HookTool)):
+  view:
+    for tool, i in ringTools(held) key=hookName(tool):
+      RingKey(x=x, y=y, place=i, name=hookName(tool), chosen=tool == held, on=on(tool)):
+        HookGlyph(tool=tool, wide=36, tall=36)
+
+// === 選んだ目のそば ===
+
+fn intosFor(symbol: HookSymbol) -> Into[] = heightOf(symbol) > 1 ? [Into.Top, Into.BackLoop, Into.FrontLoop, Into.FrontPost, Into.BackPost] : [Into.Top, Into.BackLoop, Into.FrontLoop]
+
+component StitchBubble(work: Crochet, sheet: HookSheet, choice: Choice, area: Area, erase: action(), hookInto: action(Into), setChain: action(number), close: action()):
+  state isChoosing = false
+  action openInto:
+    isChoosing = !isChoosing
+  derive group = groupOf(work, choice.row, choice.ids)
+  derive posts = group.filter(s => isPost(s) && s.into != Into.InRing)
+  derive chains = group.length == 1 ? group.filter(s => isChain(s.symbol)) : []
+  view:
+    Balloon(area=area, sheetWide=sheet.wide, sheetTall=sheet.tall, wide=320, away=28):
+      row gap=2 align-items="center" justify-content="center":
+        for one in chains key=one.id:
+          Stepper(label="鎖の数", value=one.symbol.count, least=1, most=60, on=setChain, id="chain")
+        if !posts.isEmpty():
+          IconKey(name="すくう所", say="すくう所を変える", on=openInto, id="stitch-into", chosen=isChoosing)
+        IconKey(name="消しゴム", say="消す", on=erase, id="stitch-erase")
+        Divider()
+        IconKey(name="閉じる", say=`${group.length}目を選ぶのをやめる`, on=close, id="stitch-close")
+      if isChoosing:
+        for first in posts.slice(0, 1) key=first.id:
+          row gap=2 align-items="center" justify-content="center":
+            for into in intosFor(first.symbol) key=hookName(HookTool(symbol=first.symbol, into=into, times=1)):
+              ToolKey(
+                tool=HookTool(symbol=first.symbol, into=into, times=1),
+                chosen=(first.into == into),
+                on=hookInto(into),
+                place="into"
+              )
+
+// === 選んだ段のそば ===
+
+component HookRowBubble(work: Crochet, sheet: HookSheet, i: number, row: HookRow, area: Area, insert: action(), remove: action(), move: action(number), setStart: action(number), setEnding: action(Ending), setCounts: action(Counts), close: action()):
+  derive notices = noticesAt(work, i)
+  derive start = sum(row.stitches.map(s => s.symbol.count))
+  view:
+    Balloon(area=area, sheetWide=sheet.wide, sheetTall=sheet.tall, wide=440):
+      text sentenceOf(row, i) font-size=13
+        color="ink"
+        line-height=1.5
+        padding="6px 12px 0"
+        max-width=430
+        testId="sentence"
+      if !notices.isEmpty():
+        box padding="0 12px":
+          Problem(words=notices.map(n => noticeWords(n)).join(""))
+      row gap=2 align-items="center" justify-content="center":
+        if i == 0:
+          Stepper(
+            label=(work.isRound ? "輪にする鎖の数。0は糸のわ" : "作り目の鎖の数"),
+            value=start,
+            least=(work.isRound ? 0 : 1),
+            most=300,
+            on=setStart,
+            id="start",
+            types=true
+          )
+          Divider()
+        IconKey(name="下へ", say="下の段を見る", on=move(i - 1), id="row-below", off=i < 1)
+        IconKey(
+          name="上へ",
+          say="上の段を見る",
+          on=move(i + 1),
+          id="row-above",
+          off=i + 1 >= work.rows.length
+        )
+        Divider()
+        IconKey(name="段を足す", say="上に段を差し込む", on=insert, id="row-insert")
+        if i > 0:
+          IconKey(name="段を消す", say="この段を消す", on=remove, id="row-remove")
+          if work.isRound:
+            IconKey(
+              name="らせん",
+              say="ここから上を、閉じずにぐるぐる編む",
+              on=setEnding(row.ending == Ending.Spiral ? Ending.Joined : Ending.Spiral),
+              id="row-spiral",
+              chosen=(row.ending == Ending.Spiral)
+            )
+          if row.ending != Ending.Spiral:
+            IconKey(
+              name="立ち上がり",
+              say="立ち上がりの鎖を1目に数える",
+              on=setCounts(risesAsStitch(row) ? Counts.Never : Counts.Always),
+              id="row-counts",
+              chosen=risesAsStitch(row)
+            )
+        Divider()
+        IconKey(name="閉じる", say="閉じる", on=close, id="row-close")
+fn risesAsStitch(row: HookRow) -> bool = row.counts == Counts.Always || row.counts == Counts.ByHeight && row.stitches.some(s => heightOf(s.symbol) > 1)

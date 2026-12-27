@@ -1,7 +1,6 @@
-use { Base, HookSymbol, Into, backOf, codeOf, isChain, isRing, loopsUsed, nameOf, workName } from "./symbol.contract"
-use { Counts, Crochet, Ending, HookRow, HookStitch, isPost, rowAt } from "./fabric.contract"
+use { Into, backOf, codeOf, isChain, loopsUsed, nameOf, workName } from "./symbol.contract"
+use { Crochet, Ending, HookRow, HookStitch, isPost, rowAt } from "./fabric.contract"
 use { replaces, riserOf } from "./draw.contract"
-use { totalsBefore } from "../chart/fabric.contract"
 use { heightOf } from "./symbol.contract"
 
 // 編む順の文章と、注意。domain/crochet/instructions.sou と notices.sou を写したもの

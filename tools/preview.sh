@@ -26,12 +26,14 @@ case $1 in
     # Linux 版は、キーボードの組み合わせと、自作の部品を一緒に使えない
     sed -i -E 's/ aria-keyshortcuts=(keys|"[^"]*")//' "$work"/app/*/*.contract
     # 長く触れた時の名前は、置いてある部品では組み立てられない
-    sed -i -E 's/ contextmenu=tell\((say|nameOf\(symbol\))\)//' "$work"/app/ui/*.contract
+    sed -i -E 's/ contextmenu=tell\((say|nameOf\(symbol\)|hookName\(tool\))\)//' "$work"/app/ui/*.contract
     # Linux 版は、動きを付けられない。色を付けたままにする
     swap screens/editor.contract 'opacity=(screen.prefersReducedMotion ? 0.16 : 0)
                     animation="fade-out 500ms ease-out"' 'opacity=0.16'
     # Linux 版は、窓の大きさを聞けない。画像と同じ大きさだと答えておく
-    swap screens/editor.contract 'resource screen = exactViewport() as shape Screen' "derive screen = Screen(width=${size%x*}, height=${size#*x}, prefersReducedMotion=false)"
+    for file in editor crochet; do
+      swap screens/$file.contract 'resource screen = exactViewport() as shape Screen' "derive screen = Screen(width=${size%x*}, height=${size#*x}, prefersReducedMotion=false)"
+    done
     # Linux 版は、時計だけを聞くこともできない。作り直した時刻だと答えておく
     swap app.contract 'resource clock = exactTime() as shape Clock' "derive clock = Clock(epochAtZero=$(date +%s)000)"
     # DOING に、していることを書くと、開いた時からその状態にする。ペンが要る所を撮るため

@@ -1,5 +1,6 @@
-use { HookSymbol, Into, codeOf, intoCode, intoIn, isChain, loopsUsed, symbolsIn } from "./symbol.contract"
+use { HookSymbol, chain, codeOf, intoCode, intoIn, symbolsIn } from "./symbol.contract"
 use { Counts, Crochet, Ending, HookRow, HookStitch, crochetOf, startedWith, stitchOf } from "./fabric.contract"
+use { unique } from "../chart/fabric.contract"
 
 // かぎ針の図を、文字にして残す時の書き方。1行めが図の形、その後は1段が1行。位置は残さず、開く時に求め直す。
 //
@@ -7,21 +8,32 @@ use { Counts, Crochet, Ending, HookRow, HookStitch, crochetOf, startedWith, stit
 //   面と向きと終わり方と数え方 糸 目 目 …      目は「記号/すくう所/輪,輪」
 
 fn craftMark() -> string = "crochet"
-fn chartText(work: Crochet, sketch: string) -> string = [[craftMark(), work.isRound ? "round" : "flat", `${work.fold}`, sketch].join("\t")].concat(work.rows.map(r => rowText(r))).join("\n")
+fn headText(work: Crochet, sketch: string) -> string = [craftMark(), work.isRound ? "round" : "flat", `${work.fold}`, sketch].join("\t")
+fn chartText(work: Crochet, sketch: string) -> string = [headText(work, sketch)].concat(work.rows.map(r => rowText(r))).join("\n")
 fn rowText(row: HookRow) -> string = `${row.side == "表段" ? "f" : "b"}${row.direction == "右から左" ? "l" : "r"}${row.ending == Ending.Turned ? "t" : row.ending == Ending.Joined ? "j" : "s"}${row.counts == Counts.ByHeight ? "h" : row.counts == Counts.Always ? "a" : "n"} ${row.yarn} ${row.stitches.map(s => stitchText(s)).join(" ")}`
 fn stitchText(s: HookStitch) -> string = s.feet.isEmpty() ? codeOf(s.symbol) : `${codeOf(s.symbol)}/${intoCode(s.into)}/${s.feet.map(f => `${f}`).join(",")}`
 
-// 知らない記号があれば空。目の名札は、開くたびに付け直す
+// 1行めから、段のない図を作る。かぎ針の図でなければ空
+fn frameIn(line: string) -> Crochet[]:
+  let head = line.split("\t")
+  head.at(0) == some(craftMark()) ? [crochetOf(head.at(1) == some("round"), max(1, parseNumber(head.at(2) ?? "") ?? 1), [], 0)] : []
+fn sketchIn(line: string) -> string = line.split("\t").at(3) ?? ""
+// 続きの行を、上に積む。知らない記号のある行は抜けるので、段の数が足りなくなる
+fn withLines(work: Crochet, lines: string[]) -> Crochet:
+  let done = work.rows.length
+  let rows = work.rows.concat(lines.map((l, i) => rowIn(l, (done + i + 1) * 10000)).flat().map((r, i) => done + i == 0 ? started(r, work.isRound) : r))
+  work with { rows: rows, nextId: (rows.length + 1) * 10000, loose: 1 }
+// 小さい図の全部を1回で読む。確かめに使う
 fn crochetIn(text: string) -> Crochet[]:
   let lines = text.split("\n")
-  let head = (lines.at(0) ?? "").split("\t")
-  let cells = lines.slice(1).map(l => l.split(" "))
-  let rows = cells.map((c, i) => rowIn(c, (i + 1) * 10000)).flat()
-  head.at(0) != some(craftMark()) || rows.isEmpty() || rows.length < cells.length ? [] : [crochetOf(head.at(1) == some("round"), max(1, parseNumber(head.at(2) ?? "") ?? 1), rows.map((r, i) => i == 0 ? started(r, head.at(1) == some("round")) : r), (rows.length + 1) * 10000) with { loose: 1 }]
-fn sketchIn(text: string) -> string = (text.split("\n").at(0) ?? "").split("\t").at(3) ?? ""
+  frameIn(lines.at(0) ?? "").map(w => withLines(w, lines.slice(1))).filter(w => w.rows.length == lines.length - 1)
 fn started(row: HookRow, isRound: bool) -> HookRow = row.stitches.slice(0, 1).map(s => startedWith(s.symbol, isRound) with { id: row.id, yarn: row.yarn }).at(0) ?? row
-fn rowIn(cells: string[], id: number) -> HookRow[]:
-  let marks = (cells.at(0) ?? "").split("")
-  let stitches = cells.slice(2).filter(c => c != "").map((c, i) => stitchIn(c.split("/"), id + 1 + i))
-  stitches.every(s => s.length == 1) ? [HookRow(id=id, side=marks.at(0) == some("f") ? "表段" : "裏段", direction=marks.at(1) == some("l") ? "右から左" : "左から右", ending=marks.at(2) == some("t") ? Ending.Turned : marks.at(2) == some("j") ? Ending.Joined : Ending.Spiral, counts=marks.at(3) == some("h") ? Counts.ByHeight : marks.at(3) == some("a") ? Counts.Always : Counts.Never, yarn=parseNumber(cells.at(1) ?? "") ?? 1, stitches=stitches.flat(), loops=[], base=0, top=1)] : []
-fn stitchIn(parts: string[], id: number) -> HookStitch[] = symbolsIn(parts.at(0) ?? "").map(s => stitchOf(id, s, intoIn(parts.at(1) ?? "t"), (parts.at(2) ?? "").split(",").filter(f => f != "").map(f => parseNumber(f) ?? 0)))
+fn rowIn(line: string, id: number) -> HookRow[]:
+  let words = line.split(" ")
+  let marks = (words.at(0) ?? "").split("")
+  let cells = words.slice(2).filter(c => c != "").map(c => c.split("/"))
+  // 記号の名前を読むのは、出てくる種類ごとに1回だけ
+  let codes = unique(cells.map(c => c.at(0) ?? ""))
+  let symbols = codes.map(c => symbolsIn(c)).flat()
+  symbols.length < codes.length ? [] : [HookRow(id=id, side=marks.at(0) == some("f") ? "表段" : "裏段", direction=marks.at(1) == some("l") ? "右から左" : "左から右", ending=marks.at(2) == some("t") ? Ending.Turned : marks.at(2) == some("j") ? Ending.Joined : Ending.Spiral, counts=marks.at(3) == some("h") ? Counts.ByHeight : marks.at(3) == some("a") ? Counts.Always : Counts.Never, yarn=parseNumber(words.at(1) ?? "") ?? 1, stitches=cells.map((c, i) => stitchIn(c, id + 1 + i, codes, symbols)), loops=[], base=0, top=1)]
+fn stitchIn(parts: string[], id: number, codes: string[], symbols: HookSymbol[]) -> HookStitch = stitchOf(id, symbols.at(codes.indexOf(parts.at(0) ?? "")) ?? chain(1), intoIn(parts.at(1) ?? "t"), parts.length < 3 ? [] : (parts.at(2) ?? "").split(",").map(f => parseNumber(f) ?? 0))

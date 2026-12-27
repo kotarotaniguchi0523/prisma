@@ -1,5 +1,5 @@
 use { Row, rowsPerFrame } from "./fabric.contract"
-use { Canvas, Chart, Work, emptyCanvas, keptCharts, shownChart } from "./work.contract"
+use { Craft, craftOf, Canvas, Chart, Work, emptyCanvas, keptCharts, shownChart } from "./work.contract"
 use { Dye, Picture, Sheet, dyesIn, hasInk, joinedDyes, outline, pictureSheet, rowDots, rowLines, sheetTall, sheetWide, topOf, rowLedges } from "./draw.contract"
 use { hasEdition, headOf, headLines, rowText, rowsIn, versionIn, workIn } from "./saved.contract"
 
@@ -28,7 +28,7 @@ fn withoutExpired(works: Work[], now: number) -> Work[] = works.filter(w => !isE
 type Reading = { canvas: Canvas, lines: string[], rows: Row[] }
 
 // 開いた作品の図のうち、まだ読んでいないもの。見ている図が先
-fn unread(work: Work, canvases: Canvas[], broken: Canvas[]) -> Chart[] = [shownChart(work)].concat(keptCharts(work)).filter(c => c.text != "" && !canvases.concat(broken).some(o => o.work == work.id && o.chart == c.id))
+fn unread(work: Work, canvases: Canvas[], broken: Canvas[]) -> Chart[] = [shownChart(work)].concat(keptCharts(work)).filter(c => c.text != "" && craftOf(c) == Craft.Knitting && !canvases.concat(broken).some(o => o.work == work.id && o.chart == c.id))
 fn readingOf(work: Work, chart: Chart) -> Reading = Reading(canvas=emptyCanvas(work.id, chart.id), lines=chart.text.split("\n"), rows=[])
 fn readOn(reading: Reading, tries: number) -> Reading = reading with { rows: reading.rows.concat(rowsIn(reading.lines, reading.rows, rowsAtOnce(reading, tries))) }
 fn rowsAtOnce(reading: Reading, tries: number) -> number = min(rowsPerFrame(700, (reading.lines.at(headLines()) ?? "").split(" ").length, tries), reading.lines.length - headLines() - reading.rows.length)

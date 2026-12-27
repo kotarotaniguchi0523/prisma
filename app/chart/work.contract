@@ -23,6 +23,10 @@ fn nextYarn(yarns: Yarn[]) -> Yarn[]:
 type Chart = { id: number, name: string, erasedAt: number?, text: string, picture: Picture? }
 type Work = { id: number, name: string, yarns: Yarn[], ratio: number, marks: bool, charts: Chart[], shown: number, sample: bool, erasedAt: number? }
 
+// 編み方。棒針のほかの図は、board.contract の Board が中身を持つ
+enum Craft = Knitting | Crocheting
+// 図の中身の1行めで見分ける。棒針の図は、端の数字で始まる
+fn craftOf(chart: Chart) -> Craft = chart.text.startsWith("crochet\t") ? Craft.Crocheting : Craft.Knitting
 fn chartOf(id: number, name: string) -> Chart = Chart(id=id, name=name, erasedAt=none, text="", picture=none)
 fn newWork(id: number, name: string) -> Work = Work(id=id, name=name, yarns=[baseYarn()], ratio=0.75, marks=false, charts=[chartOf(1, "図1")], shown=1, sample=false, erasedAt=none)
 fn keptCharts(work: Work) -> Chart[] = work.charts.filter(c => c.erasedAt == none)

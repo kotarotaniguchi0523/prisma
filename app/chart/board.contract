@@ -1,0 +1,57 @@
+use { Craft, craftOf, Work, Chart, keptCharts, shownChart } from "./work.contract"
+use { Picture } from "./draw.contract"
+use { rowsPerFrame } from "./fabric.contract"
+use { Crochet, isSettled, settledRow } from "../crochet/fabric.contract"
+use { HookSheet, dotsOf, inkOf, sheetOf, zoomToFit } from "../crochet/draw.contract"
+use { frameIn, headText, rowText, sketchIn, withLines } from "../crochet/saved.contract"
+
+// マス目のない図（かぎ針）の、開いている間の持ち方。棒針の図は work.contract の Canvas が持つ。
+// 目の数が棒針より少ないので、取り消しは、直す前の図をそのまま覚える
+
+type Page = { work: Crochet, sketch: string }
+// past と future は、いまに近い順。isSaved は、いまの中身を Chart の text に写し終えたか
+type Board = { work: number, chart: number, now: Page, past: Page[], future: Page[], isSaved: bool }
+fn boardOf(work: number, chart: number, page: Page) -> Board = Board(work=work, chart=chart, now=page, past=[], future=[], isSaved=true)
+fn isOn(board: Board, work: number, chart: number) -> bool = board.work == work && board.chart == chart
+fn withBoard(boards: Board[], changed: Board) -> Board[] = boards.map(b => isOn(b, changed.work, changed.chart) ? changed : b)
+
+// 直した図に替える。何も変わらない直しは、履歴に残さない
+fn turnedPage(board: Board, page: Page) -> Board = page == board.now ? board : board with { now: page, past: recentPages([board.now].concat(board.past)), future: [], isSaved: false }
+// 100回まで。覚える目の数が多くなりすぎる分は捨てるが、すぐ前の1回は必ず残す
+fn recentPages(pages: Page[]) -> Page[] = pages.slice(0, pages.slice(0, 1).map(p => max(1, min(100, floor(120000 / max(1, stitchCount(p.work)))))).at(0) ?? 1)
+fn stitchCount(work: Crochet) -> number = sum(work.rows.map(r => r.stitches.length))
+// 1つ取り消すか（-1）、やり直す（1）
+fn steppedBoard(board: Board, by: number) -> Board = match (by < 0 ? board.past : board.future).at(0) {
+  case some(page) => board with { now: page, past: by < 0 ? board.past.slice(1) : [board.now].concat(board.past), future: by < 0 ? [board.now].concat(board.future) : board.future.slice(1), isSaved: false },
+  case none => board,
+}
+// 位置を求め直している途中か
+fn isLoose(board: Board) -> bool = !isSettled(board.now.work)
+fn settledBoard(board: Board) -> Board = board with { now: board.now with { work: settledRow(board.now.work) } }
+
+// === 読む ===
+
+// 開いた作品の図のうち、まだ読んでいないもの。見ている図が先
+fn unreadBoards(work: Work, boards: Board[], lost: string[]) -> Chart[] = [shownChart(work)].concat(keptCharts(work)).filter(c => craftOf(c) != Craft.Knitting && !lost.includes(`${work.id} ${c.id}`) && !boards.some(b => isOn(b, work.id, c.id)))
+type Opening = { board: Board, lines: string[] }
+fn openingOf(work: Work, chart: Chart) -> Opening[]:
+  let lines = chart.text.split("\n")
+  frameIn(lines.at(0) ?? "").map(w => Opening(board=boardOf(work.id, chart.id, Page(work=w, sketch=sketchIn(lines.at(0) ?? ""))), lines=lines.slice(1)))
+fn hasOpened(opening: Opening) -> bool = opening.board.now.work.rows.length >= opening.lines.length
+fn openedOn(opening: Opening, tries: number) -> Opening = opening with { board: opening.board with { now: opening.board.now with { work: withLines(opening.board.now.work, opening.lines.slice(opening.board.now.work.rows.length, opening.board.now.work.rows.length + linesAtOnce(opening, tries))) } } }
+fn linesAtOnce(opening: Opening, tries: number) -> number = min(rowsPerFrame(1500, (opening.lines.at(-1) ?? "").split(" ").length, tries), opening.lines.length - opening.board.now.work.rows.length)
+
+// === 写す ===
+
+// lines は、もう写した行。ink と dots は、一覧の絵の、もう描いた段
+type Copying = { board: Board, sheet: HookSheet, lines: string[], ink: string[], dots: string[] }
+fn copyingOf(board: Board) -> Copying = Copying(board=board with { past: [], future: [] }, sheet=sheetOf(board.now.work, zoomToFit(board.now.work, 268, 196)), lines=[headText(board.now.work, board.now.sketch)], ink=[], dots=[])
+fn hasCopied(copying: Copying) -> bool = copying.ink.length >= copying.board.now.work.rows.length
+fn copiedOn(copying: Copying, tries: number) -> Copying:
+  let work = copying.board.now.work
+  let done = copying.ink.length
+  let next = range(min(work.rows.length - done, rowsPerFrame(700, stitchCount(work) / max(1, work.rows.length), tries))).map(i => done + i)
+  copying with { lines: copying.lines.concat(work.rows.slice(done, done + next.length).map(r => rowText(r))), ink: copying.ink.concat(next.map(i => inkOf(copying.sheet, work, i))), dots: copying.dots.concat(next.map(i => dotsOf(copying.sheet, work, i))) }
+fn withCopied(work: Work, copying: Copying) -> Work = work with { charts: work.charts.map(c => c.id == copying.board.chart ? c with { text: copying.lines.join("\n"), picture: some(Picture(ratio=1, wide=copying.sheet.wide, tall=copying.sheet.tall, border="", ink=copying.ink.join(""), dots=copying.dots.join(""), dyes=[])) } : c) }
+// まだ写していない図
+fn uncopied(work: Work, boards: Board[]) -> Board[] = boards.filter(b => b.work == work.id && !b.isSaved)

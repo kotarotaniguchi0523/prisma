@@ -1,7 +1,14 @@
-use { Chart, Work, nextChartId } from "../chart/work.contract"
-use { Dialog, IconKey, Pill, Stepper } from "../ui/controls.contract"
+use { sampleRound, sampleFlat } from "../crochet/samples.contract"
+use { HookPaper } from "../ui/hook.contract"
+use { sheetOf, zoomToFit } from "../crochet/draw.contract"
+use { Centered } from "../ui/icons.contract"
+use { restarted } from "../crochet/edit.contract"
+use { Board } from "../chart/board.contract"
+use { Crochet, roundOf, flatOf } from "../crochet/fabric.contract"
+use { Chart, Craft, Work, nextChartId } from "../chart/work.contract"
+use { Dialog, IconKey, Pill, Stepper, Pressable } from "../ui/controls.contract"
 
-// 新しい作品と、新しい図。紙の大きさを見ながら、目と段の数だけを決める
+// 新しい作品と、新しい図。編み方と、始めの数だけを決める
 
 component NameField(label: string, name: string, on: action(string), id: string = "name", instead: string = ""):
   view:
@@ -28,20 +35,25 @@ component NameField(label: string, name: string, on: action(string), id: string 
 component NewWork:
   inject:
     addWork: action(string, number, number)
+    addBoardWork: action(string, Crochet)
     isOccupied: bool
-  action close:
+  action leave:
     nav = back(nav)
-  action create(name: string, stitches: number, rows: number):
+  action knit(name: string, stitches: number, rows: number):
     addWork(name == "" ? "名前のない作品" : name, stitches, rows)
+  action hook(name: string, first: Crochet):
+    addBoardWork(name == "" ? "名前のない作品" : name, first)
   view:
-    FabricForm(
+    StartForm(
       title="新しい作品",
       done="作り始める",
       label="作品の名前",
       instead="名前のない作品",
       off=isOccupied,
-      on=create,
-      close=close
+      begins=Start.Knit,
+      knit=knit,
+      hook=hook,
+      leave=leave
     ):
       box
 
@@ -49,87 +61,191 @@ component NewChart:
   inject:
     work: Work
     chart: Chart
+    craft: Craft
+    board: Board[]
     addChart: action(string, number, number)
+    addBoardChart: action(string, Crochet)
     flipChart: action()
     isOccupied: bool
     busy: bool
-  action close:
+  action leave:
     nav = back(nav)
-  action create(name: string, stitches: number, rows: number):
+  action knit(name: string, stitches: number, rows: number):
     addChart(name == "" ? `図${nextChartId(work)}` : name, stitches, rows)
+    nav = back(nav)
+  action hook(name: string, first: Crochet):
+    addBoardChart(name == "" ? `図${nextChartId(work)}` : name, first)
     nav = back(nav)
   action flip:
     flipChart()
     nav = back(nav)
   view:
-    FabricForm(
+    StartForm(
       title="図を足す",
       done="足す",
       label="図の名前",
       instead=`図${nextChartId(work)}`,
       off=isOccupied,
-      on=create,
-      close=close
+      begins=(craft == Craft.Knitting ? Start.Knit : board.some(b => b.now.work.isRound) ? Start.Round : Start.Flat),
+      knit=knit,
+      hook=hook,
+      leave=leave
     ):
       // 右前と左前のように、向きだけが違う図を作る
-      Pill():
-        text chart.name font-size=15 color="ink" padding="0 4px 0 12px"
-        IconKey(
-          name="反転",
-          say=`「${chart.name}」を左右反転して足す`,
-          on=flip,
-          id="flip-chart",
-          off=busy
-        )
+      if craft == Craft.Knitting:
+        Pill():
+          text chart.name font-size=15 color="ink" padding="0 4px 0 12px"
+          IconKey(
+            name="反転",
+            say=`「${chart.name}」を左右反転して足す`,
+            on=flip,
+            id="flip-chart",
+            off=busy
+          )
 
-component FabricForm(title: string, done: string, label: string, instead: string, off: bool, on: action(string, number, number), close: action()):
+// 何の図から始めるか。上から、棒針、かぎ針の円、かぎ針の平らな図
+enum Start = Knit | Round | Flat
+fn startName(start: Start) -> string = match start { case Knit => "棒針", case Round => "かぎ針、円", case Flat => "かぎ針、平ら" }
+
+// 編み方を絵で選び、始めの数を決める。下の紙が、そのまま始めの図になる
+component StartForm(title: string, done: string, label: string, instead: string, off: bool, begins: Start, knit: action(string, number, number), hook: action(string, Crochet), leave: action()):
   slot
   state name = ""
+  state chosen: Start? = none
   state stitches = 40
   state rows = 30
+  state fold = 6
+  state ring = 0
+  state chains = 20
+  derive start = chosen ?? begins
+  derive first = start == Start.Round ? restarted(roundOf(fold), ring) : flatOf(chains)
   action rename(typed: string):
     name = typed
+  action choose(next: Start):
+    chosen = some(next)
   action setStitches(n: number):
     stitches = n
   action setRows(n: number):
     rows = n
-  // 紙の見本。長いほうを、いつも同じ長さで見せる
+  action setFold(n: number):
+    fold = n
+  action setRing(n: number):
+    ring = n
+  action setChains(n: number):
+    chains = n
+  action create:
+    if start == Start.Knit:
+      knit(name, stitches, rows)
+    else:
+      hook(name, first)
+  view:
+    Dialog(title=title, done=done, mark="決める", off=off, on=create, close=leave):
+      row gap=14 justify-content="center":
+        for one in [Start.Knit, Start.Round, Start.Flat] key=startName(one):
+          button aria-label=startName(one) aria-pressed=(one == start) press=choose(one) testId=`craft-${startCode(one)}` width=112 height=88 box-sizing="border-box" border-radius=16 border-style="solid" border-width=2 border-color=(one == start ? "chosen" : "rule") background-color="paper" class=Pressable:
+            Centered():
+              StartPicture(start=one)
+      NameField(label=label, name=name, on=rename, instead=instead)
+      row gap=20 align-items="center" justify-content="center" flex-wrap="wrap":
+        match start:
+          case Knit
+            Stepper(
+              label="作り目",
+              value=stitches,
+              least=1,
+              most=200,
+              on=setStitches,
+              id="stitches",
+              mark="幅",
+              types=true
+            )
+            Stepper(
+              label="段数",
+              value=rows,
+              least=2,
+              most=200,
+              on=setRows,
+              id="rows",
+              mark="高さ",
+              types=true
+            )
+          case Round
+            Stepper(
+              label="1周に入る模様の数",
+              value=fold,
+              least=1,
+              most=48,
+              on=setFold,
+              id="fold",
+              mark="一周",
+              types=true
+            )
+            Stepper(
+              label="輪にする鎖の数。0は糸のわ",
+              value=ring,
+              least=0,
+              most=60,
+              on=setRing,
+              id="ring",
+              mark="輪",
+              types=true
+            )
+          case Flat
+            Stepper(
+              label="作り目の鎖の数",
+              value=chains,
+              least=1,
+              most=300,
+              on=setChains,
+              id="chains",
+              mark="幅",
+              types=true
+            )
+      box height=320 display="flex" align-items="center" justify-content="center":
+        if start == Start.Knit:
+          KnitSample(stitches=stitches, rows=rows)
+        else:
+          HookSample(work=first)
+      children
+
+fn startCode(start: Start) -> string = match start { case Knit => "knit", case Round => "round", case Flat => "flat" }
+
+// 選ぶ絵。その編み方の図に、いちばんよく出る形を描く
+component StartPicture(start: Start):
+  derive sample = start == Start.Round ? sampleRound() : sampleFlat()
+  derive sheet = sheetOf(sample, zoomToFit(sample, 96, 76))
+  view:
+    if start == Start.Knit:
+      svg width=84 height=60 aria-hidden=true:
+        path d="M2 2H82V58H2ZM18 2V58M34 2V58M50 2V58M66 2V58M2 16H82M2 30H82M2 44H82"
+          fill="none"
+          stroke="rule.strong"
+          stroke-width=1
+        path d="M10 19V27M20 23H32M36 19L42 27L48 19M42 27V29M52 37H64M58 33V41M74 47V55M20 51H32M10 33V41"
+          fill="none"
+          stroke="ink"
+          stroke-width=1.6
+    else:
+      HookPaper(work=sample, sheet=sheet, yarns=[])
+
+component HookSample(work: Crochet):
+  derive sheet = sheetOf(work, min(1.6, zoomToFit(work, 640, 300)))
+  view:
+    HookPaper(work=work, sheet=sheet, yarns=[])
+
+// 紙の見本。長いほうを、いつも同じ長さで見せる
+component KnitSample(stitches: number, rows: number):
   derive scale = min(360 / stitches, 300 / (rows * paperRatio()))
   derive wide = stitches * scale
   derive tall = rows * paperRatio() * scale
   view:
-    Dialog(title=title, done=done, mark="決める", off=off, on=on(name, stitches, rows), close=close):
-      NameField(label=label, name=name, on=rename, instead=instead)
-      row gap=20 align-items="center" justify-content="center" flex-wrap="wrap":
-        Stepper(
-          label="作り目",
-          value=stitches,
-          least=1,
-          most=200,
-          on=setStitches,
-          id="stitches",
-          mark="幅",
-          types=true
-        )
-        Stepper(
-          label="段数",
-          value=rows,
-          least=2,
-          most=200,
-          on=setRows,
-          id="rows",
-          mark="高さ",
-          types=true
-        )
-      box height=320 display="flex" align-items="center" justify-content="center":
-        svg width=wide height=tall aria-hidden=true:
-          path d=`M0 0H${wide}V${tall}H0Z` fill="paper"
-          path d=ruled(stitches, rows, scale) fill="none" stroke="rule" stroke-width=1
-          path d=`M0 0H${wide}V${tall}H0Z`
-            fill="none"
-            stroke="ink"
-            stroke-width=3
-      children
+    svg width=wide height=tall aria-hidden=true:
+      path d=`M0 0H${wide}V${tall}H0Z` fill="paper"
+      path d=ruled(stitches, rows, scale) fill="none" stroke="rule" stroke-width=1
+      path d=`M0 0H${wide}V${tall}H0Z`
+        fill="none"
+        stroke="ink"
+        stroke-width=3
 
 // 紙の見本の、1マスの縦横の比。新しい作品のマスと同じ
 fn paperRatio() -> number = 0.75

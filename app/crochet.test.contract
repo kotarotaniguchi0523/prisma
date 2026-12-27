@@ -1,0 +1,312 @@
+size 1180x820
+// かぎ針の図を、ペンの面が送る合図だけで描く。100%で鎖1目は30、開いた時は1.6倍なので48。
+// 平らな図は N 目の作り目なら、右から k 目め、高さ y の点が ((N + 1.5 - k) * 48, (T - y) * 48)。T は5と、いちばん上の段の上の端に1.6を足した物の、大きいほう。
+// 円の図は、中心が (R, R)。R は4と、いちばん上の段の上の端に1.6を足した物の、大きいほうに48を掛けた数。始まりは真上で、左へ回る
+answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-7"
+answer call "saveFile" with true
+at "/work/3"
+
+test "円の増し目。5回触れるだけで、6目、12目、18目になる":
+  at "/new"
+  answer call "loadFiles" with ""
+  clock +300
+  tap "craft-round"
+  tap "done"
+  clock +400
+  emit "pen" traced with "153.6,125.5"
+  clock +400
+  emit "pen" traced with "144,108.9"
+  clock +400
+  emit "pen" traced with "172.8,137.7"
+  clock +400
+  emit "pen" traced with "183.5,81.7"
+  clock +400
+  emit "pen" traced with "167,167"
+  clock +400
+  emit "pen" traced with "167,167"
+  clock +400
+  tap "row-1"
+  expect text "sentence" == "1段め（表を見て）: 立ち上がりの鎖1目、わに細編み6目編み入れる、引き抜いて輪に閉じる"
+  tap "row-2"
+  expect text "sentence" == "2段め（表を見て）: 立ち上がりの鎖1目、細編み2目編み入れる×6、引き抜いて輪に閉じる"
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 立ち上がりの鎖1目、（細編み、細編み2目編み入れる）×6、引き抜いて輪に閉じる"
+  expect tree missing "next-notice"
+
+test "松編み。なぞって1段、触れて扇を入れる":
+  clock +300
+  emit "pen" traced with "360,172.8 216,172.8 72,172.8"
+  clock +400
+  tap "row-1"
+  expect text "sentence" == "1段め（表を見て）: 立ち上がりの鎖1目、細編み×7"
+  emit "pen" traced with "72,144"
+  clock +400
+  tap "symbols-more"
+  tap "all-長編み5目編み入れる"
+  emit "pen" traced with "216,144"
+  clock +400
+  tap "hook-細編み"
+  emit "pen" traced with "360,220.8"
+  clock +400
+  tap "row-2"
+  expect text "sentence" == "2段め（裏を見て）: 立ち上がりの鎖1目、細編み、長編み5目編み入れる、細編み"
+  expect tree missing "next-notice"
+
+test "取り消しと、やり直し":
+  clock +300
+  emit "pen" traced with "264,192"
+  clock +400
+  tap "row-1"
+  tap "undo"
+  clock +400
+  expect tree missing "row-1"
+  expect disabled "undo"
+  emit "pen" redoing
+  clock +400
+  expect tree has "row-1"
+  expect disabled "redo"
+
+test "ペンを近づけている間は、編む所を言い、図は変えない":
+  clock +300
+  emit "pen" hovered with "264,192"
+  expect text "pen-place" == "1段 3目"
+  emit "pen" hovered with ""
+  expect tree missing "pen-place"
+  expect disabled "undo"
+
+test "少し待ってから囲んで、消す":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6\nbrth 1 sc/t/0 dc/t/3 dc/t/3 dc/t/3 dc/t/3 dc/t/3 sc/t/6"
+  clock +300
+  emit "pen" tracing with "302.4,48"
+  clock +500
+  emit "pen" traced with "302.4,48 129.6,48 129.6,153.6 302.4,153.6"
+  expect tree has "bubble"
+  tap "stitch-erase"
+  clock +400
+  tap "row-2"
+  expect text "sentence" == "2段め（裏を見て）: 立ち上がりの鎖1目、細編み×2"
+  tap "undo"
+  clock +400
+  tap "row-2"
+  expect text "sentence" == "2段め（裏を見て）: 立ち上がりの鎖1目、細編み、長編み5目編み入れる、細編み"
+
+test "待つだけで離すと、その1目を選び、記号に触れると入れ替わる":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6\nbrth 1 sc/t/0 dc/t/3 dc/t/3 dc/t/3 dc/t/3 dc/t/3 sc/t/6"
+  clock +300
+  emit "pen" tracing with "360,192"
+  clock +500
+  emit "pen" traced with "360,192"
+  expect tree has "bubble"
+  tap "hook-中長編み"
+  clock +400
+  expect tree has "bubble"
+  tap "stitch-close"
+  tap "row-2"
+  expect text "sentence" == "2段め（裏を見て）: 立ち上がりの鎖1目、細編み、長編み5目編み入れる、中長編み"
+
+test "選んだ目を引くと、足元が動く":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6\nbrth 1 sc/t/0 dc/t/3 dc/t/3 dc/t/3 dc/t/3 dc/t/3 sc/t/6"
+  clock +300
+  emit "pen" tracing with "360,192"
+  clock +500
+  emit "pen" traced with "360,192"
+  emit "pen" traced with "360,192 331.2,192 264,192"
+  clock +400
+  tap "row-2"
+  expect text "sentence" == "2段め（裏を見て）: 立ち上がりの鎖1目、細編み、長編み5目編み入れる、細編み"
+  expect state boards.0.now.work.rows.2.stitches.0.feet.0 == 2
+
+test "すくう所を変える":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6\nbrth 1 sc/t/0 dc/t/3 dc/t/3 dc/t/3 dc/t/3 dc/t/3 sc/t/6"
+  clock +300
+  emit "pen" tracing with "360,192"
+  clock +500
+  emit "pen" traced with "360,192"
+  tap "stitch-into"
+  tap "into-向こう半目に細編み"
+  clock +400
+  tap "stitch-close"
+  tap "row-2"
+  expect text "sentence" == "2段め（裏を見て）: 立ち上がりの鎖1目、細編み、長編み5目編み入れる、手前半目に細編み"
+
+test "囲んだ組の丸を引くと、段の終わりまでくり返す":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6"
+  clock +300
+  tap "hook-長編み"
+  emit "pen" traced with "120,144"
+  clock +400
+  emit "pen" tracing with "120,124.8"
+  clock +500
+  emit "pen" traced with "120,124.8"
+  expect tree has "handle"
+  emit "pen" traced with "172.8,76.8 216,172.8"
+  clock +400
+  tap "stitch-close"
+  tap "row-2"
+  expect text "sentence" == "2段め（裏を見て）: 立ち上がりの鎖3目、長編み×2"
+
+test "鎖は、触れるたびに1目増え、引いた長さだけ入る":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6"
+  clock +300
+  tap "hook-鎖1目"
+  emit "pen" traced with "240,144"
+  clock +400
+  emit "pen" traced with "240,134.4"
+  clock +400
+  tap "row-1"
+  expect text "sentence" == "1段め（表を見て）: 立ち上がりの鎖1目、細編み×3、鎖2目、細編み×4"
+  tap "undo"
+  clock +400
+  tap "undo"
+  clock +400
+  emit "pen" traced with "240,144 136.3,144"
+  clock +400
+  tap "row-1"
+  expect text "sentence" == "1段め（表を見て）: 立ち上がりの鎖1目、細編み×3、鎖3目、細編み×4"
+  emit "pen" tracing with "283.2,134.4"
+  clock +500
+  emit "pen" traced with "283.2,134.4"
+  expect text "chain" == "3"
+  tap "chain-more"
+  clock +400
+  tap "stitch-close"
+  tap "row-1"
+  expect text "sentence" == "1段め（表を見て）: 立ち上がりの鎖1目、細編み×3、鎖4目、細編み×4"
+
+test "消しゴムでなぞった目が消える":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6\nbrth 1 sc/t/0 dc/t/3 dc/t/3 dc/t/3 dc/t/3 dc/t/3 sc/t/6"
+  clock +300
+  tap "tool-rub"
+  emit "pen" traced with "244.8,134.4 216,134.4"
+  clock +400
+  tap "row-2"
+  expect text "sentence" == "2段め（裏を見て）: 立ち上がりの鎖1目、細編み、長編み3目編み入れる、細編み"
+
+test "円では、1か所を消すと、1周の同じ所が全部消える":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tまる\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tround\t6\t\nfljh 1 ring-0\nfljh 1 sc/r/0 sc/r/0 sc/r/0 sc/r/0 sc/r/0 sc/r/0"
+  clock +300
+  emit "pen" traced with "144,108.9"
+  clock +400
+  tap "hook-長編み"
+  emit "pen" traced with "124.8,220.8"
+  clock +400
+  tap "row-2"
+  tap "row-remove"
+  clock +400
+  expect tree missing "row-2"
+
+test "円の1周の模様の数を変えると、触れた所だけに入る":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tまる\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tround\t6\t\nfljh 1 ring-0\nfljh 1 sc/r/0 sc/r/0 sc/r/0 sc/r/0 sc/r/0 sc/r/0"
+  clock +300
+  tap "fold-open"
+  tap "fold-less"
+  tap "fold-less"
+  tap "fold-less"
+  tap "fold-less"
+  tap "fold-less"
+  clock +400
+  expect text "fold" == "1"
+  emit "pen" traced with "144,108.9"
+  clock +400
+  tap "row-2"
+  expect text "sentence" == "2段め（表を見て）: 立ち上がりの鎖1目、細編み、引き抜いて輪に閉じる"
+
+test "らせんと、立ち上がりの数え方":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tまる\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tround\t6\t\nfljh 1 ring-0\nfljh 1 sc/r/0 sc/r/0 sc/r/0 sc/r/0 sc/r/0 sc/r/0"
+  clock +300
+  tap "row-1"
+  tap "row-spiral"
+  clock +400
+  expect text "sentence" == "1段め（表を見て）: わに細編み6目編み入れる"
+  tap "row-spiral"
+  clock +400
+  tap "row-counts"
+  clock +400
+  expect text "sentence" == "1段め（表を見て）: 立ち上がりの鎖1目、わに細編み5目編み入れる、引き抜いて輪に閉じる"
+
+test "段を差し込んで、消す":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6\nbrth 1 sc/t/0 dc/t/3 dc/t/3 dc/t/3 dc/t/3 dc/t/3 sc/t/6"
+  clock +300
+  tap "row-1"
+  tap "row-insert"
+  clock +400
+  expect tree has "row-3"
+  tap "row-above"
+  expect text "sentence" == "2段め（裏を見て）: 立ち上がりの鎖1目、細編み×7"
+  tap "row-remove"
+  clock +400
+  expect tree missing "row-3"
+
+test "作り目の数を変える":
+  clock +300
+  tap "row-0"
+  expect text "sentence" == "作り目: 鎖7目"
+  tap "start-more"
+  clock +400
+  expect text "sentence" == "作り目: 鎖8目"
+
+test "糸の色は、触れた段の全部に付く":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6"
+  clock +300
+  tap "symbols-more"
+  tap "tool-yarns"
+  tap "add-yarn"
+  tap "yarn-2"
+  emit "pen" traced with "216,144"
+  clock +400
+  expect state boards.0.now.work.rows.1.yarn == 2
+  tap "tool-symbols"
+  expect tree has "hook-細編み"
+
+test "下書きは、図と一緒に残る":
+  clock +300
+  tap "symbols-more"
+  tap "tool-sketch"
+  emit "pen" sketched with "PK"
+  clock +400
+  expect state boards.0.now.sketch == "PK"
+  tap "undo"
+  expect state boards.0.now.sketch == ""
+
+test "ペン先のまわりに、記号を出して選ぶ":
+  clock +300
+  emit "pen" summoned with "264,192"
+  tap "near-長編み"
+  emit "pen" traced with "264,192"
+  clock +400
+  tap "row-1"
+  expect text "sentence" == "1段め（表を見て）: 立ち上がりの鎖3目"
+
+test "直した図は、文字にして残り、一覧の絵も変わる":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6"
+  clock +300
+  emit "pen" traced with "72,144"
+  clock +2000
+  expect sent saveFile times == 1
+  expect state boards.0.isSaved == true
+  tap "back"
+  clock +300
+  expect state boards.length == 0
+  tap "work-3"
+  clock +500
+  tap "row-2"
+  expect text "sentence" == "2段め（裏を見て）: 立ち上がりの鎖1目、細編み"
+
+test "読めない図は、そのまま残す":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 zz/t/0"
+  clock +300
+  expect tree has "broken-chart"
+  expect tree missing "dock"
+  expect sent saveFile times == 0
+
+test "ほかの編み方の図を、同じ作品に足す":
+  clock +300
+  tap "add-chart"
+  expect tree missing "flip-chart"
+  tap "craft-knit"
+  tap "done"
+  clock +2000
+  expect tree has "side-left"
+  tap "chart-1"
+  clock +400
+  expect tree has "tool-rub"

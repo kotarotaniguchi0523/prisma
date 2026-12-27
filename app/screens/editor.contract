@@ -3,7 +3,7 @@ use { Symbol, nameOf } from "../chart/symbol.contract"
 use { Row, noticedRows, noticesAt, noticesOf, numberOf, rowAt } from "../chart/fabric.contract"
 use { At, Block, Edge, Fabric, Side, Step, Stage, isCut, withStep } from "../chart/shape.contract"
 use { Edit, Shaping, blockOf, insertAbove, removeAt, refusalOf, shapeRefusal, keepsCells } from "../chart/edit.contract"
-use { Band, Canvas, Chart, Work, nextYarn, edited, keptCharts, baseYarn, usedSymbols } from "../chart/work.contract"
+use { Craft, Band, Canvas, Chart, Work, nextYarn, edited, baseYarn, usedSymbols } from "../chart/work.contract"
 use { Sheet, blockBox, cellsAlong, rowBox, sheetOf, sheetTall, sheetWide, topOf, leftOf, cutRight, cutLeft, zoomToFit } from "../chart/draw.contract"
 use { Doing, Draft, Tool, Viewing, hasHandle, turnedTo, isLooking, isTorn, landingOf, Landing, Recent, draftStages, drafted, draggedDraft, emptyDrafts, redrafted, undrafted, toolOf, heldYarn, pickedRow, withStages, cutOf, draggedCut } from "../ui/doing.contract"
 use { Remedy, noticeWords, remedies } from "../chart/remedy.contract"
@@ -12,24 +12,22 @@ use { stitchAt } from "../chart/placement.contract"
 use { ChartSheet, inkWidth, Over, StitchNumbers, labelled, labelStep, tintOf } from "../ui/chart.contract"
 use { AllSymbols, Dock, RingSymbols, RingYarns, ShapeRow, SketchRow, SymbolRow, YarnRow, symbolsAtHand } from "../ui/palette.contract"
 use { BlockBubble, NoticeBubble, PlaceBubble, RowBubble, TornBubble, sizeOf } from "../ui/bubbles.contract"
-use { Divider, Floating, IconKey, NameKey, Pill, Pressable, Problem, Unseen } from "../ui/controls.contract"
+use { Divider, IconKey, Pill, Pressable, Problem } from "../ui/controls.contract"
+use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, aroundBottom, aroundTop, aroundWide, numbersIn } from "../ui/frame.contract"
+use { HookEditor } from "./crochet.contract"
 use { Troubles } from "../ui/shelf.contract"
 use { pen-canvas } from "local/pen"
 
 // 編集画面。図を画面いっぱいに置き、道具はその上に浮かべる。文字は、作品と図の名前、数、注意の中身だけ。
 // 選んだ物にできることは、その物のすぐそばに出す
 
-type Screen = { width: number, height: number, prefersReducedMotion: bool }
-// 図のまわりの余白。段と目の数字と、浮かべた道具が、ここに収まる
-fn aroundWide() -> number = 128
-fn aroundTop() -> number = 80
-fn aroundBottom() -> number = 116
 fn wholeZoom(fabric: Fabric, ratio: number, screen: Screen) -> number = max(0.03, min(1, floor(100 * zoomToFit(fabric, ratio, screen.width - aroundWide() - 24, screen.height - aroundTop() - aroundBottom() - 8)) / 100))
 
 // 選んだ糸は、図を切り替えても変えない。していること、入れかけの端の数字、倍率は、図ごとに覚えておく
 component Editor(id: string):
   inject:
     chart: Chart
+    craft: Craft
     forgetFailure: action()
   state lastYarn = 1
   state erasing = false
@@ -60,7 +58,11 @@ component Editor(id: string):
     box navigationBar="none" position="absolute" inset=0 background-color="desk":
       // 図が変わったら、部品ごと作り直す
       for shown in [chart.id] key=shown:
-        ChartEditor()
+        match craft:
+          case Knitting
+            ChartEditor()
+          case Crocheting
+            HookEditor()
 
 component ChartEditor:
   inject:
@@ -592,7 +594,6 @@ fn landingRefusal(fabric: Fabric, landing: Landing) -> string = match landing.ed
 fn rowBlock(row: Row, number: number) -> Block = Block(row=number, column=row.start, rows=1, columns=max(1, row.width))
 fn shapingSide(doing: Doing) -> Side = match doing { case Shaping(side) => side, case _ => Side.Right }
 
-fn numbersIn(points: string) -> number[] = points.split(" ").map(p => p.split(",").map(n => parseNumber(n) ?? 0)).flat()
 
 // 変わった段の色。少し見せてから消す
 keyframes fade-out:
@@ -671,96 +672,3 @@ component FirstStroke(sheet: Sheet, fabric: Fabric):
           opacity=0.1 + nth * 0.1
       box position="absolute" left=leftOf(sheet, right + 3, 1) top=topOf(sheet, row) + sheet.tall / 2 - 26:
         Icon(name="下書き", color="chosen")
-
-// 囲みの左上の丸。ここから引くと、囲んだ模様がくり返す。つまめるマスは handleCells
-component Handle(x: number, y: number):
-  view:
-    box position="absolute"
-      left=x - 20
-      top=y - 20
-      width=20
-      height=20
-      border-radius=10
-      background-color="chosen"
-      border-style="solid"
-      border-width=2
-      border-color="paper"
-      box-sizing="border-box"
-      pointer-events="none"
-      testId="handle"
-
-component TopPills(show: action(number), undo: action(), redo: action(), undoable: bool, redoable: bool):
-  slot
-  inject:
-    work: Work
-    chart: Chart
-    close: action()
-    openNewChart: action()
-    openSettings: action()
-    openExport: action()
-  view:
-    row position="absolute" left=16 right=16 top=12 z-index=2 gap=10 align-items="center" pointer-events="none":
-      box pointer-events="auto" flex-shrink=0:
-        Pill():
-          IconKey(name="一覧", say="一覧", on=close, id="back")
-          text work.name role="heading"
-            aria-level=1
-            font-size=15
-            font-weight=600
-            color="ink"
-            padding="0 12px 0 4px"
-            max-width=220
-            overflow="hidden"
-            text-overflow="ellipsis"
-            white-space="nowrap"
-      box pointer-events="auto" flex-shrink=1 min-width=0:
-        row style=Floating padding=5 align-items="center" max-width="100%":
-          if keptCharts(work).length > 1:
-            scroll flex-shrink=1 min-width=0 overflow-x="auto" overflow-y="hidden":
-              row gap=2:
-                for one in keptCharts(work) key=one.id:
-                  NameKey(
-                    name=one.name,
-                    on=show(one.id),
-                    id=`chart-${one.id}`,
-                    chosen=(one.id == chart.id)
-                  )
-          IconKey(name="足す", say="図を足す", on=openNewChart, id="add-chart")
-      box flex=1
-      row gap=10 align-items="center" pointer-events="auto" flex-shrink=0:
-        children
-        Pill():
-          IconKey(name="取り消し", say="取り消し", on=undo, id="undo", off=!undoable, keys="Mod+Z")
-          IconKey(name="やり直し", say="やり直し", on=redo, id="redo", off=!redoable, keys="Mod+Shift+Z")
-          Divider()
-          IconKey(name="設定", say="設定", on=openSettings, id="settings")
-          IconKey(name="渡す", say="書き出し", on=openExport, id="export")
-
-// 注意のある段の数。触れるたびに、次の段を見せる
-component NoticeKey(count: number, on: action()):
-  view:
-    button aria-label=`注意のある段が${count}段。次の段を見る` press=on testId="next-notice" width=46 height=44 box-sizing="border-box" border-radius="radius.key" background-color="alert.wash" border-style="solid" border-width=1 border-color="alert" class=Pressable:
-      text `! ${count}` font-size=15
-        font-weight=600
-        color="alert"
-        font-variant-numeric="tabular-nums"
-
-// 広げたり縮めたりするのは、2本の指。ここには、全体に戻す印だけを出す
-component ZoomKeys(zoom: number, on: action(number), whole: action()):
-  view:
-    IconKey(
-      name="全体",
-      say=`全体を見る。いま${round(zoom * 100)}パーセント`,
-      on=whole,
-      id="zoom-whole",
-      keys="Mod+0"
-    )
-    Unseen():
-      IconKey(
-        name="足す",
-        say="広げる",
-        on=on(1.25),
-        id="zoom-in",
-        keys="Mod+= Mod+Plus Mod+Shift+Plus"
-      )
-      IconKey(name="引く", say="縮める", on=on(0.8), id="zoom-out", keys="Mod+-")

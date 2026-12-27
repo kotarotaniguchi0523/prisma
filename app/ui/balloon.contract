@@ -1,0 +1,31 @@
+use { Floating } from "./controls.contract"
+
+// 図の上で選んだ所。左上が原点
+type Area = { left: number, top: number, wide: number, tall: number }
+
+// 選んだ所のすぐそばに出す、小さな台。選んだ所の上に置き、上に場所がなければ、下に置く。
+// 選んだ所が台より広い時は、右の端にそろえる。段の番号も編み始めも右にあるので、広げて見ていても、図が横へ動かない。
+// away は、選んだ所と台のあいだ。seen は、台と一緒に見えるようにする、選んだ所の端の高さ
+component Balloon(area: Area, sheetWide: number, sheetTall: number, wide: number, away: number = 12, seen: number = 24):
+  slot
+  derive isAbove = area.top > 48 + away
+  derive slack = area.wide - wide
+  derive left = max(-56, min(area.left + (slack > 0 ? slack : slack / 2), sheetWide + 56 - wide))
+  view:
+    // 台と、選んだ所の端までが見えるように、図を動かす。その分は、すき間で取る
+    box id="picked"
+      testId="bubble"
+      z-index=2
+      position="absolute"
+      left=left
+      top=(isAbove ? "auto" : `${area.top + area.tall - seen}px`)
+      bottom=(isAbove ? `${sheetTall - area.top - seen}px` : "auto")
+      width=wide
+      padding-bottom=(isAbove ? seen + away : 0)
+      padding-top=(isAbove ? 0 : seen + 12)
+      display="flex"
+      flex-direction="column"
+      align-items="center"
+      pointer-events="none"
+      column style=Floating max-width=wide padding=5 gap=6 pointer-events="auto":
+        children

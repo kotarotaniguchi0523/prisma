@@ -1,0 +1,529 @@
+use { Base, Into, HookTool, plain, hookName, hookOf } from "../crochet/symbol.contract"
+use { Counts, Crochet, Ending, HookRow, rowAt } from "../crochet/fabric.contract"
+use { HookSheet, Point, pointAt, sheetOf, zoomToFit } from "../crochet/draw.contract"
+use { dyed, erased, hookedInto, inserted, removed, restarted, swapped, withCounts, withEnding, chained, loopCount } from "../crochet/edit.contract"
+use { Choice, spotNear, stitchNear, stitchesIn } from "../crochet/touch.contract"
+use { Ghost, Plan, chosenInk, ghostOf, gripOf, isOver, isTap, planOf, planWords, planned, pullOf, rubbedIn, spanOf, spotsOf, belowOf, standsOf } from "../crochet/preview.contract"
+use { noticedRows, noticesAt, noticeWords, usedSymbols } from "../crochet/words.contract"
+use { Chart, Work, nextYarn } from "../chart/work.contract"
+use { Board, Page } from "../chart/board.contract"
+use { Viewing } from "../ui/doing.contract"
+use { labelStep, labelled } from "../ui/chart.contract"
+use { Area } from "../ui/balloon.contract"
+use { Dock, SketchRow, YarnRow } from "../ui/palette.contract"
+use { AllTools, HookPaper, HookRowBubble, OverHook, RingTools, StitchBubble, ToolRow, hookWidth, toolsAtHand } from "../ui/hook.contract"
+use { Divider, IconKey, Pill, Pressable, Problem, Stepper } from "../ui/controls.contract"
+use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, aroundBottom, aroundTop, aroundWide, numbersIn } from "../ui/frame.contract"
+use { Icon } from "../ui/icons.contract"
+use { Troubles } from "../ui/shelf.contract"
+use { pen-canvas } from "local/pen"
+
+// かぎ針の編集画面。画面の考え方は棒針と同じで、図の上のどこに触れても、近い目の頭に編み入れる
+
+// いま何をしているか。app-state/tools-crochet.sou の「かぎ針の画面」にあたる。row は段の名札
+enum HookDoing = Hooking | Rubbing | Enclosing | Chosen(choice: Choice) | RowSeen(row: number) | Dyeing(yarn: number) | Sketching
+
+fn pointsIn(line: string) -> Point[]:
+  let numbers = numbersIn(line)
+  line == "" ? [] : range(floor(numbers.length / 2)).map(i => Point(x=numbers.at(i * 2) ?? 0, y=numbers.at(i * 2 + 1) ?? 0))
+fn hookZoom(work: Crochet, screen: Screen) -> number = max(0.05, zoomToFit(work, screen.width - aroundWide() - 24, screen.height - aroundTop() - aroundBottom() - 8))
+// いま線をなぞったら、どうなるか。見本を出す時も、離した時も、ここで決める
+fn linePlan(work: Crochet, sheet: HookSheet, doing: HookDoing, tool: HookTool, points: Point[]) -> Plan = points.isEmpty() ? Plan.Nothing : match doing {
+  case Chosen(choice) => chosenPlan(work, sheet, choice, tool, points, pullOf(work, sheet, choice, points)),
+  case Hooking => planOf(work, sheet, tool, points),
+  case RowSeen(row) => planOf(work, sheet, tool, points),
+  case _ => Plan.Nothing,
+}
+// 選んだ目の上で離しただけなら、何もしない
+fn chosenPlan(work: Crochet, sheet: HookSheet, choice: Choice, tool: HookTool, points: Point[], pull: Plan) -> Plan = pull != Plan.Nothing || isOver(spanOf(work, sheet, choice), points.at(0) ?? Point(x=0, y=0)) ? pull : planOf(work, sheet, tool, points)
+
+component HookEditor:
+  inject:
+    board: Board[]
+    isBrokenChart: bool
+  view:
+    for one in board key=one.chart:
+      HookChart(page=one.now, undoable=!one.past.isEmpty(), redoable=!one.future.isEmpty())
+    if board.isEmpty():
+      HookWaiting(isBroken=isBrokenChart)
+
+component HookWaiting(isBroken: bool):
+  inject:
+    work: Work
+    putWork: action(Work)
+  action show(id: number):
+    putWork(work with { shown: id })
+  action nothing:
+    show(work.shown)
+  view:
+    box position="relative" width="100%" height="100%":
+      if isBroken:
+        box position="absolute" inset=0 display="flex" align-items="center" justify-content="center" testId="broken-chart":
+          Problem(words="この図を読めませんでした。中身は、そのまま残してあります。")
+      TopPills(show=show, undo=nothing, redo=nothing, undoable=false, redoable=false):
+        box
+
+component HookChart(page: Page, undoable: bool, redoable: bool):
+  inject:
+    work: Work
+    putWork: action(Work)
+    chart: Chart
+    tool: HookTool
+    setTool: action(HookTool)
+    lastYarn: number
+    setYarn: action(number)
+    erasing: bool
+    setErasing: action(bool)
+    putPage: action(Page)
+    stepBoard: action(number)
+    stroke: string
+    drawLine: action(string, bool)
+    stopStroke: action()
+    isTracing: bool
+    isHolding: bool
+    isOpen: bool
+    setOpen: action(bool)
+    countPick: action()
+    viewing: Viewing
+    putViewing: action(Viewing)
+  state doing = HookDoing.Hooking
+  state summoned: number[] = []
+  state choosesFold = false
+
+  resource screen = exactViewport() as shape Screen
+
+  derive fabric = page.work
+  derive whole = hookZoom(fabric, screen)
+  // 小さい図は、ペンで1目ずつ触れられる大きさで開く。育って画面に入らなくなるまでは、大きさを変えない
+  derive zoom = viewing.zoom ?? max(0.5, min(1.6, whole))
+  derive sheet = sheetOf(fabric, zoom)
+  derive noticed = noticedRows(fabric)
+  derive isSketching = doing == HookDoing.Sketching
+  derive isEnclosing = doing == HookDoing.Enclosing
+  derive isRubbing = doing == HookDoing.Rubbing
+  derive dyeing = match doing { case Dyeing(yarn) => yarn, case _ => 0 }
+  derive blank = fabric.rows.length < 2 && !undoable && page.sketch == ""
+
+  action put(next: Crochet):
+    putPage(page with { work: next })
+  action turn(next: HookDoing):
+    doing = next
+  action start(next: HookDoing):
+    dismiss()
+    doing = next
+  action look(next: HookDoing):
+    dismiss()
+    doing = next
+    countPick()
+  action dismiss:
+    summoned = []
+    setOpen(false)
+  action show(chartId: number):
+    drawLine("", false)
+    putWork(work with { shown: chartId })
+  action step(by: number):
+    start(match doing { case Chosen(choice) => HookDoing.Hooking, case RowSeen(row) => HookDoing.Hooking, case _ => doing })
+    stepBoard(by)
+  action undo:
+    step(-1)
+  action redo:
+    step(1)
+  action zoomBy(scale: number):
+    dismiss()
+    putViewing(viewing with { zoom: some(max(min(0.4, whole), min(4, round(zoom * scale * 100) / 100))) })
+  action showWhole:
+    dismiss()
+    putViewing(viewing with { zoom: viewing.zoom == none && whole < zoom ? some(whole) : none })
+  action toggle:
+    let next = !isOpen
+    dismiss()
+    setOpen(next)
+  action toggleFold:
+    choosesFold = !choosesFold
+  action setFold(count: number):
+    put(fabric with { fold: count })
+
+  // 目を選んでいる時に記号に触れたら、その目を入れ替える
+  action pickTool(next: HookTool):
+    dismiss()
+    setTool(next)
+    match doing:
+      case Chosen(choice)
+        put(swapped(fabric, choice.row, choice.ids, next))
+      case _
+        doing = HookDoing.Hooking
+  action pickYarn(chosen: number):
+    setYarn(chosen)
+    start(HookDoing.Dyeing(chosen))
+  action addYarn:
+    putWork(work with { yarns: work.yarns.concat(nextYarn(work.yarns)) })
+  action sketched(drawing: string):
+    putPage(page with { sketch: drawing })
+
+  action summon(point: string):
+    if isSketching:
+      setErasing(!erasing)
+    else:
+      drawLine("", false)
+      summoned = summoned.isEmpty() ? numbersIn(point) : []
+  action hovered(point: string):
+    drawLine(isSketching ? "" : point, false)
+  action tracing(points: string):
+    drawLine(points, true)
+  action cancelled:
+    drawLine("", false)
+  action traced(points: string):
+    let line = points.length > 36000 ? [] : pointsIn(points)
+    // ペン先の道具を出している時に軽く触れたら、しまうだけにする
+    let isPutAway = isTap(line) && !summoned.isEmpty()
+    drawLine("", false)
+    dismiss()
+    if points.length > 36000:
+      stopStroke()
+    else:
+      if !line.isEmpty() && !isPutAway:
+        passLine(line)
+  action passLine(line: Point[]):
+    if isHolding || isEnclosing:
+      enclose((isTap(line) ? line.slice(0, 1).map(p => stitchNear(fabric, sheet, p)).flat() : stitchesIn(fabric, sheet, line)).at(0))
+    else:
+      match doing:
+        case Rubbing
+          match rubbedIn(fabric, sheet, line).at(0):
+            case some(rubbed)
+              put(erased(fabric, rubbed.row, rubbed.ids))
+            case none
+              summoned = []
+        case Dyeing(yarn)
+          match line.slice(0, 1).map(p => spotNear(fabric, sheet, p)).flat().at(0):
+            case some(spot)
+              put(dyed(fabric, spot.row, yarn))
+            case none
+              summoned = []
+        case _
+          follow(linePlan(fabric, sheet, doing, tool, line))
+  action enclose(found: Choice?):
+    match found:
+      case some(choice)
+        look(HookDoing.Chosen(choice))
+      case none
+        turn(HookDoing.Hooking)
+  // 引いて動かした時とくり返した時は、選んだままにする
+  action follow(plan: Plan):
+    match plan:
+      case Slide(choice, by)
+        put(planned(fabric, tool, plan))
+      case Repeat(choice, every)
+        put(planned(fabric, tool, plan))
+      case Nothing
+        summoned = []
+      case _
+        turn(HookDoing.Hooking)
+        put(planned(fabric, tool, plan))
+
+  action pickRow(i: number):
+    match rowAt(fabric.rows, i).at(0):
+      case some(row)
+        look(HookDoing.RowSeen(row.id))
+      case none
+        dismiss()
+  action showNextNotice:
+    let shown = seenRow(fabric, doing)
+    pickRow(noticed.find(i => i > shown) ?? (noticed.at(0) ?? 0))
+
+  view:
+    box position="relative" width="100%" height="100%":
+      box position="absolute" inset=0:
+        scroll width="100%" height="100%" overflow-x="auto" overflow-y="auto" scroll-padding="72px 8px 88px":
+          box min-width="100%" min-height="100%" width=sheet.wide + aroundWide() height=sheet.tall + aroundTop() + aroundBottom() padding=`${aroundTop()}px 0 ${aroundBottom()}px` box-sizing="border-box" display="flex" align-items="center" justify-content="center":
+            box position="relative" width=sheet.wide height=sheet.tall flex-shrink=0:
+              HookPaper(work=fabric, sheet=sheet, yarns=work.yarns)
+              svg style=OverHook(sheet):
+                path d=(choosesFold ? spokes(fabric, sheet) : "")
+                  fill="none"
+                  stroke="chosen"
+                  stroke-width=1.5
+                  stroke-dasharray="4 6"
+              // ペンが動くたびに変わる。ここだけで描き直す
+              box style=OverHook(sheet):
+                for line in [pointsIn(stroke)] key=0:
+                  svg style=OverHook(sheet):
+                    path d=(isHolding || isEnclosing ? lassoOf(line) : "")
+                      fill="chosen"
+                      fill-opacity=0.12
+                      stroke="chosen"
+                      stroke-width=2
+                  if isRubbing:
+                    for rubbed in rubbedIn(fabric, sheet, line) key=0:
+                      Traced(ghost=chosenInk(fabric, sheet, rubbed), sheet=sheet, color="alert")
+                  for plan in [isHolding || isEnclosing ? Plan.Nothing : linePlan(fabric, sheet, doing, tool, line)] key=0:
+                    svg style=OverHook(sheet):
+                      path d=spotsOf(fabric, sheet, plan) fill="chosen"
+                    for below in belowOf(fabric, plan) key=0:
+                      Traced(
+                        ghost=ghostOf(sheet, below, standsOf(fabric, tool, plan)),
+                        sheet=sheet,
+                        color="chosen"
+                      )
+              if blank:
+                box style=OverHook(sheet) pointer-events="none":
+                  for isDrawing in [stroke != ""] key=0:
+                    if !isDrawing:
+                      FirstLoop(work=fabric, sheet=sheet)
+              HookNumbers(work=fabric, sheet=sheet, picked=seenRow(fabric, doing), on=pickRow)
+              box id="chart-start"
+                position="absolute"
+                left=sheet.wide
+                top=sheet.tall
+                width=56
+                height=24
+              pen-canvas testId="pen"
+                position="absolute"
+                left=0
+                top=0
+                width=sheet.wide
+                height=sheet.tall
+                sketching=isSketching
+                erasing=erasing
+                sketch=page.sketch
+                originX=sheet.centerX
+                originY=sheet.centerY
+                cellWidth=sheet.unit
+                cellHeight=sheet.unit
+                hovered=hovered
+                tracing=tracing
+                traced=traced
+                cancelled=cancelled
+                summoned=summon
+                sketched=sketched
+                zoomed=zoomBy
+                undoing=undo
+                redoing=redo
+              if !summoned.isEmpty():
+                RingTools(x=summoned.at(0) ?? 0, y=summoned.at(1) ?? 0, held=tool, on=pickTool)
+              match doing:
+                case Chosen(choice)
+                  ChosenStitches(
+                    work=fabric,
+                    sheet=sheet,
+                    choice=choice,
+                    put=put,
+                    leave=start(HookDoing.Hooking)
+                  )
+                case RowSeen(id)
+                  for row in fabric.rows.filter(r => r.id == id) key=row.id:
+                    SeenRow(
+                      work=fabric,
+                      sheet=sheet,
+                      row=row,
+                      tool=tool,
+                      put=put,
+                      move=pickRow,
+                      leave=start(HookDoing.Hooking)
+                    )
+                case _
+                  box
+        box position="absolute" left=16 top=76 pointer-events="none":
+          for words in [placeWords(fabric, sheet, doing, tool, pointsIn(stroke), isHolding || isEnclosing)].filter(w => w != "") key=0:
+            box height=30 padding="0 12px" border-radius=15 background-color="panel" border-style="solid" border-width=1 border-color="rule" display="flex" align-items="center":
+              text words testId="pen-place"
+                font-size=15
+                color="ink"
+                white-space="nowrap"
+                font-variant-numeric="tabular-nums"
+      TopPills(show=show, undo=undo, redo=redo, undoable=undoable, redoable=redoable):
+        if !noticed.isEmpty():
+          NoticeKey(count=noticed.length, on=showNextNotice)
+        if fabric.isRound:
+          Pill():
+            IconKey(
+              name="一周",
+              say=`1周に同じ模様が${fabric.fold}つ`,
+              on=toggleFold,
+              id="fold-open",
+              chosen=choosesFold
+            )
+            if choosesFold:
+              Stepper(
+                label="1周に入る模様の数",
+                value=fabric.fold,
+                least=1,
+                most=48,
+                on=setFold,
+                id="fold"
+              )
+        Pill():
+          ZoomKeys(zoom=zoom, on=zoomBy, whole=showWhole)
+      Dock():
+        if dyeing > 0 || isSketching:
+          IconKey(name="閉じる", say="記号に戻る", on=start(HookDoing.Hooking), id="tool-symbols")
+        else:
+          IconKey(
+            name="囲む",
+            say="囲む",
+            on=start(isEnclosing ? HookDoing.Hooking : HookDoing.Enclosing),
+            id="tool-range",
+            chosen=isEnclosing
+          )
+          IconKey(
+            name="消しゴム",
+            say="消しゴム",
+            on=start(isRubbing ? HookDoing.Hooking : HookDoing.Rubbing),
+            id="tool-rub",
+            chosen=isRubbing
+          )
+          Divider()
+        if dyeing > 0:
+          YarnRow(yarns=work.yarns, yarn=dyeing, on=pickYarn, add=addYarn)
+        if isSketching:
+          SketchRow(erasing=erasing, pick=setErasing, clear=sketched(""), blank=page.sketch == "")
+        if dyeing == 0 && !isSketching:
+          ToolRow(
+            tools=toolsAtHand(usedSymbols(fabric), tool),
+            held=tool,
+            isHeld=!(isEnclosing || isRubbing),
+            on=pickTool
+          )
+          IconKey(
+            name=(isOpen ? "しまう" : "全部"),
+            say=`${isOpen ? "しまう" : "ほかの記号と道具"}。いまは${hookName(tool)}`,
+            on=toggle,
+            id="symbols-more",
+            chosen=isOpen
+          )
+        if !summoned.isEmpty():
+          IconKey(name="閉じる", say="閉じる", on=dismiss, id="ring-close")
+      if isOpen:
+        AllTools(held=tool, on=pickTool):
+          IconKey(name="糸の色", say="糸の色", on=pickYarn(lastYarn), id="tool-yarns")
+          IconKey(name="下書き", say="下書き", on=start(HookDoing.Sketching), id="tool-sketch")
+      box position="absolute" left=0 right=0 top=72 z-index=4:
+        Troubles()
+
+// 目の線を、上から色で重ねる
+component Traced(ghost: Ghost, sheet: HookSheet, color: string):
+  view:
+    svg style=OverHook(sheet) pointer-events="none":
+      path d=ghost.ink
+        fill="none"
+        stroke=color
+        stroke-width=hookWidth(sheet) * 1.8
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      path d=ghost.dots fill=color
+
+fn lassoOf(line: Point[]) -> string = line.length < 2 ? "" : `M${line.map(p => `${p.x} ${p.y}`).join("L")}Z`
+fn placeWords(work: Crochet, sheet: HookSheet, doing: HookDoing, tool: HookTool, line: Point[], boxing: bool) -> string = line.isEmpty() || boxing ? "" : planWords(linePlan(work, sheet, doing, tool, line))
+
+fn indexOfRow(work: Crochet, id: number) -> number = work.rows.map(r => r.id).indexOf(id)
+fn seenRow(work: Crochet, doing: HookDoing) -> number = match doing { case RowSeen(id) => indexOfRow(work, id), case _ => -1 }
+// 1周を模様の数で分ける線
+fn spokes(work: Crochet, sheet: HookSheet) -> string = range(work.fold).map(n => pointAt(sheet, n / work.fold, sheet.centerX / sheet.unit - 0.4)).map(p => `M${sheet.centerX} ${sheet.centerY}L${p.x} ${p.y}`).join("")
+
+component ChosenStitches(work: Crochet, sheet: HookSheet, choice: Choice, put: action(Crochet), leave: action()):
+  derive span = spanOf(work, sheet, choice)
+  action erase:
+    put(erased(work, choice.row, choice.ids))
+    leave()
+  action hookInto(into: Into):
+    put(hookedInto(work, choice.row, choice.ids, into))
+  action setChain(count: number):
+    put(chained(work, choice.row, choice.ids.at(0) ?? 0, count))
+  view:
+    Traced(ghost=chosenInk(work, sheet, choice), sheet=sheet, color="chosen")
+    for grip in gripOf(work, sheet, choice) key=0:
+      // Handle は、右下の角を x と y に合わせて置く
+      Handle(x=grip.x + 10, y=grip.y + 10)
+    StitchBubble(
+      work=work,
+      sheet=sheet,
+      choice=choice,
+      area=Area(left=span.left, top=span.top, wide=span.wide, tall=span.tall),
+      erase=erase,
+      hookInto=hookInto,
+      setChain=setChain,
+      close=leave
+    )
+
+component SeenRow(work: Crochet, sheet: HookSheet, row: HookRow, tool: HookTool, put: action(Crochet), move: action(number), leave: action()):
+  derive i = indexOfRow(work, row.id)
+  derive middle = (row.base + row.top) / 2 * sheet.unit
+  action insert:
+    put(inserted(work, i, tool))
+  action remove:
+    put(removed(work, i))
+    leave()
+  action setStart(count: number):
+    put(restarted(work, count))
+  action setEnding(ending: Ending):
+    put(withEnding(work, i, ending))
+  action setCounts(counts: Counts):
+    put(withCounts(work, i, counts))
+  view:
+    svg style=OverHook(sheet) pointer-events="none":
+      path d=(sheet.isRound ? ringAt(sheet, middle) : `M8 ${sheet.centerY - middle}H${sheet.wide - 8}`)
+        fill="none"
+        stroke="chosen"
+        stroke-opacity=0.16
+        stroke-width=(row.top - row.base) * sheet.unit
+    HookRowBubble(
+      work=work,
+      sheet=sheet,
+      i=i,
+      row=row,
+      area=Area(left=sheet.wide - 1, top=sheet.centerY - row.top * sheet.unit, wide=1, tall=(row.top - row.base) * sheet.unit),
+      insert=insert,
+      remove=remove,
+      move=move,
+      setStart=setStart,
+      setEnding=setEnding,
+      setCounts=setCounts,
+      close=leave
+    )
+fn ringAt(sheet: HookSheet, r: number) -> string = `M${sheet.centerX - r} ${sheet.centerY}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0 ${-2 * r} 0`
+
+// 段の数字。円の図でも、真上へ伸ばした高さに合わせて、右の余白に並べる
+component HookNumbers(work: Crochet, sheet: HookSheet, picked: number, on: action(number)):
+  view:
+    box position="absolute" left=sheet.wide top=0 width=56 height=sheet.tall:
+      for row, i in work.rows key=row.id:
+        HookNumber(
+          work=work,
+          i=i,
+          isPicked=(i == picked),
+          top=sheet.centerY - row.top * sheet.unit,
+          tall=(row.top - row.base) * sheet.unit,
+          isBack=(row.direction == "左から右"),
+          on=on(i)
+        )
+
+component HookNumber(work: Crochet, i: number, isPicked: bool, top: number, tall: number, isBack: bool, on: action()):
+  derive notices = noticesAt(work, i)
+  derive wrong = !notices.isEmpty()
+  derive isAlone = wrong || isPicked || i < 2
+  view:
+    if isAlone || labelled(tall, i):
+      button aria-label=`${i == 0 ? "作り目" : `${i}段め`}${notices.map(n => `。${noticeWords(n)}`).join("")}` press=on testId=`row-${i}` position="absolute" left=0 top=top width=56 height=(isAlone ? max(16, tall) : tall * labelStep(tall)) z-index=(isAlone ? 1 : 0) class=Pressable justify-content="flex-start" align-items="center" box-sizing="border-box" padding="0 6px" gap=4 border-radius=6 background-color=(wrong ? "alert.wash" : isPicked ? "chosen.wash" : "transparent"):
+        text (i == 0 ? "○" : `${i}`) font-size=12
+          color=(wrong ? "alert" : "ink.quiet")
+          font-variant-numeric="tabular-nums"
+        if !work.isRound && i > 0:
+          text (isBack ? "→" : "←") font-size=12 color="ink.quiet"
+        if wrong:
+          text "!" font-size=13 font-weight=700 color="alert"
+
+// まだ何も編んでいない図に、最初に触れる所の見本を薄く置く
+component FirstLoop(work: Crochet, sheet: HookSheet):
+  derive stands = standsOf(work, hookOf(plain(Base.Single)), work.isRound ? Plan.HookRing(0.92) : Plan.Hook(0, range(min(4, loopCount(work, 0)))))
+  derive tip = work.isRound ? pointAt(sheet, 0.92, 2) : pointAt(sheet, 4, 2)
+  view:
+    box style=OverHook(sheet) z-index=1 pointer-events="none" testId="first-stroke" aria-hidden=true:
+      svg style=OverHook(sheet):
+        path d=work.rows.slice(0, 1).map(b => ghostOf(sheet, b, stands).ink).join("")
+          fill="none"
+          stroke="chosen"
+          stroke-opacity=0.4
+          stroke-width=hookWidth(sheet) * 1.2
+          stroke-linecap="round"
+      box position="absolute" left=tip.x + 2 top=tip.y - 28:
+        Icon(name="下書き", color="chosen")

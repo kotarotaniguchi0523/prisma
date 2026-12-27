@@ -1,4 +1,4 @@
-use { Base, Gather, Into, HookSymbol, chain, codeOf, heightOf, isChain, isRing, loopsMade, loopsUsed, nameOf, plain } from "./symbol.contract"
+use { Base, Into, HookSymbol, chain, heightOf, isChain, isRing, loopsMade, plain } from "./symbol.contract"
 use { totalsBefore } from "../chart/fabric.contract"
 
 // かぎ針の編み地。domain/crochet/fabric.sou と placement.sou を写したもの。
