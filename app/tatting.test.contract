@@ -234,6 +234,20 @@ test "真ん中を囲むと、1つだけの丸いリングになる":
   clock +400
   clock +900
   expect state works.0.charts.0.text == "tatting\tround\t6\t\nlap 1\nmiddle 0,3 0,-3 0,3 6 -19 - f 1"
+  tap "fold-open"
+  tap "fold-more"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t7\t\nlap 1\nmiddle 0,3 0,-3 0,3 6 -19 - f 1"
+  emit "pen" tracing with "308,250.2"
+  clock +500
+  emit "pen" traced with "308,250.2"
+  clock +400
+  expect tree has "lace-close"
+  emit "pen" traced with "308,211.8 346.5,154 354.2,115.5 334.9,84.7 308,77 281.1,84.7 261.8,115.5 269.5,154 304.1,207.9"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t7\t\nlap 1\nmiddle 0,3 0,-3 0,3 6 -19 - f 1\nlap 7\nring 0,4.997 0,12 0,4.997 4.395 -18 - f 1"
 
 test "平らな図は、模様の数を増やすと横に続く":
   at "/new"

@@ -1,7 +1,7 @@
 use { Point, Ghost, Plane } from "../chart/line.contract"
-use { Knot, knotsOf, laceBodies, landing, partNear, partsWithin } from "./touch.contract"
-use { counted, drawnFrom, linkOf, linkedAll, reordered, slidParts, withDrawing, withPicot, withoutParts, withoutPicot, swappedKind } from "./edit.contract"
-use { PicotSize, Tatting, isClosed, lapAt, partOf, partsOf, tattingOf, tipOf, pitchOf } from "./lace.contract"
+use { Knot, knotsOf, laceBodies, landing, partNear, partsWithin, copyOf } from "./touch.contract"
+use { counted, drawnFrom, linkOf, linkedAll, reordered, slidParts, withDrawing, withPicot, withoutParts, withoutPicot, swappedKind, facing, homed, linkFrom, withFold } from "./edit.contract"
+use { PicotSize, Tatting, isClosed, lapAt, partOf, partsOf, tattingOf, tipOf, pitchOf, Link, foldIn, wayRound } from "./lace.contract"
 use { LacePlan, Reach, lacePlanOf } from "./preview.contract"
 use { laceSheetOf, onPaper, laceInk } from "./draw.contract"
 use { laceIn, laceText } from "./saved.contract"
@@ -56,7 +56,7 @@ assert rounds().laps.map(l => l.fold) == [1, 6]
 // 花びら4つ。リング1つとチェイン1本で、1周が閉じる
 fn flower() -> Tatting:
   let ring = petal(drew(tattingOf(true, 4), dropAt(0, 4)), 1)
-  let joined = linkedAll(ring, [linkOf(ring, knotAt(ring, 1, 3, 0), knotAt(ring, 1, 1, 1))])
+  let joined = linkedAll(ring, linkOf(ring, knotAt(ring, 1, 3, 0), knotAt(ring, 1, 1, 1)))
   drew(joined, bowFrom(p(0, 4), p(-4, 0), 0).map((q, i) => p(q.x + 0.6 * (i < 4 ? i : 8 - i) * -0.5, q.y + 0.6 * (i < 4 ? i : 8 - i) * 0.5)))
 fn knotAt(work: Tatting, id: number, place: number, copy: number) -> Knot = Knot(lap=0, part=id, place=place, copy=copy, at=p(0, 0), isPicot=true)
 assert partsOf(flower()).map(q => q.isRing) == [true, false]
@@ -93,7 +93,7 @@ assert partsOf(swappedKind(flower(), 1)).map(q => q.isRing) == [false, false]
 // 線を読む
 fn reachOfLace(work: Tatting) -> Reach = Reach(knots=knotsOf(work), bodies=laceBodies(work))
 fn planFor(work: Tatting, line: Point[]) -> LacePlan = lacePlanOf(work, reachOfLace(work), laceSheetOf(work, 1), PicotSize.Normal, line.map(q => onPaper(laceSheetOf(work, 1), q)), 0)
-fn planName(plan: LacePlan) -> string = match plan { case Nothing => "-", case AddPicot(on, near) => `picot ${on.part} ${on.run}`, case SizePicot(part, place) => `size ${part} ${place}`, case Join(link) => `join ${link.part} ${link.place} ${link.to} ${link.toPlace} ${link.turn}`, case Draw(drawing) => drawing.part.isRing ? "ring" : "chain", case PickRun(choice) => `run ${choice.run}`, case SlideParts(ids, by) => "slide", case BendPart(id, grip, to) => "bend" }
+fn planName(plan: LacePlan) -> string = match plan { case Nothing => "-", case AddPicot(on, near) => `picot ${on.part} ${on.run}`, case SizePicot(part, place) => `size ${part} ${place}`, case Join(link) => `join ${link.part} ${link.place} ${link.to} ${link.toPlace} ${link.turn}`, case Unjoined => "unjoined", case Draw(drawing) => drawing.part.isRing ? "ring" : "chain", case PickRun(choice) => `run ${choice.run}`, case SlideParts(ids, by) => "slide", case BendPart(id, grip, to) => "bend" }
 assert planName(planFor(oneRing(), [p(0, 7)])) == "picot 1 0"
 assert planName(planFor(petal(oneRing(), 1), [p(0, 9)])) == "size 1 2"
 assert planName(planFor(oneRing(), [p(30, 30)])) == "-"
@@ -105,7 +105,7 @@ assert planName(planFor(unjoined(), [tip(unjoined(), 2, 3), tip(unjoined(), 1, 1
 assert planName(planFor(unjoined(), bowFrom(tip(unjoined(), 1, 2), tip(unjoined(), 2, 2), 3))) == "chain"
 
 // 囲む
-assert partsWithin(laceBodies(twoRings()), [p(-4, -1), p(4, -1), p(4, 10), p(-4, 10)]).map(c => c.ids) == [[1]]
+assert partsWithin(twoRings(), laceBodies(twoRings()), [p(-4, -1), p(4, -1), p(4, 10), p(-4, 10)]).map(c => c.ids) == [[1]]
 assert partNear(flower(), laceBodies(flower()), p(0, 8)).map(c => c.ids) == [[1]]
 // 注意
 assert laceNotices(flower()) == []
@@ -124,3 +124,49 @@ assert laceNotices(sampleEdge()) == []
 fn firstRing(sheet: Plane) -> Ghost:
   let up = sheet.isRound ? 5 : 0
   partsOf(readSample(`tatting\tflat\t1\t\nlap 1\nring 0,${up} 0,${up + 7} 0,${up} 4.6 0 - f 1`)).map(q => laceInk(sheet, tattingOf(false, 1), q, [0])).at(0) ?? Ghost(ink="", dots="")
+
+// === 円の図の、模様をまたぐ描き方 ===
+
+fn drewFrom(work: Tatting, line: Point[], after: number) -> Tatting = withDrawing(work, drawnFrom(work, knotsOf(work), homed(work, knotsOf(work), line, after), after))
+fn fourRings() -> Tatting = readSample("tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 9,9 n f 1")
+fn tenths(q: Point) -> number[] = [round(q.x * 10) / 10, round(q.y * 10) / 10]
+// どの模様の続きを描いても、1つめの模様の続きになって、1周が閉じる
+fn chainedAt(copy: number, way: number) -> Tatting:
+  let spots = [p(0, 4), p(-4, 0), p(0, -4), p(4, 0)]
+  let from = spots.at(copy) ?? p(0, 0)
+  let to = spots.at((copy + way + 4) % 4) ?? p(0, 0)
+  drewFrom(fourRings(), range(9).map(i => p((from.x + (to.x - from.x) * i / 8) * 0.9 + 0.1 * from.x, (from.y + (to.y - from.y) * i / 8) * 0.9 + 0.1 * from.y)).concat([to]), 0)
+assert partsOf(chainedAt(1, 1)).map(q => [tenths(q.start), tenths(q.end)]).slice(1) == [[[0, 4], [-4, 0]]]
+assert wayRound(chainedAt(1, 1), lapAt(chainedAt(1, 1), 0)) == 1
+// 右回りに描いても閉じ、模様の数を変えても閉じたまま
+assert partsOf(chainedAt(0, -1)).map(q => [tenths(q.start), tenths(q.end)]).slice(1) == [[[0, 4], [4, 0]]]
+assert wayRound(chainedAt(0, -1), lapAt(chainedAt(0, -1), 0)) == -1
+fn refolded() -> Tatting = withFold(readSample("tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 9,9 n f 1\nchain 0,4 3,3 4,0 0 5 - b 1"), 0, 6)
+assert wayRound(refolded(), lapAt(refolded(), 0)) == -1
+
+// 真ん中のリングは、模様の数を変えても、選んだまま続きを描いても、1つだけ
+assert withFold(middle(), 0, 8).laps.map(l => l.fold) == [1]
+assert foldIn(withFold(middle(), 0, 8), 0) == 8
+assert drewFrom(middle(), dropAt(0, 5), 1).laps.map(l => [l.fold, l.parts.length]) == [[1, 1], [6, 1]]
+// 選んでいる物から離れた所に描いた物は、いつもの所に入る
+assert drewFrom(readSample(flowerText()), dropAt(0, 14), 1).laps.map(l => l.parts.length) == [2, 1]
+
+// 模様の数が違う周
+fn unevenLaps() -> Tatting = readSample("tatting\tround\t6\t\nlap 4\nring 0,2 0,6 0,2 3 9,9 n f 1\nlap 6\nring 0,16 0,10 0,16 3 9,9 n f 1")
+// 1つめの模様に戻すと相手がいない所は、つなげない。ずれた所に線を引くことはない
+assert linkOf(unevenLaps(), Knot(lap=1, part=2, place=1, copy=1, at=p(-8, 5), isPicot=true), Knot(lap=0, part=1, place=1, copy=1, at=p(-7, 0), isPicot=true)) == []
+fn eightSixteen() -> Tatting = readSample("tatting\tround\t16\t\nlap 8\nring 0,5 0,9 0,5 2 9 - f 1\nlap 16\nring 0,11 0,15 0,11 2 9 - f 1")
+// 囲んだ物は、周ごとに選ぶ
+assert partsWithin(eightSixteen(), laceBodies(eightSixteen()), [p(-17, 1.5), p(-4, 1.5), p(-4, -1.5), p(-17, -1.5)]).map(c => [c.ids.length, copyOf(eightSixteen(), c, 1), copyOf(eightSixteen(), c, 2)]) == [[2, 2, 4]]
+
+// となりへのつなぎは、近い方へ数える。模様の数が変わっても、となりのまま
+assert linkFrom(sampleFlower(), 9, 1, Knot(lap=0, part=1, place=1, copy=3, at=p(0, 0), isPicot=true)).turn == -1
+// 後の模様へ向いたつなぎは、後の方から向け直す。右回りに作る周では、右の模様が後になる
+fn toNext(turn: number) -> Link = Link(part=2, place=1, to=1, toPlace=1, turn=turn)
+assert facing(toNext(1), [1, 2], 1) == Link(part=1, place=1, to=2, toPlace=1, turn=-1)
+assert facing(toNext(-1), [1, 2], 1) == toNext(-1)
+assert facing(toNext(1), [1, 2], -1) == toNext(1)
+assert facing(toNext(0), [1, 2], 1) == toNext(0)
+
+// 根元や端でつないだ所も、文章に出る
+assert laceSentences(readSample("tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 9,9 n f 1\nlap 4\nring 0,12 0,18 0,12 4 9 - f 1\nlink 2 0 1 1 0")).slice(-1) == ["リング：つなぐ、9目。"]

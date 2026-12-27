@@ -2,12 +2,12 @@ use { Plane, Point, pointsIn } from "../chart/line.contract"
 use { Work, nextYarn } from "../chart/work.contract"
 use { Page } from "../chart/board.contract"
 use { Figure } from "../chart/figure.contract"
-use { PicotSize, Tatting, lapAt, lapOf, outerLap, partsOf } from "../tatting/lace.contract"
-use { LaceChoice, knotsOf, laceBodies, lineNear, partNear, partsWithin } from "../tatting/touch.contract"
+use { PicotSize, Tatting, lapAt, lapOf, outerLap, partsOf, foldIn } from "../tatting/lace.contract"
+use { LaceChoice, knotsOf, laceBodies, lineNear, partNear, partsWithin, copyOf } from "../tatting/touch.contract"
 use { counted, dyedPart, reordered, swappedKind, turnedOver, withFold, withNextLap, withoutParts } from "../tatting/edit.contract"
 use { LacePlan, Reach, gripsOf, inkOfParts, laceGhost, lacePlanOf, lacePlanned, lacePull, laceRubbed, laceSpan, rubbedOff, rubbedParts } from "../tatting/preview.contract"
 use { fitLace, laceInk, laceSheetOf, offPaper } from "../tatting/draw.contract"
-use { laceNotices, lacePlanWords } from "../tatting/words.contract"
+use { lacePlanWords, noticedParts } from "../tatting/words.contract"
 use { firstRing } from "../tatting/samples.contract"
 use { Viewing } from "../ui/doing.contract"
 use { Dock, SketchRow, YarnRow } from "../ui/palette.contract"
@@ -62,7 +62,7 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
   derive spare = max(0, (screen.height - aroundTop() - aroundBottom() - sheet.tall) / 2)
   // なぞっている間に何度も使う。図が変わった時だけ求め直す
   derive reach = Reach(knots=knotsOf(lace), bodies=laceBodies(lace))
-  derive noticed = laceNotices(lace).map(n => n.part)
+  derive noticed = noticedParts(lace)
   derive chosen = chosenIn(doing)
   derive isSketching = doing == LaceDoing.LaceSketching
   derive isEnclosing = doing == LaceDoing.LaceEnclosing
@@ -138,7 +138,7 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
         passLine(line)
   action passLine(line: Point[]):
     if isBoxing:
-      enclose((line.length < 4 ? partNear(lace, reach.bodies, offPaper(sheet, line.at(0) ?? Point(x=0, y=0))) : partsWithin(reach.bodies, line.map(p => offPaper(sheet, p)))).at(0))
+      enclose((line.length < 4 ? partNear(lace, reach.bodies, offPaper(sheet, line.at(0) ?? Point(x=0, y=0))) : partsWithin(lace, reach.bodies, line.map(p => offPaper(sheet, p)))).at(0))
     else:
       match doing:
         case LaceRubbing
@@ -217,7 +217,7 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
         LacePaper(work=lace, sheet=sheet, yarns=work.yarns)
         LaceCounts(work=lace, sheet=sheet, chosen=chosen)
         svg style=OverPlane(sheet):
-          path d=(choosesFold && sheet.isRound ? sectors(sheet, lapAt(lace, lap).fold) : "")
+          path d=(choosesFold && sheet.isRound ? sectors(sheet, foldIn(lace, lap)) : "")
             fill="none"
             stroke="chosen"
             stroke-width=1.5
@@ -259,13 +259,13 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
         Pill():
           IconKey(
             name=(lace.isRound ? "一周" : "くり返す"),
-            say=`同じ模様が${lapAt(lace, lap).fold}つ`,
+            say=`同じ模様が${foldIn(lace, lap)}つ`,
             on=toggleFold,
             id="fold-open",
             chosen=choosesFold
           )
           if choosesFold:
-            FoldStepper(value=lapAt(lace, lap).fold, on=setFold)
+            FoldStepper(value=foldIn(lace, lap), on=setFold)
         Pill():
           ZoomKeys(zoom=zoom, on=zoomBy, whole=showWhole)
       Dock():
@@ -327,7 +327,7 @@ component ChosenLace(work: Tatting, sheet: Plane, spare: number, choice: LaceCho
     for one in partsOf(work).filter(p => choice.ids.includes(p.id)) key=one.id:
       box style=OverPlane(sheet) pointer-events="none":
         HookInk(
-          ghost=laceInk(sheet, work, one, [choice.copy]),
+          ghost=laceInk(sheet, work, one, [copyOf(work, choice, one.id)]),
           wide=sheet.wide,
           tall=sheet.tall,
           color="chosen",

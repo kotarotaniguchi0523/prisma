@@ -1,5 +1,5 @@
 use { LaceMark } from "./draw.contract"
-use { Lap, Part, PicotSize, Tatting, lapAt, lapOf, partsOf, Link } from "./lace.contract"
+use { Lap, Part, PicotSize, Tatting, lapAt, lapOf, partsOf, Link, ending } from "./lace.contract"
 use { LacePlan } from "./preview.contract"
 use { landing } from "./touch.contract"
 
@@ -11,7 +11,9 @@ fn countWords(count: number) -> string = count > 0 ? `${count}目` : "？目"
 // 「リング：4目、ピコ、5目」。つなぐ所は、ピコの代わりに「つなぐ」と書く
 fn partSentence(work: Tatting, part: Part) -> string:
   let joined = work.links.filter(l => l.part == part.id).map(l => l.place)
-  `${kindName(part)}：${part.counts.map((c, i) => `${countWords(c)}${i < part.picots.length ? `、${joined.includes(i + 1) ? "つなぐ" : picotName(part.picots.at(i) ?? PicotSize.Normal)}、` : ""}`).join("")}`
+  let head = joined.includes(0) ? "つなぐ、" : ""
+  let tail = joined.includes(ending()) ? "、つなぐ" : ""
+  `${kindName(part)}：${head}${part.counts.map((c, i) => `${countWords(c)}${i < part.picots.length ? `、${joined.includes(i + 1) ? "つなぐ" : picotName(part.picots.at(i) ?? PicotSize.Normal)}、` : ""}`).join("")}${tail}`
 // 次の部品と面が違えば、そこで裏返す
 fn turnsAfter(lap: Lap, i: number) -> bool = match lap.parts.at(i + 1 < lap.parts.length ? i + 1 : 0) { case some(next) => (i + 1 < lap.parts.length || lap.fold > 1) && lap.parts.slice(i, i + 1).some(p => p.isBack != next.isBack), case none => false }
 fn lapSentences(work: Tatting, i: number) -> string[]:
@@ -35,6 +37,10 @@ fn laceNotices(work: Tatting) -> Noticed[]:
   let unmet = work.links.filter(l => misses(work, l)).map(l => Noticed(part=l.part, notice=LaceNotice.Unmet))
   let forgotten = partsOf(work).filter(p => p.picots.some((s, i) => s == PicotSize.Small && !work.links.some(l => l.part == p.id && l.place == i + 1 || l.to == p.id && l.toPlace == i + 1))).map(p => Noticed(part=p.id, notice=LaceNotice.Forgotten))
   unmet.concat(forgotten)
+// 注意のある部品。1つに注意がいくつあっても、1度だけ数える
+fn noticedParts(work: Tatting) -> number[]:
+  let ids = laceNotices(work).map(n => n.part)
+  ids.filter((id, i) => ids.indexOf(id) == i)
 // 平らな図の端の模様に相手がないのは、ふつうのこと
 fn misses(work: Tatting, link: Link) -> bool:
   let lap = lapOf(work, link.part)
@@ -48,6 +54,7 @@ fn lacePlanWords(plan: LacePlan, size: PicotSize) -> string = match plan {
   case AddPicot(on, near) => near.isEmpty() ? picotName(size) : "つなぐ",
   case SizePicot(part, place) => picotName(size),
   case Join(link) => "つなぐ",
+  case Unjoined => "模様の数が違うので、ここはつなげない",
   case Draw(drawing) => kindName(drawing.part),
   case SlideParts(ids, by) => "動かす",
   case BendPart(id, grip, to) => "形を変える",

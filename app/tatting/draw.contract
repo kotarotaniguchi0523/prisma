@@ -1,6 +1,6 @@
 use { Ghost, Line, Oval, Plane, Point, apart, boundsOf, curve, moved, oval, penned, rounded, segment } from "../chart/line.contract"
-use { Lap, Link, Part, PicotSize, Shift, Tatting, curvesOf, lapAt, lapOf, partOf, partsOf, seatOf, shiftOf, shifted, tallOfPicot, tipOf, isClosed, origin, outerLap } from "./lace.contract"
-use { landing } from "./touch.contract"
+use { Lap, Link, Part, PicotSize, Shift, Tatting, curvesOf, lapAt, lapOf, partOf, partsOf, seatOf, shiftOf, shifted, tallOfPicot, tipOf, isClosed, origin, outerLap, wayRound } from "./lace.contract"
+use { landing, LaceChoice, copyOf } from "./touch.contract"
 
 // タティングの図の線。図の中の位置を、紙の上の位置（左上が原点）に直して、SVG の path の文字列を作る
 
@@ -68,12 +68,12 @@ fn arrowOn(sheet: Plane, part: Part) -> string:
 fn threadInk(sheet: Plane, work: Tatting) -> string = penned(work.laps.map(l => l.parts.map((p, i) => threadsFrom(sheet, work, l, p, l.parts.at(i + 1))).flat()).flat())
 fn threadsFrom(sheet: Plane, work: Tatting, lap: Lap, part: Part, next: Part?) -> Line[] = range(lap.fold).map(c => match next {
     case some(n) => threadLine(sheet, shiftOf(work, lap, c), part.end, n.start),
-    case none => work.isRound && lap.fold > 1 || c + 1 < lap.fold ? threadLine(sheet, shiftOf(work, lap, c), part.end, shifted(shiftOf(work, lap, 1), lap.parts.at(0)?.start ?? part.end)) : [],
+    case none => work.isRound && lap.fold > 1 || c + 1 < lap.fold ? threadLine(sheet, shiftOf(work, lap, c), part.end, shifted(shiftOf(work, lap, wayRound(work, lap) < 0 ? -1 : 1), lap.parts.at(0)?.start ?? part.end)) : [],
 }).flat()
 fn threadLine(sheet: Plane, s: Shift, from: Point, to: Point) -> Line[] = apart(from, to) < 0.3 ? [] : [segment(onPaper(sheet, shifted(s, from)), onPaper(sheet, shifted(s, to)))]
 
 // 選んだ物を囲む四角。そのそばに台を出す
-fn cornersOf(sheet: Plane, work: Tatting, ids: number[], copy: number) -> Point[] = ids.map(id => partOf(work, id).map(p => p.trail.map(q => onPaper(sheet, shifted(shiftOf(work, lapAt(work, lapOf(work, id)), copy), q)))).flat()).flat()
+fn cornersOf(sheet: Plane, work: Tatting, choice: LaceChoice) -> Point[] = choice.ids.map(id => partOf(work, id).map(p => p.trail.map(q => onPaper(sheet, shifted(shiftOf(work, lapAt(work, lapOf(work, id)), copyOf(work, choice, id)), q)))).flat()).flat()
 fn tipOnPaper(sheet: Plane, work: Tatting, id: number, place: number, copy: number) -> Point[] = partOf(work, id).map(p => onPaper(sheet, shifted(shiftOf(work, lapAt(work, lapOf(work, id)), copy), tipOf(p, place))))
 
 // ピコの絵。線の上に、図と同じ形の輪を描く

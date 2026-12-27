@@ -37,7 +37,7 @@ type Part = {
 // 1周。fold は、同じ模様がいくつ並ぶか
 type Lap = { fold: number, parts: Part[] }
 // つなぎ。後に作る点 part の place から、先に作った点 to の toPlace へ。place は、0が始点、1からがピコ、ending() が終点。
-// turn は、1つめの模様から見て、いくつめの模様につなぐか。同じ周なら、1つ前の模様が -1
+// turn は、1つめの模様から見て、いくつめの模様につなぐか。円では、近い方へ数える（右回りに1つ先なら -1）
 type Link = { part: number, place: number, to: number, toPlace: number, turn: number }
 // fold は、次に始める周の模様の数
 type Tatting = { isRound: bool, fold: number, laps: Lap[], links: Link[], nextId: number }
@@ -82,10 +82,10 @@ fn seated(part: Part) -> Part:
   let trail = curves.map((l, i) => range(steps + (i == curves.length - 1 ? 1 : 0)).map(n => alongCurve(l, n / steps))).flat()
   let walked = totalsBefore(trail.map((p, i) => i == 0 ? 0 : apart(p, trail.at(i - 1) ?? p)).slice(1).concat([0]))
   let fars = farsOf(part.counts)
-  let seats = fars.map(f => seatAt(trail, walked, f, sideOf(part)))
   // リングの根元の近くは狭いので、始めと終わりの区間の数字は、根元から離して置く
-  let mids = part.counts.map((c, i) => seatAt(trail, walked, (fars.at(i) ?? 0) + ((fars.at(i + 1) ?? 1) - (fars.at(i) ?? 0)) * (!part.isRing || part.counts.length < 2 ? 0.5 : i == 0 ? 0.72 : i == part.counts.length - 1 ? 0.28 : 0.5), sideOf(part)))
-  part with { trail: trail, seats: seats, labels: mids.map(m => labelAt(part, m)) }
+  let mids = part.counts.map((c, i) => (fars.at(i) ?? 0) + ((fars.at(i + 1) ?? 1) - (fars.at(i) ?? 0)) * (!part.isRing || part.counts.length < 2 ? 0.5 : i == 0 ? 0.72 : i == part.counts.length - 1 ? 0.28 : 0.5))
+  let seats = fars.concat(mids).map(f => seatAt(trail, walked, f, sideOf(part)))
+  part with { trail: trail, seats: seats.slice(0, fars.length), labels: seats.slice(fars.length).map(m => labelAt(part, m)) }
 // 区間の境目が、線の始めからどれだけ進んだ所か
 fn farsOf(counts: number[]) -> number[]:
   let before = totalsBefore(counts.map(c => guessed(c)).concat([0]))
@@ -151,10 +151,11 @@ fn pitchFrom(first: Part, last: Part, count: number) -> Point:
   apart(origin(), gap) < 0.5 ? Point(x=(first.wide < 0 ? -1 * first.wide : first.wide) + 1.2, y=0) : Point(x=gap.x * times, y=gap.y * times)
 
 // 1周して、始めた所に戻ったか。戻ったら、次に描く物は外の周になる
-fn isClosed(work: Tatting, lap: Lap) -> bool = match lap.parts.at(0) {
-  case none => false,
-  case some(first) => match lap.parts.at(-1) {
-    case none => false,
-    case some(last) => first.isMiddle || work.isRound && !last.isRing && apart(last.end, shifted(shiftOf(work, lap, 1), first.start)) < 0.4,
-  },
+fn isClosed(work: Tatting, lap: Lap) -> bool = wayRound(work, lap) != 0
+// 1周を閉じた向き。左回りなら1、右回りなら -1、まだ閉じていなければ0
+fn wayRound(work: Tatting, lap: Lap) -> number = match lap.parts.at(0) {
+  case none => 0,
+  case some(first) => first.isMiddle ? 1 : lap.parts.slice(-1).map(last => last.isRing || !work.isRound ? 0 : [1, -1].find(way => apart(last.end, shifted(shiftOf(work, lap, way), first.start)) < 0.4) ?? 0).at(0) ?? 0,
 }
+// 周の模様の数。真ん中のリングは1つだけなので、次に始める周の数を答える
+fn foldIn(work: Tatting, lap: number) -> number = lapAt(work, lap).parts.some(p => p.isMiddle) ? work.fold : lapAt(work, lap).fold

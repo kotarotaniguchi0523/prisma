@@ -51,14 +51,23 @@ type LaceChoice = { ids: number[], copy: number, run: number }
 fn partNear(work: Tatting, bodies: LaceBody[], p: Point) -> LaceChoice[]:
   let inside = sortBy(bodies.filter(b => apart(b.at, p) < b.reach * 0.6), b => apart(b.at, p)).slice(0, 1).map(b => LaceChoice(ids=[b.part], copy=b.copy, run=0))
   labelNear(work, p).map(l => LaceChoice(ids=[l.part], copy=0, run=l.run)).concat(lineNear(work, bodies, p, 1.2).map(o => LaceChoice(ids=[o.part], copy=o.copy, run=o.run))).concat(inside).slice(0, 1)
-// 線で囲んだ物。いくつもの模様に掛かったら、いちばん多く入った模様の物だけを選ぶ
-fn partsWithin(bodies: LaceBody[], line: Point[]) -> LaceChoice[]:
+// 線で囲んだ物。いくつもの模様に掛かったら、周ごとに、いちばん多く入った模様の物だけを選ぶ
+fn partsWithin(work: Tatting, bodies: LaceBody[], line: Point[]) -> LaceChoice[]:
   let ring = thinned(line, 24)
   let box = boundsOf(ring)
   let inside = bodies.filter(b => isOver(box, b.at)).filter(b => isWithin(ring, b.at))
-  let every = inside.map(b => b.copy)
-  let copies = every.filter((c, i) => every.indexOf(c) == i)
-  sortBy(copies.map(c => LaceChoice(ids=inside.filter(b => b.copy == c).map(b => b.part), copy=c, run=0)), c => -1 * c.ids.length).slice(0, 1)
+  let best = work.laps.map((l, i) => mostOf(inside.filter(b => b.lap == i))).flat()
+  let ids = best.map(b => b.part)
+  sortBy(best, b => -1 * lapAt(work, b.lap).fold).slice(0, 1).map(b => LaceChoice(ids=ids, copy=b.copy, run=0))
+fn mostOf(bodies: LaceBody[]) -> LaceBody[]:
+  let count = bodies.map(b => bodies.filter(o => o.copy == b.copy).length)
+  let copy = sortBy(bodies.map((b, i) => Point(x=b.copy, y=-1 * (count.at(i) ?? 0))), p => p.y).at(0)?.x ?? 0
+  bodies.filter(b => b.copy == copy)
+// 選んだ物 id の、選んだ所にある模様。copy は、選んだ中で模様のいちばん多い周で数えてある
+fn copyOf(work: Tatting, choice: LaceChoice, id: number) -> number:
+  let most = sortBy(choice.ids.map(n => lapAt(work, lapOf(work, n)).fold), f => -1 * f).at(0) ?? 1
+  let fold = lapAt(work, lapOf(work, id)).fold
+  fold == most ? choice.copy : round(choice.copy * fold / most) % fold
 
 // === つなぎの行き先 ===
 

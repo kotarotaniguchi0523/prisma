@@ -1,7 +1,7 @@
 use { Area } from "../chart/draw.contract"
 use { Ghost, Plane, Point, apart, boundsOf, isOver, isTap, thinned } from "../chart/line.contract"
-use { Grip, Drawing, Link, bent, drawnFrom, lengthOf, linkOf, linkedAll, plus, resized, slidParts, unlinked, withDrawing, withPicot, withoutParts, withoutPicot, pushed, pickedPart } from "./edit.contract"
-use { Knot, LaceBody, LaceChoice, knotNear, labelNear, landing, lineNear, OnLine } from "./touch.contract"
+use { Grip, Drawing, Link, bent, drawnFrom, lengthOf, linkOf, linkedAll, plus, resized, slidParts, unlinked, withDrawing, withPicot, withoutParts, withoutPicot, pushed, pickedPart, homed } from "./edit.contract"
+use { Knot, LaceBody, LaceChoice, knotNear, labelNear, landing, lineNear, OnLine, copyOf } from "./touch.contract"
 use { allCopies, cornersOf, laceInk, offPaper, onPaper } from "./draw.contract"
 use { Part, PicotSize, Tatting, lapAt, lapOf, origin, partOf, shiftOf, shifted, unshifted, Shift, seated, tipOf, seatOf } from "./lace.contract"
 
@@ -13,6 +13,8 @@ enum LacePlan =
   | AddPicot(on: OnLine, near: Knot[])
   | SizePicot(part: number, place: number)
   | Join(link: Link)
+  // ピコからピコへ引いたけれど、模様の数が違う周なので、同じつなぎを1周に入れられない
+  | Unjoined
   | Draw(drawing: Drawing)
   // 数字に触れた。目数を直す所になる
   | PickRun(choice: LaceChoice)
@@ -26,7 +28,8 @@ type Reach = { knots: Knot[], bodies: LaceBody[] }
 fn lacePlanOf(work: Tatting, reach: Reach, sheet: Plane, size: PicotSize, line: Point[], after: number) -> LacePlan:
   let points = thinned(line, 40).map(p => offPaper(sheet, p))
   let around = nearby(reach, points)
-  isTap(line) ? tapPlan(work, around, size, points.at(0) ?? origin()) : joinPlan(work, around, points) ?? (lengthOf(points) < 1.5 ? LacePlan.Nothing : LacePlan.Draw(drawnFrom(work, around.knots, points, after)))
+  isTap(line) ? tapPlan(work, around, size, points.at(0) ?? origin()) : joinPlan(work, around, points) ?? (lengthOf(points) < 1.5 ? LacePlan.Nothing : drawPlan(work, reach, homed(work, around.knots, points, after), after))
+fn drawPlan(work: Tatting, reach: Reach, points: Point[], after: number) -> LacePlan = LacePlan.Draw(drawnFrom(work, nearby(reach, points).knots, points, after))
 // 線のまわりの点だけに絞る。大きい図では点が何千もあり、何度も探すと間に合わない
 fn nearby(reach: Reach, points: Point[]) -> Reach:
   let box = boundsOf(points)
@@ -49,7 +52,7 @@ fn pickedOn(work: Tatting, reach: Reach, size: PicotSize, on: OnLine) -> LacePla
 fn withPicotOn(work: Tatting, on: OnLine, near: Knot[], size: PicotSize) -> Tatting:
   let next = withPicot(work, on.part, on.run, on.share, size)
   let added = Knot(lap=lapOf(work, on.part), part=on.part, place=on.run + 1, copy=on.copy, at=near.at(0)?.at ?? origin(), isPicot=true)
-  linkedAll(next, near.map(k => linkOf(next, added, k.part == on.part ? k with { place: pushed(k.place, on.run, 1) } : k)))
+  linkedAll(next, near.map(k => linkOf(next, added, k.part == on.part ? k with { place: pushed(k.place, on.run, 1) } : k)).flat())
 // ピコからピコか根元へ、まっすぐ引いた時
 fn joinPlan(work: Tatting, reach: Reach, points: Point[]) -> LacePlan?:
   let first = points.at(0) ?? origin()
@@ -57,7 +60,7 @@ fn joinPlan(work: Tatting, reach: Reach, points: Point[]) -> LacePlan?:
   let from = knotNear(reach.knots.filter(k => k.isPicot), first, 0.8)
   let to = knotNear(reach.knots.filter(k => !from.some(f => f.part == k.part && f.place == k.place && f.copy == k.copy)), last, 1.1)
   let isStraight = lengthOf(points) < apart(first, last) * 1.12 && apart(first, last) < 14
-  isStraight ? from.map(a => to.map(b => LacePlan.Join(linkOf(work, a, b)))).flat().at(0) : none
+  isStraight ? from.map(a => to.map(b => linkOf(work, a, b).map(l => LacePlan.Join(l)).at(0) ?? LacePlan.Unjoined)).flat().at(0) : none
 
 fn lacePlanned(work: Tatting, size: PicotSize, plan: LacePlan) -> Tatting = match plan {
   case AddPicot(on, near) => withPicotOn(work, on, near, size),
@@ -80,7 +83,9 @@ fn touchedBy(plan: LacePlan) -> number[] = match plan {
 }
 fn laceGhost(sheet: Plane, work: Tatting, size: PicotSize, plan: LacePlan) -> Ghost:
   let next = lacePlanned(work, size, plan)
-  inkOfParts(sheet, next, touchedBy(plan))
+  // 後の模様のピコへつないだ時は、つなぐ線がその相手の方にある
+  let holders = match plan { case Draw(drawing) => next.links.filter(l => l.to == drawing.part.id).map(l => l.part), case _ => [] }
+  inkOfParts(sheet, next, touchedBy(plan).concat(holders))
 fn inkOfParts(sheet: Plane, work: Tatting, ids: number[]) -> Ghost:
   let laces = ids.map(id => partOf(work, id).map(p => laceInk(sheet, work, p, allCopies(work, id)))).flat()
   Ghost(ink=laces.map(l => l.ink).join(""), dots=laces.map(l => l.dots).join(""))
@@ -90,13 +95,13 @@ fn inkOfParts(sheet: Plane, work: Tatting, ids: number[]) -> Ghost:
 type GripAt = { grip: Grip, at: Point }
 fn gripsOf(sheet: Plane, work: Tatting, choice: LaceChoice) -> GripAt[] = choice.ids.length != 1 ? [] : choice.ids.map(id => partOf(work, id).map(p => gripsOn(p).map(g => g with { at: onPaper(sheet, shifted(shiftOf(work, lapAt(work, lapOf(work, id)), choice.copy), g.at)) }))).flat().flat()
 fn gripsOn(part: Part) -> GripAt[] = part.isMiddle ? [GripAt(grip=Grip.Tip, at=part.middle)] : part.isRing ? [GripAt(grip=Grip.Tip, at=part.middle), GripAt(grip=Grip.Side, at=part.trail.at(8) ?? part.middle)] : [GripAt(grip=Grip.Tip, at=part.middle), GripAt(grip=Grip.Head, at=part.start), GripAt(grip=Grip.Tail, at=part.end)]
-fn laceSpan(sheet: Plane, work: Tatting, choice: LaceChoice) -> Area = boundsOf(cornersOf(sheet, work, choice.ids, choice.copy))
+fn laceSpan(sheet: Plane, work: Tatting, choice: LaceChoice) -> Area = boundsOf(cornersOf(sheet, work, choice))
 
 // 丸から引くと形が変わり、選んだ物の上から引くと動く。どちらでもなければ空
 fn lacePull(work: Tatting, reach: Reach, sheet: Plane, choice: LaceChoice, line: Point[]) -> LacePlan?:
   let from = line.at(0) ?? origin()
   let to = line.at(-1) ?? from
-  let s = shiftOf(work, lapAt(work, lapOf(work, choice.ids.at(0) ?? 0)), choice.copy)
+  let s = shiftOf(work, lapAt(work, lapOf(work, choice.ids.at(0) ?? 0)), copyOf(work, choice, choice.ids.at(0) ?? 0))
   let home = unshifted(s, offPaper(sheet, to))
   let by = Point(x=home.x - unshifted(s, offPaper(sheet, from)).x, y=home.y - unshifted(s, offPaper(sheet, from)).y)
   let id = choice.ids.at(0) ?? 0
