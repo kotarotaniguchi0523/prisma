@@ -1,8 +1,9 @@
 #!/bin/bash
 # 大きい編み地で、ペンを離す前に見せる、直す、書く、読む、刷るが Exact の上限（1回の計算で 65,536 個）に当たらないか、何ミリ秒かかるかを見る。
-#   tools/big.sh 目 段 'Edit の式'…    式の中では、編み地を f と書く。例: tools/big.sh 200 201 'Edit.FlipAll' 'insertAbove(f, 3)'
-# KINDS で編み地を選ぶ。plain は8目8段のくり返しだけ、mix は6色と20種類の記号、mesh は1段おきに2目一度と掛け目、
-# lace はそれを全部の段に、cross は全部の段に1目の交差、gather は全部が2目一度。例: KINDS="lace cross" tools/big.sh 100 60 'Edit.FlipAll'
+#   tools/big.sh 目 段 'Edit の式'…    式の中では、編み地を f と書く。例: tools/big.sh 200 201 'Edit.FlipAll' 'insertAbove(3)'
+# KINDS で編み地を選ぶ。plain は8目8段のくり返しだけ、tall は上下2回だけの高いくり返し、mix は6色と20種類の記号、
+# mesh は1段おきに2目一度と掛け目、lace はそれを全部の段に、cross は全部の段に1目の交差、gather は全部が2目一度。
+# 例: KINDS="lace cross" tools/big.sh 100 60 'Edit.FlipAll'
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 columns=$1; rows=$2; shift 2
@@ -59,13 +60,14 @@ component App:
   state stroke = 0
   state drawn: At[] = []
   state seen = 0
+  derive unit = "$kind" == "tall" ? max(1, floor(($rows - 1) / 2)) : min(8, $rows - 1)
   derive steep = stagesOf([Step.Narrow(1, 1, max(1, min(f.rows.length, floor($columns / 2)) - 2))])
   action edit:
     job = advanced(job, tries)
   action take:
     f = result(job)
   action tile:
-    job = started(Edit.RepeatBlock(Block(row=2, column=1, rows=min(8, $rows - 1), columns=min(8, $columns)), max(1, floor($columns / 8)), max(1, floor(($rows - 1) / 8))), f)
+    job = started(Edit.RepeatBlock(Block(row=2, column=1, rows=unit, columns=min(8, $columns)), max(1, floor($columns / 8)), max(1, floor(($rows - 1) / unit))), f)
   // 模様の編み地を、下から1段ずつ編む
   action weave:
     let below = f.rows.at(-1) ?? castOn($columns, 1)
@@ -142,7 +144,7 @@ component App:
       button "read" press=read testId="read"
 P
   exact open / 2>&1 | sed -n '/^error/,+2p'
-  if [ $kind = plain ]; then { repeat edit; press take; press tile; repeat edit; press take; } > /dev/null; else repeat weave | grep refused || true; fi
+  if [ $kind = plain -o $kind = tall ]; then { repeat edit; press take; press tile; repeat edit; press take; } > /dev/null; else repeat weave | grep refused || true; fi
   press check
   for stroke in 横 縦 斜め 塗りつぶし; do
     press draw

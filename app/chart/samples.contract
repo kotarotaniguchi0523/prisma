@@ -1,7 +1,7 @@
 use { Symbol, cellsWide } from "./symbol.contract"
 use { Notice, Spot, Stitch, castOn, turned, plain, reconnected, notices, many, sentences, filled, markOf } from "./fabric.contract"
 use { At, Step, Fabric, Repeat, Block, edgeOf, fabricOf, stagesOf } from "./shape.contract"
-use { Edit, Job, applied, started, planned, worked, result, insertAbove, removeAt, shapeTo, shapeRefusal, refusalOf } from "./edit.contract"
+use { Edit, Job, applied, started, planned, worked, result, insertAbove, removeAt, widenedEdit, shapeTo, shapeRefusal, refusalOf } from "./edit.contract"
 use { chartText, chartIn, rowIn, rowText } from "./saved.contract"
 use { symbolChanges } from "./preview.contract"
 use { Canvas, Change, Version, Work, baseYarn, canvasOf, castOnly, chartOf, dyedYarns, edited, newWork, recent, redone, undone } from "./work.contract"
@@ -65,15 +65,17 @@ assert notices(plainFabric(3, 4).rows) == []
 
 fn lace22() -> Fabric = tiled(leafLace(), 2, 2, 1, 1)
 fn cables22() -> Fabric = tiled(rope(), 2, 2, 1, 1)
-// 18目9段は、決めるのに1回、直すのに1回で終わる
+fn withRow(number: number, fabric: Fabric) -> Fabric = applied(widenedEdit(insertAbove(number), fabric), fabric)
+fn withoutRow(number: number, fabric: Fabric) -> Fabric = applied(widenedEdit(removeAt(number), fabric), fabric)
+// 18目9段は、決めるのに2回まで、直すのに1回で終わる
 fn refusedShape(square: Fabric, right: Step[]) -> string = shapeRefusal(square, shapeTo(square, stagesOf(right), [], 1))
-fn finishedBy(job: Job) -> Fabric = result(worked(planned(job), 1))
+fn finishedBy(job: Job) -> Fabric = result(worked(planned(planned(job)), 1))
 
-assert notices(applied(insertAbove(lace22(), 3), lace22()).rows) == []
-assert applied(insertAbove(lace22(), 3), lace22()).rows.length == 11
-assert applied(insertAbove(lace22(), 3), lace22()).repeats == [Repeat(id=1, rows=5, columns=8)]
-assert applied(removeAt(lace22(), 3), lace22()).rows.length == 7
-assert notices(applied(removeAt(lace22(), 3), lace22()).rows) == []
+assert notices(withRow(3, lace22()).rows) == []
+assert withRow(3, lace22()).rows.length == 11
+assert withRow(3, lace22()).repeats == [Repeat(id=1, rows=5, columns=8)]
+assert withoutRow(3, lace22()).rows.length == 7
+assert notices(withoutRow(3, lace22()).rows) == []
 // くり返した模様の中に描くと、4つとも変わる
 fn plainTiles() -> Fabric = tiled([many(Symbol.Knit, 3), many(Symbol.Knit, 3)], 2, 2, 0, 0)
 assert sentences(applied(Edit.Draw([At(row=5, column=5)], Symbol.Purl), plainTiles()).rows).slice(2) == ["3段め（表を見て）: 表目、裏目、表目×2、裏目、表目", "4段め（裏を見て）: 裏目×6", "5段め（表を見て）: 表目、裏目、表目×2、裏目、表目"]
@@ -81,7 +83,7 @@ assert sentences(applied(Edit.Draw([At(row=5, column=5)], Symbol.Purl), plainTil
 assert sentences(applied(Edit.Copy(Block(row=3, column=4, rows=1, columns=3), At(row=5, column=8)), cables22()).rows).at(4) == some("5段め（表を見て）: 表目×14")
 // 何段かずつ進めても、1回で直した時と同じ
 assert finishedBy(started(Edit.FlipAll, lace22())) == applied(Edit.FlipAll, lace22())
-assert finishedBy(started(insertAbove(lace22(), 3), lace22())) == applied(insertAbove(lace22(), 3), lace22())
+assert finishedBy(started(insertAbove(3), lace22())) == withRow(3, lace22())
 
 // 編み地の外だけをなぞっても、取り消しは増えない
 assert edited(canvasOf(1, 1, lace22()), Version(fabric=applied(Edit.Draw([At(row=30, column=1)], Symbol.Purl), lace22()), sketch="")).past == []
@@ -104,7 +106,7 @@ assert stepped().left.drops.map(d => d.row) == [4, 6]
 assert stepped().rows.length == 6
 assert notices(stepped().rows) == []
 // 段を差し込んで向きが変わると、伏せ目が編み終わりに来る
-assert notices(applied(insertAbove(stepped(), 2), stepped()).rows) == [Notice.BoundAtEnd(3), Notice.BoundAtEnd(3)]
+assert notices(withRow(2, stepped()).rows) == [Notice.BoundAtEnd(3), Notice.BoundAtEnd(3)]
 // 目数の違う段があると、形に切れない
 assert refusedShape(tiled([many(Symbol.Knit, 6), [Symbol.K2tog].concat(many(Symbol.Knit, 5))], 1, 1, 0, 0), []) != ""
 // 収まらない所と、同じ模様を2回含む所には置けない
@@ -148,7 +150,7 @@ assert rowIn("fl k zz", 2) == []
 
 // === 取り消しの確かめ ===
 
-fn drawnOnce() -> Canvas = edited(canvasOf(1, 1, lace22()), Version(fabric=applied(insertAbove(lace22(), 3), lace22()), sketch="線"))
+fn drawnOnce() -> Canvas = edited(canvasOf(1, 1, lace22()), Version(fabric=withRow(3, lace22()), sketch="線"))
 assert undone(drawnOnce()).now == Version(fabric=lace22(), sketch="")
 assert redone(undone(drawnOnce())).now == drawnOnce().now
 // 1段の直しなら、多くても、直した段とその上の段だけを覚える
