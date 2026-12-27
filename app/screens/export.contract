@@ -1,9 +1,10 @@
-use { laceNotices, picotName, picotsUsed, undecided } from "../tatting/words.contract"
+use { markGlyph } from "../tatting/draw.contract"
+use { laceNotices, picotName, picotsUsed, undecided, markName, marksUsed } from "../tatting/words.contract"
 use { LaceCounts, LacePaper, PicotGlyph } from "../ui/lace.contract"
 use { Figure, fitFigure, planeOf, sentenceCount, sentencesFrom } from "../chart/figure.contract"
 use { legendName } from "../crochet/print.contract"
 use { hookName } from "../crochet/symbol.contract"
-use { HookPaper, PrintedHookNumbers, HookGlyph } from "../ui/hook.contract"
+use { HookPaper, PrintedHookNumbers, HookGlyph, HookInk } from "../ui/hook.contract"
 use { Board, isOn, isLoose } from "../chart/board.contract"
 use { hookNotices, hooksUsed } from "../crochet/words.contract"
 use { Fabric } from "../chart/shape.contract"
@@ -130,6 +131,10 @@ component FigurePaper(figure: Figure, yarns: Yarn[], numbers: bool, legend: bool
                 row gap=8 align-items="center":
                   PicotGlyph(size=size, wide=30, tall=26)
                   text picotName(size) font-size=12 color="ink"
+              for mark in marksUsed(work) key=markName(mark):
+                row gap=8 align-items="center":
+                  HookInk(ghost=markGlyph(mark, 30, 26), wide=30, tall=26, color="ink", width=1.4)
+                  text markName(mark) font-size=12 color="ink"
       if words:
         column gap=2 width="100%":
           for sentence, i in sentencesFrom(figure, 0, sentenceCount(figure)) key=i:

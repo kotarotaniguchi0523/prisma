@@ -1,6 +1,7 @@
+use { pi } from "../crochet/fabric.contract"
 use { Point, apart, boundsOf, isOver, isWithin, thinned } from "../chart/line.contract"
 use { totalsBefore } from "../chart/fabric.contract"
-use { Lap, Link, Part, Tatting, ending, lapAt, lapOf, partOf, partsOf, shiftOf, shifted, tipOf, unshifted } from "./lace.contract"
+use { Lap, Link, Part, Tatting, ending, lapAt, lapOf, partOf, partsOf, shiftOf, shifted, tipOf, unshifted, pitchOf } from "./lace.contract"
 
 // 図の上の点が、どの模様の、どのリングやピコを指しているか
 
@@ -72,7 +73,8 @@ fn landing(work: Tatting, link: Link, copy: number) -> Point[]:
   let tips = isEven && !work.isRound && (at < 0 || at >= lap.fold) ? [] : partOf(work, link.to).map(p => shifted(shiftOf(work, lap, at), tipOf(p, link.toPlace)))
   isEven || copy == 0 ? tips : tips.map(t => meeting(work, lap, shifted(shiftOf(work, lapAt(work, from), copy), t))).flat()
 // 模様の数が違う周では、回した所にある点を探す
-fn meeting(work: Tatting, lap: Lap, p: Point) -> Point[] = sortBy(range(lap.fold).map(c => tipsOf(work, lap, c)).flat().filter(t => t.x > p.x - 0.7 && t.x < p.x + 0.7 && t.y > p.y - 0.7 && t.y < p.y + 0.7), t => apart(t, p)).slice(0, 1)
-fn tipsOf(work: Tatting, lap: Lap, copy: number) -> Point[]:
-  let s = shiftOf(work, lap, copy)
-  lap.parts.map(p => placesOf(p).map(n => shifted(s, tipOf(p, n)))).flat()
+fn meeting(work: Tatting, lap: Lap, p: Point) -> Point[] = sortBy(lap.parts.map(part => placesOf(part).map(n => tipOf(part, n))).flat().map(t => shifted(shiftOf(work, lap, copyToward(work, lap, t, p)), t)).filter(t => apart(t, p) < 0.7), t => apart(t, p)).slice(0, 1)
+// 1つめの模様の点 t は、何番めの模様で p にいちばん近づくか。1つずつ試さずに、角度か間隔から求める
+fn copyToward(work: Tatting, lap: Lap, t: Point, p: Point) -> number:
+  let pitch = pitchOf(lap)
+  work.isRound ? round((atan2(p.y, p.x) - atan2(t.y, t.x)) * lap.fold / (2 * pi())) : max(0, min(lap.fold - 1, round(((p.x - t.x) * pitch.x + (p.y - t.y) * pitch.y) / max(0.01, pitch.x * pitch.x + pitch.y * pitch.y))))

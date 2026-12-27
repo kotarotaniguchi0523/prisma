@@ -5,7 +5,7 @@ use { frameIn, headText, rowText, sketchIn, stackedLines } from "../crochet/save
 use { hookSentence } from "../crochet/words.contract"
 use { Tatting, partsOf } from "../tatting/lace.contract"
 use { laceFrame, laceHead, laceLineCount, laceLines, laceRead } from "../tatting/saved.contract"
-use { allCopies, laceInk, laceSheetOf } from "../tatting/draw.contract"
+use { allCopies, laceInk, trimmedLace } from "../tatting/draw.contract"
 use { laceSentences } from "../tatting/words.contract"
 use { Ghost, Plane } from "./line.contract"
 
@@ -16,6 +16,8 @@ enum Figure = Hook(work: Crochet) | Tat(work: Tatting)
 
 // 覚える時の重さ。かぎ針の1目を1とする
 fn weightOf(figure: Figure) -> number = match figure { case Hook(work) => sum(work.rows.map(r => r.stitches.length)), case Tat(work) => partsOf(work).length * 30 }
+// 全部を描く時の重さ。タティングは、並んだ模様の全部を描く
+fn inkWeightOf(figure: Figure) -> number = match figure { case Hook(work) => weightOf(figure), case Tat(work) => sum(work.laps.map(l => l.parts.length * l.fold)) * 4 }
 fn pieceCount(figure: Figure) -> number = match figure { case Hook(work) => work.rows.length, case Tat(work) => partsOf(work).length }
 // 名札の続きと、位置を求め直す所だけの違いは、違いに入れない
 fn isSameFigure(a: Figure, b: Figure) -> bool = match a {
@@ -30,7 +32,7 @@ fn skippedFigure(figure: Figure) -> Figure = match figure { case Hook(work) => F
 
 // === 描く ===
 
-fn planeOf(figure: Figure, zoom: number) -> Plane = match figure { case Hook(work) => hookSheetOf(work, zoom), case Tat(work) => laceSheetOf(work, zoom) }
+fn planeOf(figure: Figure, zoom: number) -> Plane = match figure { case Hook(work) => hookSheetOf(work, zoom), case Tat(work) => trimmedLace(work, zoom) }
 fn fitFigure(figure: Figure, width: number, height: number) -> number:
   let whole = planeOf(figure, 1)
   min(width / whole.wide, height / whole.tall)

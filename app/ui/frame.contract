@@ -1,4 +1,4 @@
-use { Plane } from "../chart/line.contract"
+use { Plane, Point } from "../chart/line.contract"
 use { pen-canvas } from "local/pen"
 use { Chart, Work, keptCharts } from "../chart/work.contract"
 use { Divider, Floating, IconKey, NameKey, Pill, Pressable, Unseen, Problem } from "./controls.contract"
@@ -131,7 +131,9 @@ style OverPlane(sheet: Plane):
 
 // マス目のない図の、紙とペンの面。children はペンの面の下に、over は上に重ねる。
 // fine は、図の長さ1を、いくつに分けてペンの点を拾うか
-component PlaneDesk(sheet: Plane, fine: number, sketching: bool, erasing: bool, sketch: string, hovered: action(string), tracing: action(string), traced: action(string), cancelled: action(), summon: action(string), sketched: action(string), zoomed: action(number), undo: action(), redo: action(), @over: view):
+// 開いた時に、画面の右下に合わせる点。円の図は、真ん中から見せる
+fn startOf(sheet: Plane, screen: Screen) -> Point = sheet.isRound ? Point(x=min(sheet.wide, sheet.centerX + screen.width / 2 - 64), y=min(sheet.tall, sheet.centerY + screen.height / 2 - 104)) : Point(x=sheet.wide, y=sheet.tall)
+component PlaneDesk(sheet: Plane, screen: Screen, fine: number, sketching: bool, erasing: bool, sketch: string, hovered: action(string), tracing: action(string), traced: action(string), cancelled: action(), summon: action(string), sketched: action(string), zoomed: action(number), undo: action(), redo: action(), @over: view):
   slot
   view:
     box position="absolute" inset=0:
@@ -139,7 +141,7 @@ component PlaneDesk(sheet: Plane, fine: number, sketching: bool, erasing: bool, 
         box min-width="100%" min-height="100%" width=sheet.wide + aroundWide() height=sheet.tall + aroundTop() + aroundBottom() padding=`${aroundTop()}px 0 ${aroundBottom()}px` box-sizing="border-box" display="flex" align-items="center" justify-content="center":
           box position="relative" width=sheet.wide height=sheet.tall flex-shrink=0:
             children
-            ChartStart(left=sheet.wide, top=sheet.tall)
+            ChartStart(left=startOf(sheet, screen).x, top=startOf(sheet, screen).y)
             pen-canvas testId="pen"
               position="absolute"
               left=0

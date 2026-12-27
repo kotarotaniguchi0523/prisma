@@ -3,7 +3,7 @@ use { Plane } from "./line.contract"
 use { Figure, fitFigure, pieceInk, pieceYarn, planeOf } from "./figure.contract"
 use { Tint, Yarn } from "./work.contract"
 use { hookLegend, hookNumbers } from "../crochet/print.contract"
-use { laceCounts, laceLegend } from "../tatting/print.contract"
+use { laceCounts, laceLegend, laceUnder } from "../tatting/print.contract"
 
 // マス目のない図（かぎ針、タティング）を、紙に割り付ける。指図の書き方は paper.contract
 
@@ -27,6 +27,8 @@ fn paneLeft(layout: PaneLayout, pane: Pane) -> number = (layout.wide - pane.wide
 fn paneBegun(layout: PaneLayout, pane: Pane) -> string[] = (layout.panes.length > 1 ? [`clip\t${paneLeft(layout, pane)}\t${chartTop()}\t${pane.wide}\t${pane.tall}`] : []).concat([`at\t${paneLeft(layout, pane) - pane.left}\t${chartTop() - pane.top}`])
 // 読める大きさの下限。かぎ針は鎖1目が3ミリ、タティングは目数の数字が読めるまで
 fn leastUnit(figure: Figure) -> number = match figure { case Hook(work) => 8.5, case Tat(work) => 9 }
+// 部分より先に描く物
+fn figureUnder(sheet: Plane, figure: Figure) -> string[] = match figure { case Hook(work) => [], case Tat(work) => drawnLines(laceUnder(sheet, work)) }
 fn pieceOnPaper(sheet: Plane, figure: Figure, i: number, yarns: Yarn[]) -> string[]:
   let color = threadColor(yarns.find(y => y.id == pieceYarn(figure, i))?.tint ?? Tint.Plain)
   let ghost = pieceInk(figure, sheet, i)

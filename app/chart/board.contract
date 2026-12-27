@@ -1,4 +1,4 @@
-use { Figure, figureHead, fitFigure, framesIn, isMoving, isSameFigure, linesRead, pieceCount, pieceInk, pieceLines, planeOf, restLines, settledFigure, sketchOf, skippedFigure, weightOf, weightOfLine, withLinesRead } from "./figure.contract"
+use { Figure, figureHead, fitFigure, framesIn, isMoving, isSameFigure, linesRead, pieceCount, pieceInk, pieceLines, planeOf, restLines, settledFigure, sketchOf, skippedFigure, weightOf, weightOfLine, withLinesRead, inkWeightOf } from "./figure.contract"
 use { Craft, craftOf, Work, Chart, keptCharts, shownChart, withContent } from "./work.contract"
 use { Picture } from "./draw.contract"
 use { rowsPerFrame } from "./fabric.contract"
@@ -62,7 +62,7 @@ fn copiedOn(copying: Copying, tries: number) -> Copying:
   let figure = copying.board.now.figure
   let count = pieceCount(figure)
   let done = copying.ink.length
-  let next = range(min(count - done, rowsPerFrame(700, weightOf(figure) / max(1, count), tries))).map(i => done + i)
+  let next = range(min(count - done, rowsPerFrame(700, inkWeightOf(figure) / max(1, count), tries))).map(i => done + i)
   let inks = next.map(i => pieceInk(figure, copying.sheet, i))
   copying with { lines: copying.lines.concat(next.map(i => pieceLines(figure, i)).flat()), ink: copying.ink.concat(inks.map(g => g.ink)), dots: copying.dots.concat(inks.map(g => g.dots)) }
 fn withCopied(work: Work, copying: Copying) -> Work = withContent(work, copying.board.chart, copying.lines.join("\n"), Picture(ratio=1, wide=copying.sheet.wide, tall=copying.sheet.tall, border="", ink=copying.ink.join(""), dots=copying.dots.join(""), dyes=[]))

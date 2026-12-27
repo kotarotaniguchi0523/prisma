@@ -24,8 +24,14 @@ type Reach = { knots: Knot[], bodies: LaceBody[] }
 
 // 線 line は、紙の上の点。after は、選んでいる部品。その次に足す
 fn lacePlanOf(work: Tatting, reach: Reach, sheet: Plane, size: PicotSize, line: Point[], after: number) -> LacePlan:
-  let points = line.map(p => offPaper(sheet, p))
-  isTap(line) ? tapPlan(work, reach, size, points.at(0) ?? origin()) : joinPlan(work, reach, thinned(points, 40)) ?? (lengthOf(thinned(points, 40)) < 1.5 ? LacePlan.Nothing : LacePlan.Draw(drawnFrom(work, reach.knots, points, after)))
+  let points = thinned(line, 40).map(p => offPaper(sheet, p))
+  let near = nearby(reach, points)
+  isTap(line) ? tapPlan(work, near, size, points.at(0) ?? origin()) : joinPlan(work, near, points) ?? (lengthOf(points) < 1.5 ? LacePlan.Nothing : LacePlan.Draw(drawnFrom(work, near.knots, points, after)))
+// 線のまわりの点だけに絞る。大きい図では点が何千もあり、何度も探すと間に合わない
+fn nearby(reach: Reach, points: Point[]) -> Reach:
+  let box = boundsOf(points)
+  let around = Area(left=box.left - 4, top=box.top - 4, wide=box.wide + 8, tall=box.tall + 8)
+  reach with { knots: reach.knots.filter(k => isOver(around, k.at)) }
 fn tapPlan(work: Tatting, reach: Reach, size: PicotSize, p: Point) -> LacePlan:
   let picot = knotNear(reach.knots.filter(k => k.isPicot), p, 0.7).map(k => LacePlan.SizePicot(k.part, k.place))
   let label = labelNear(work, p).map(l => LacePlan.PickRun(LaceChoice(ids=[l.part], copy=0, run=l.run)))

@@ -1,25 +1,29 @@
 use { Ghost, Line, Oval, Plane, Point, apart, boundsOf, curve, moved, oval, penned, rounded, segment } from "../chart/line.contract"
-use { Lap, Link, Part, PicotSize, Shift, Tatting, curvesOf, lapAt, lapOf, partOf, partsOf, seatOf, shiftOf, shifted, tallOfPicot, tipOf } from "./lace.contract"
+use { Lap, Link, Part, PicotSize, Shift, Tatting, curvesOf, lapAt, lapOf, partOf, partsOf, seatOf, shiftOf, shifted, tallOfPicot, tipOf, isClosed, origin, outerLap } from "./lace.contract"
 use { landing } from "./touch.contract"
 
 // タティングの図の線。図の中の位置を、紙の上の位置（左上が原点）に直して、SVG の path の文字列を作る
 
 // 100%で見た時の、長さ1
 fn laceUnit() -> number = 20
-fn laceSheetOf(work: Tatting, zoom: number) -> Plane = work.isRound ? roundLace(work, laceUnit() * zoom) : flatLace(work, laceUnit() * zoom)
-// 描いている間に紙が何度も広がらないように、大きさは4つ刻みで変える
+// 描く紙。描いている間に何度も広がらないように、大きさは4つ刻みで変える
+fn laceSheetOf(work: Tatting, zoom: number) -> Plane:
+  let unit = laceUnit() * zoom
+  // 次に描く物が外の周になる時は、その分も空けておく
+  let outer = lapAt(work, outerLap(work))
+  let room = isClosed(work, outer) || outer.parts.isEmpty() ? 9 : 4
+  let box = boundsOf(cornersIn(work))
+  work.isRound ? roundPlane(stepped4(max(16, room + farthest(work))), unit) : flatPlane(stepped4(max(16, 5 - box.left)), stepped4(max(16, box.left + box.wide + 5)), stepped4(max(12, box.top + box.tall + room)), stepped4(max(12, room - box.top)), unit)
 fn stepped4(n: number) -> number = ceil(n / 4) * 4
-fn roundLace(work: Tatting, unit: number) -> Plane:
-  let reach = stepped4(max(16, 4 + (sortBy(partsOf(work).map(p => p.trail.map(q => sqrt(q.x * q.x + q.y * q.y))).flat(), r => -1 * r).at(0) ?? 0))) * unit
-  Plane(isRound=true, unit=unit, wide=reach * 2, tall=reach * 2, centerX=reach, centerY=reach)
-fn flatLace(work: Tatting, unit: number) -> Plane:
-  let corners = work.laps.map(l => l.parts.isEmpty() ? [] : lapCorners(work, l)).flat()
-  let box = boundsOf(corners.concat([Point(x=-10, y=-7), Point(x=10, y=7)]))
-  let left = stepped4(5 - box.left)
-  let right = stepped4(box.left + box.wide + 5)
-  let up = stepped4(box.top + box.tall + 5)
-  let down = stepped4(5 - box.top)
-  Plane(isRound=false, unit=unit, wide=(left + right) * unit, tall=(up + down) * unit, centerX=left * unit, centerY=up * unit)
+// 書き出しと絵で使う、余りを切り詰めた紙。長いピコと、外に出た数字の分だけ空ける
+fn trimmedLace(work: Tatting, zoom: number) -> Plane:
+  let box = boundsOf(cornersIn(work))
+  work.isRound ? roundPlane(max(4, farthest(work) + 3), laceUnit() * zoom) : flatPlane(3 - box.left, box.left + box.wide + 3, box.top + box.tall + 3, 3 - box.top, laceUnit() * zoom)
+fn roundPlane(reach: number, unit: number) -> Plane = Plane(isRound=true, unit=unit, wide=reach * 2 * unit, tall=reach * 2 * unit, centerX=reach * unit, centerY=reach * unit)
+fn flatPlane(left: number, right: number, up: number, down: number, unit: number) -> Plane = Plane(isRound=false, unit=unit, wide=(left + right) * unit, tall=(up + down) * unit, centerX=left * unit, centerY=up * unit)
+fn farthest(work: Tatting) -> number = sortBy(partsOf(work).map(p => p.trail.map(q => apart(origin(), q))).flat(), r => -1 * r).at(0) ?? 0
+// 並んだ模様の、1つめと最後が収まる四角の角
+fn cornersIn(work: Tatting) -> Point[] = work.laps.map(l => l.parts.isEmpty() ? [] : lapCorners(work, l)).flat()
 fn lapCorners(work: Tatting, lap: Lap) -> Point[]:
   let box = boundsOf(lap.parts.map(p => p.trail).flat())
   let ends = [Point(x=box.left, y=box.top), Point(x=box.left + box.wide, y=box.top + box.tall)]
@@ -80,3 +84,12 @@ fn picotGlyph(size: PicotSize, wide: number, tall: number) -> Ghost:
   let high = tallOfPicot(size) * 1.33 * u
   let half = (size == PicotSize.Small ? 0.3 : 0.5) * u * 1.3
   Ghost(ink=penned([curve(Point(x=4, y=base.y + 2), Point(x=wide / 3, y=base.y - 1), Point(x=wide * 2 / 3, y=base.y - 1), Point(x=wide - 4, y=base.y + 2)), curve(moved(base, up, 0, 0.14 * u), moved(base, up, high, half), moved(base, up, high, -1 * half), moved(base, up, 0, -0.14 * u))]), dots="")
+// 凡例に使う、つなぐ所と作り始めの絵
+enum LaceMark = Joined | Begun
+fn markGlyph(mark: LaceMark, wide: number, tall: number) -> Ghost:
+  let at = Point(x=wide / 2, y=tall / 2)
+  let r = tall / 6
+  match mark {
+    case Joined => Ghost(ink=penned([segment(Point(x=wide * 0.2, y=at.y), Point(x=wide * 0.8, y=at.y))]), dots=rounded([oval(at, Point(x=0, y=-1), r, r)])),
+    case Begun => Ghost(ink=penned([segment(Point(x=at.x - r * 1.4, y=at.y - r), Point(x=at.x + r * 1.4, y=at.y - r)), segment(Point(x=at.x + r * 1.4, y=at.y - r), Point(x=at.x, y=at.y + r * 1.4)), segment(Point(x=at.x, y=at.y + r * 1.4), Point(x=at.x - r * 1.4, y=at.y - r))]), dots=""),
+  }

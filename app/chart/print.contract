@@ -1,7 +1,7 @@
 use { Plane } from "./line.contract"
 use { Paper, withLines, chartTop, edgeOfPaper, numberSize, oneLine, turnedOver, withLegend, withSentences, drawnLines, isBetterSideways, isNumbered, roomTall, roomWide, wholePage, Pane } from "./paper.contract"
-use { PaneLayout, figureLegend, paneBegun, paneEnded, paneLayoutOf, pieceOnPaper } from "./panes.contract"
-use { Figure, pieceCount, sentenceCount, sentencesFrom, weightOf } from "./figure.contract"
+use { PaneLayout, figureLegend, paneBegun, paneEnded, paneLayoutOf, pieceOnPaper, figureUnder } from "./panes.contract"
+use { Figure, pieceCount, sentenceCount, sentencesFrom, weightOf, inkWeightOf } from "./figure.contract"
 
 use { Symbol, cellsWide, nameOf } from "./symbol.contract"
 use { Row, filled, rowsPerFrame, sentenceOf, waiting } from "./fabric.contract"
@@ -88,7 +88,7 @@ fn nextBegun(printing: Printing) -> Printing = begun(printing with { charts: pri
 
 fn paneStarted(printing: Printing, index: number) -> Printing:
   let paper = titled(printing, turnedOver(printing.paper with { wide: printing.layout.wide, tall: printing.layout.tall }), index, printing.layout.panes.length)
-  printing with { tile: index, row: 0, paper: withLines(paper, paneAt(printing, index).map(p => paneBegun(printing.layout, p)).flat()) }
+  printing with { tile: index, row: 0, paper: withLines(paper, paneAt(printing, index).map(p => paneBegun(printing.layout, p)).flat().concat(figureIn(printing).map(f => figureUnder(printing.layout.sheet, f)).flat())) }
 fn paneAt(printing: Printing, index: number) -> Pane[] = printing.layout.panes.slice(index, index + 1)
 fn figurePrinted(printing: Printing, figure: Figure, tries: number) -> Printing = match paneAt(printing, printing.tile).at(0) {
   case some(pane) => paneFinished(printing, figure, pane),
@@ -96,7 +96,7 @@ fn figurePrinted(printing: Printing, figure: Figure, tries: number) -> Printing 
 }
 fn piecesPrinted(printing: Printing, figure: Figure, tries: number) -> Printing:
   let count = pieceCount(figure)
-  let pieces = range(min(count - printing.row, rowsPerFrame(500, weightOf(figure) / max(1, count), tries))).map(i => printing.row + i)
+  let pieces = range(min(count - printing.row, rowsPerFrame(500, inkWeightOf(figure) / max(1, count), tries))).map(i => printing.row + i)
   printing with { row: printing.row + pieces.length, paper: withLines(printing.paper, pieces.map(i => pieceOnPaper(printing.layout.sheet, figure, i, printing.work.yarns)).flat()) }
 // 1枚を描き終えた。最後の1枚なら、下に凡例を並べる
 fn paneFinished(printing: Printing, figure: Figure, pane: Pane) -> Printing:

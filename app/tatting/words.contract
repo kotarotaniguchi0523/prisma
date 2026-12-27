@@ -1,4 +1,5 @@
-use { Lap, Part, PicotSize, Tatting, lapAt, lapOf, partsOf } from "./lace.contract"
+use { LaceMark } from "./draw.contract"
+use { Lap, Part, PicotSize, Tatting, lapAt, lapOf, partsOf, Link } from "./lace.contract"
 use { LacePlan } from "./preview.contract"
 use { landing } from "./touch.contract"
 
@@ -21,6 +22,9 @@ fn laceSentences(work: Tatting) -> string[] = range(work.laps.length).map(i => l
 
 // 図に出てくるピコ。凡例に使う
 fn picotsUsed(work: Tatting) -> PicotSize[] = [PicotSize.Normal, PicotSize.Small, PicotSize.Long].filter(s => partsOf(work).some(p => p.picots.some(q => q == s)))
+// ピコのほかに、図に出てくる印
+fn marksUsed(work: Tatting) -> LaceMark[] = (work.links.isEmpty() ? [] : [LaceMark.Joined]).concat(partsOf(work).isEmpty() ? [] : [LaceMark.Begun])
+fn markName(mark: LaceMark) -> string = match mark { case Joined => "つなぐ所", case Begun => "作り始め" }
 
 // === 注意 ===
 
@@ -28,11 +32,15 @@ fn picotsUsed(work: Tatting) -> PicotSize[] = [PicotSize.Normal, PicotSize.Small
 enum LaceNotice = Unmet | Forgotten
 type Noticed = { part: number, notice: LaceNotice }
 fn laceNotices(work: Tatting) -> Noticed[]:
-  let unmet = work.links.filter(l => misses(work, l.part, range(lapAt(work, lapOf(work, l.part)).fold).filter(c => landing(work, l, c).isEmpty()).length)).map(l => Noticed(part=l.part, notice=LaceNotice.Unmet))
+  let unmet = work.links.filter(l => misses(work, l)).map(l => Noticed(part=l.part, notice=LaceNotice.Unmet))
   let forgotten = partsOf(work).filter(p => p.picots.some((s, i) => s == PicotSize.Small && !work.links.some(l => l.part == p.id && l.place == i + 1 || l.to == p.id && l.toPlace == i + 1))).map(p => Noticed(part=p.id, notice=LaceNotice.Forgotten))
   unmet.concat(forgotten)
-// 平らな図の端の1模様に相手がないのは、ふつうのこと
-fn misses(work: Tatting, id: number, count: number) -> bool = work.isRound ? count > 0 : count >= lapAt(work, lapOf(work, id)).fold
+// 平らな図の端の模様に相手がないのは、ふつうのこと
+fn misses(work: Tatting, link: Link) -> bool:
+  let lap = lapOf(work, link.part)
+  let fold = lapAt(work, lap).fold
+  let isSame = lapOf(work, link.to) == lap
+  isSame && work.isRound ? false : isSame ? max(link.turn, -1 * link.turn) >= fold : work.isRound ? range(fold).some(c => landing(work, link, c).isEmpty()) : range(fold).every(c => landing(work, link, c).isEmpty())
 fn laceNoticeWords(notice: LaceNotice) -> string = match notice { case Unmet => "つなぐ相手のない模様があります。", case Forgotten => "つなぐピコが、どこにもつながっていません。" }
 fn undecided(work: Tatting) -> number = sum(partsOf(work).map(p => p.counts.filter(c => c <= 0).length))
 

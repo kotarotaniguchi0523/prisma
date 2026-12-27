@@ -47,13 +47,13 @@ component LaceLine(work: Tatting, sheet: Plane, part: Part, tint: Tint):
 component LaceCounts(work: Tatting, sheet: Plane, chosen: LaceChoice[]):
   view:
     box style=OverPlane(sheet) pointer-events="none":
-      if sheet.unit >= 9:
+      if sheet.unit >= 7:
         for part in partsOf(work) key=part.id:
           for label, i in part.labels key=i:
             LaceCount(
               at=onPaper(sheet, label),
               count=(part.counts.at(i) ?? 0),
-              size=max(10, min(16, sheet.unit * 0.68)),
+              size=max(9, min(16, sheet.unit * 0.68)),
               isChosen=chosen.some(c => c.run == i && c.ids.length == 1 && c.ids.at(0) == some(part.id))
             )
 component LaceCount(at: Point, count: number, size: number, isChosen: bool):
