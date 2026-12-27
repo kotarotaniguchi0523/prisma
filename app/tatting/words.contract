@@ -20,8 +20,8 @@ fn lapSentences(work: Tatting, i: number) -> string[]:
   lap.parts.isEmpty() ? [] : [`${work.laps.length > 1 ? `${i + 1}周め。` : ""}${lap.fold > 1 ? `次を${lap.fold}回くり返す。` : ""}`].filter(t => t != "").concat(parts)
 fn laceSentences(work: Tatting) -> string[] = range(work.laps.length).map(i => lapSentences(work, i)).flat()
 
-// 図に出てくるピコ。凡例に使う
-fn picotsUsed(work: Tatting) -> PicotSize[] = [PicotSize.Normal, PicotSize.Small, PicotSize.Long].filter(s => partsOf(work).some(p => p.picots.some(q => q == s)))
+// 図に、輪として出てくるピコ。先へつないだピコは、輪を描かない。凡例に使う
+fn picotsUsed(work: Tatting) -> PicotSize[] = [PicotSize.Normal, PicotSize.Small, PicotSize.Long].filter(s => partsOf(work).some(p => p.picots.some((q, i) => q == s && !work.links.some(l => l.part == p.id && l.place == i + 1))))
 // ピコのほかに、図に出てくる印
 fn marksUsed(work: Tatting) -> LaceMark[] = (work.links.isEmpty() ? [] : [LaceMark.Joined]).concat(partsOf(work).isEmpty() ? [] : [LaceMark.Begun])
 fn markName(mark: LaceMark) -> string = match mark { case Joined => "つなぐ所", case Begun => "作り始め" }
@@ -45,7 +45,7 @@ fn laceNoticeWords(notice: LaceNotice) -> string = match notice { case Unmet => 
 fn undecided(work: Tatting) -> number = sum(partsOf(work).map(p => p.counts.filter(c => c <= 0).length))
 
 fn lacePlanWords(plan: LacePlan, size: PicotSize) -> string = match plan {
-  case AddPicot(part, run, share) => picotName(size),
+  case AddPicot(on, near) => near.isEmpty() ? picotName(size) : "つなぐ",
   case SizePicot(part, place) => picotName(size),
   case Join(link) => "つなぐ",
   case Draw(drawing) => kindName(drawing.part),

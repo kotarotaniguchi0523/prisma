@@ -11,7 +11,7 @@ fn laceSheetOf(work: Tatting, zoom: number) -> Plane:
   let unit = laceUnit() * zoom
   // 次に描く物が外の周になる時は、その分も空けておく
   let outer = lapAt(work, outerLap(work))
-  let room = isClosed(work, outer) || outer.parts.isEmpty() ? 9 : 4
+  let room = isClosed(work, outer) || outer.parts.isEmpty() ? 7 : 4
   let box = boundsOf(cornersIn(work))
   work.isRound ? roundPlane(stepped4(max(16, room + farthest(work))), unit) : flatPlane(stepped4(max(16, 5 - box.left)), stepped4(max(16, box.left + box.wide + 5)), stepped4(max(12, box.top + box.tall + room)), stepped4(max(12, room - box.top)), unit)
 fn stepped4(n: number) -> number = ceil(n / 4) * 4

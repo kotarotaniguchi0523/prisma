@@ -1,6 +1,7 @@
 use { Figure, figureText } from "./chart/figure.contract"
 use { isStill } from "./chart/line.contract"
-use { galleryBoards, hookGallery } from "./crochet/gallery.contract"
+use { hookBoards, hookGallery } from "./crochet/gallery.contract"
+use { laceBoards, laceGallery } from "./tatting/gallery.contract"
 use { Symbol } from "./chart/symbol.contract"
 use { Edit, Job, started, advanced, finished, keepsCells, strokeOf, result } from "./chart/edit.contract"
 use { craftOf, Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCanvas, isSame, stepped, newWork, nextChartId, nextWorkId, ownerOf, changedRows, Band, shownChart, withCanvas, withChart, withNewChart, withWork, workOf } from "./chart/work.contract"
@@ -330,11 +331,12 @@ component App:
     lacksGallery = true
   // 棒針の見本と一緒に作ると、1回の計算の上限を超える
   action placeGallery:
-    let next = hookGallery(works.length + 1)
+    let hooked = hookGallery(works.length + 1)
+    let laced = laceGallery(works.length + 2)
     lacksGallery = false
-    works = works.concat([next])
-    boards = boards.concat(galleryBoards(next))
-    saving = asked(saving, [next.id])
+    works = works.concat([hooked, laced])
+    boards = boards.concat(hookBoards(hooked)).concat(laceBoards(laced))
+    saving = asked(saving, [hooked.id, laced.id])
   action placeWorks(all: Work[]):
     let kept = withoutExpired(all, clock.epochAtZero + performanceNow())
     library = "open"

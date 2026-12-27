@@ -84,7 +84,7 @@ assert partsOf(swappedKind(flower(), 1)).map(q => q.isRing) == [false, false]
 // 線を読む
 fn reachOfLace(work: Tatting) -> Reach = Reach(knots=knotsOf(work), bodies=laceBodies(work))
 fn planFor(work: Tatting, line: Point[]) -> LacePlan = lacePlanOf(work, reachOfLace(work), laceSheetOf(work, 1), PicotSize.Normal, line.map(q => onPaper(laceSheetOf(work, 1), q)), 0)
-fn planName(plan: LacePlan) -> string = match plan { case Nothing => "-", case AddPicot(part, run, share) => `picot ${part} ${run}`, case SizePicot(part, place) => `size ${part} ${place}`, case Join(link) => `join ${link.part} ${link.place} ${link.to} ${link.toPlace} ${link.turn}`, case Draw(drawing) => drawing.part.isRing ? "ring" : "chain", case PickRun(choice) => `run ${choice.run}`, case SlideParts(ids, by) => "slide", case BendPart(id, grip, to) => "bend" }
+fn planName(plan: LacePlan) -> string = match plan { case Nothing => "-", case AddPicot(on, near) => `picot ${on.part} ${on.run}`, case SizePicot(part, place) => `size ${part} ${place}`, case Join(link) => `join ${link.part} ${link.place} ${link.to} ${link.toPlace} ${link.turn}`, case Draw(drawing) => drawing.part.isRing ? "ring" : "chain", case PickRun(choice) => `run ${choice.run}`, case SlideParts(ids, by) => "slide", case BendPart(id, grip, to) => "bend" }
 assert planName(planFor(oneRing(), [p(0, 7)])) == "picot 1 0"
 assert planName(planFor(petal(oneRing(), 1), [p(0, 9)])) == "size 1 2"
 assert planName(planFor(oneRing(), [p(30, 30)])) == "-"

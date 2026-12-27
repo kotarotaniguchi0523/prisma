@@ -320,3 +320,138 @@ test "8周で、リングとチェインが768並ぶドイリーでも描ける"
   tap "export"
   clock +600
   expect enabled "done"
+
+test "ドイリーを、始めから書き出しまで描き切る":
+  at "/new"
+  answer call "sharePaper" with true
+  answer call "loadFiles" with ""
+  clock +300
+  tap "craft-lace-round"
+  type "name" "ドイリー"
+  tap "done"
+  clock +400
+  tap "fold-open"
+  tap "fold-more"
+  tap "fold-more"
+  tap "fold-open"
+  clock +300
+  emit "pen" traced with "336.9,258 322.9,252.2 308,250.2 293.1,252.2 279.1,258 267.2,267.2 258,279.1 252.2,293.1 250.2,308 252.2,322.9 258,336.9 267.2,348.8 279.1,358 293.1,363.8 308,365.8 322.9,363.8 336.9,358 348.8,348.8 358,336.9 363.8,322.9 365.8,308 363.8,293.1 358,279.1 348.8,267.2"
+  clock +400
+  emit "pen" traced with "288.3,342.2"
+  clock +400
+  type "count" "24"
+  tap "lace-close"
+  clock +400
+  emit "pen" traced with "308,250.2"
+  clock +400
+  emit "pen" traced with "267.2,267.2"
+  clock +400
+  emit "pen" traced with "250.2,308"
+  clock +400
+  emit "pen" traced with "267.2,348.8"
+  clock +400
+  emit "pen" traced with "308,365.8"
+  clock +400
+  emit "pen" traced with "348.8,348.8"
+  clock +400
+  emit "pen" traced with "365.8,308"
+  clock +400
+  emit "pen" traced with "348.8,267.2"
+  clock +400
+  emit "pen" traced with "308,127 291,151.8 280.6,175.2 277,195.9 280.3,212.3 290.6,223.2 308,227.1 325.4,223.2 335.7,212.3 339,195.9 335.4,175.2 325,151.8 308,127"
+  clock +400
+  emit "pen" traced with "336.9,175.2"
+  clock +400
+  emit "pen" traced with "279.1,175.2"
+  clock +400
+  emit "pen" traced with "308,127 293.3,121.4 278,118.3 262.4,117.9 246.9,120.1 232.1,124.8 218.3,132 205.8,141.3 195.1,152.6 186.4,165.7 180,180"
+  clock +400
+  emit "pen" traced with "247.3,161.5"
+  clock +400
+  emit "pen" traced with "211.3,74.7 207.2,95.8 207,114.2 210.4,128.9 217.1,139 226.7,143.6 239,141.5 249.2,134.3 252.8,124.2 250.4,112.3 242.4,99.5 229.2,86.7 211.3,74.7"
+  clock +400
+  emit "pen" traced with "227.5,113.6 218.9,114.8 210.6,116.8 202.5,119.7 194.8,123.3 187.5,127.7 180.7,132.7 174.4,138.5 168.6,144.8 163.6,151.8 159.2,159.2"
+  clock +400
+  emit "pen" traced with "159.2,159.2 155.7,136.6 149.2,118.5 140.3,105.7 129.8,98.9 118.3,98.9 106.5,106.5 98.9,118.3 98.9,129.8 105.7,140.3 118.5,149.2 136.6,155.7 159.2,159.2"
+  clock +400
+  emit "pen" traced with "180.4,180.4 174.1,184.2 168.1,188.6 162.7,193.5 157.8,198.9 153.4,204.7 149.7,211 146.6,217.6 144.1,224.5 142.4,231.6 141.3,239"
+  clock +400
+  emit "pen" tracing with "320,245"
+  clock +500
+  emit "pen" traced with "320,245"
+  tap "run-0"
+  type "count" "4"
+  tap "run-1"
+  type "count" "4"
+  tap "run-2"
+  type "count" "4"
+  tap "run-3"
+  type "count" "4"
+  tap "lace-close"
+  clock +400
+  emit "pen" tracing with "280.2,223.9"
+  clock +500
+  emit "pen" traced with "280.2,223.9"
+  tap "run-0"
+  type "count" "6"
+  tap "run-1"
+  type "count" "6"
+  tap "lace-close"
+  clock +400
+  emit "pen" tracing with "264.9,187"
+  clock +500
+  emit "pen" traced with "264.9,187"
+  tap "run-0"
+  type "count" "4"
+  tap "run-1"
+  type "count" "4"
+  tap "run-2"
+  type "count" "4"
+  tap "run-3"
+  type "count" "4"
+  tap "lace-close"
+  clock +400
+  emit "pen" tracing with "225.6,178.7"
+  clock +500
+  emit "pen" traced with "225.6,178.7"
+  tap "run-0"
+  type "count" "5"
+  tap "run-1"
+  type "count" "5"
+  tap "lace-close"
+  clock +400
+  emit "pen" tracing with "182.1,182.1"
+  clock +500
+  emit "pen" traced with "182.1,182.1"
+  tap "run-0"
+  type "count" "5"
+  tap "run-1"
+  type "count" "3"
+  tap "run-2"
+  type "count" "3"
+  tap "run-3"
+  type "count" "5"
+  tap "lace-close"
+  clock +400
+  emit "pen" tracing with "178.7,225.6"
+  clock +500
+  emit "pen" traced with "178.7,225.6"
+  tap "run-0"
+  type "count" "5"
+  tap "run-1"
+  type "count" "5"
+  tap "lace-close"
+  clock +400
+  tap "picot-長いピコ"
+  emit "pen" traced with "163,163"
+  clock +400
+  expect tree missing "next-notice"
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t8\t\nlap 1\nmiddle 1.501,2.597 -1.501,-2.597 1.501,2.597 6 2,3,3,3,3,3,3,3,1 nnnnnnnn f 1\nlap 8\nring 0,9.403 0,4.203 0,9.403 3.108 4,4,4,4 nsn f 1\nchain 0,9.403 -3.943,9.517 -6.649,6.649 0 6,6 n b 1\nlap 8\nring -6.279,15.149 -4.481,10.812 -6.279,15.149 2.716 4,4,4,4 nsn f 1\nchain -6.279,15.149 -9.393,14.05 -11.595,11.595 0 5,5 n b 1\nring -11.595,11.595 -15.701,15.701 -11.595,11.595 3.684 5,3,3,5 nln f 1\nchain -11.595,11.595 -14.387,8.815 -15.152,6.272 0 5,5 n b 1\nlink 2 2 1 1 0\nlink 2 3 2 1 -1\nlink 4 2 3 1 0"
+  tap "export"
+  clock +500
+  expect tree missing "problem"
+  expect name "done" == "PDFにする"
+  tap "done"
+  clock +5000
+  expect sent sharePaper times == 1

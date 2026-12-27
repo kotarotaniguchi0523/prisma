@@ -1,5 +1,6 @@
-use { Point, apart, heading, isWithin, thinned } from "../chart/line.contract"
-use { Knot, knotNear, knotsIn } from "./touch.contract"
+use { Area } from "../chart/draw.contract"
+use { Point, apart, heading, isWithin, thinned, boundsOf, isOver } from "../chart/line.contract"
+use { Knot, knotNear, knotsIn, onLine } from "./touch.contract"
 use { Lap, Link, Part, PicotSize, Tatting, ending, isClosed, lapAt, lapOf, origin, outerLap, partOf, partsOf, seated, shiftOf, shifted, tipOf, unshifted, guessed } from "./lace.contract"
 
 // タティングの図の直し。domain/tatting/laps.sou と edit.sou を写したもの。1つの模様を直すと、周の全部が変わる
@@ -53,9 +54,12 @@ fn drawnFrom(work: Tatting, knots: Knot[], line: Point[], after: number) -> Draw
   let to = isLooped ? [] : knotNear(knots.filter(k => apart(k.at, start) > 0.5), points.at(-1) ?? first, 1.4)
   let shape = isAround ? middleRing(points) : isLooped ? ringFrom(points, start) : chainFrom(points, start, to.map(k => k.at).at(0) ?? (points.at(-1) ?? first))
   let lap = lapFor(work, after)
-  let part = seated(facedAs(work, lap, after, alikeOf(work, shape with { counts: [-1 * lengthInStitches(shape)] })) with { id: work.nextId })
-  let touching = part.isMiddle ? [] : part.picots.map((p, i) => knotNear(knots.filter(k => k.isPicot), tipOf(part, i + 1), 0.9).map(k => linkFrom(part.id, i + 1, k))).flat()
-  Drawing(part=part, links=from.filter(k => isHeld(k, lap)).map(k => linkFrom(part.id, 0, k)).concat(to.filter(k => isHeld(k, lap)).map(k => linkFrom(part.id, ending(), k))).concat(touching), lap=lap, after=after)
+  let alike = facedAs(work, lap, after, alikeOf(work, shape with { counts: [-1 * lengthInStitches(shape)] })) with { id: work.nextId }
+  let part = seated(alike.picots.isEmpty() && !isAround ? reachedPicot(alike, knots) : alike)
+  let touching = part.isMiddle ? [] : part.picots.map((p, i) => knotNear(knots.filter(k => k.isPicot), tipOf(part, i + 1), 1.3).map(k => linkFrom(part.id, i + 1, k))).flat()
+  // つなぐ相手がいなければ、写したつなぐピコは、ふつうのピコにする
+  let settled = part with { picots: part.picots.map((p, i) => p == PicotSize.Small && !touching.some(l => l.place == i + 1) ? PicotSize.Normal : p) }
+  Drawing(part=settled, links=from.filter(k => isHeld(k, lap)).map(k => linkFrom(part.id, 0, k)).concat(to.filter(k => isHeld(k, lap)).map(k => linkFrom(part.id, ending(), k))).concat(touching), lap=lap, after=after)
 // すぐ前の部品の終わりには、少し離れていても続ける
 fn startNear(work: Tatting, knots: Knot[], p: Point, after: number) -> Knot[]:
   let last = (after > 0 ? partOf(work, after) : partsOf(work).slice(-1)).filter(o => !o.isMiddle).map(o => Knot(lap=lapOf(work, o.id), part=o.id, place=o.isRing ? 0 : ending(), copy=0, at=o.end, isPicot=false)).filter(k => apart(k.at, p) < 1.8)
@@ -65,6 +69,12 @@ fn isHeld(knot: Knot, lap: number) -> bool = knot.isPicot || knot.lap != lap
 fn linkFrom(part: number, place: number, to: Knot) -> Link = Link(part=part, place=place, to=to.part, toPlace=to.place, turn=to.copy)
 // 1周し終わっていれば、外に新しい周を始める
 fn lapFor(work: Tatting, after: number) -> number = after > 0 ? lapOf(work, after) : isClosed(work, lapAt(work, outerLap(work))) ? work.laps.length : outerLap(work)
+// 線が、ほかのピコのそばを通っていれば、そこにつなぐピコを付ける。つなぐのは、その後の touching
+fn reachedPicot(part: Part, knots: Knot[]) -> Part:
+  let line = seated(part)
+  let box = boundsOf(line.trail)
+  let near = knots.filter(k => k.isPicot && isOver(Area(left=box.left - 0.8, top=box.top - 0.8, wide=box.wide + 1.6, tall=box.tall + 1.6), k.at)).map(k => onLine(line, 0, k.at))
+  sortBy(near, o => o.away).slice(0, 1).filter(o => o.away < 0.8 && o.share > 0.08 && o.share < 0.92).map(o => pickedPart(line, 0, o.share, PicotSize.Small)).at(0) ?? part
 // 結び目1つは、ほぼ長さ1
 fn lengthInStitches(shape: Part) -> number = max(2, round(lengthOf(seated(shape).trail)))
 // 同じ種類の、すぐ前に描いた物と同じ目数とピコで始める
@@ -111,9 +121,10 @@ fn unlinked(work: Tatting, i: number) -> Tatting = work with { links: work.links
 
 fn replaced(work: Tatting, part: Part) -> Tatting = work with { laps: work.laps.map(l => l with { parts: l.parts.map(p => p.id == part.id ? seated(part) : p) }) }
 fn spliced(numbers: number[], at: number, count: number, new: number[]) -> number[] = numbers.slice(0, at).concat(new).concat(numbers.slice(at + count))
+fn pickedPart(part: Part, run: number, share: number, size: PicotSize) -> Part = part with { counts: spliced(part.counts, run, 1, splitCount(part.counts.at(run) ?? 0, share)), picots: part.picots.slice(0, run).concat([size]).concat(part.picots.slice(run)) }
 // 区間 run の、share の所にピコを付ける。目数は、その割合で分ける。決めていない所は、分けても決めないまま
 fn withPicot(work: Tatting, id: number, run: number, share: number, size: PicotSize) -> Tatting = match partOf(work, id).at(0) {
-  case some(part) => pushedLinks(replaced(work, part with { counts: spliced(part.counts, run, 1, splitCount(part.counts.at(run) ?? 0, share)), picots: part.picots.slice(0, run).concat([size]).concat(part.picots.slice(run)) }), id, run, 1),
+  case some(part) => pushedLinks(replaced(work, pickedPart(part, run, share, size)), id, run, 1),
   case none => work,
 }
 fn splitCount(count: number, share: number) -> number[]:

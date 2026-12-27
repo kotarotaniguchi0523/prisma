@@ -1,0 +1,30 @@
+use { Figure } from "../chart/figure.contract"
+use { Work, chartOf, newWork } from "../chart/work.contract"
+use { Board, Page, boardOf } from "../chart/board.contract"
+use { laceIn } from "./saved.contract"
+use { laceNotices, undecided } from "./words.contract"
+
+// タティングの見本の作品。初めて開いた時だけ、かぎ針の見本の後ろに置く。
+// 3周のドイリー。ペンの操作だけで描いた図（tatting.test.contract の「ドイリーを、始めから書き出しまで描き切る」）を、そのまま写した
+fn doily() -> string = [
+  "tatting\tround\t8\t",
+  "lap 1",
+  "middle 1.501,2.597 -1.501,-2.597 1.501,2.597 6 2,3,3,3,3,3,3,3,1 nnnnnnnn f 1",
+  "lap 8",
+  "ring 0,9.403 0,4.203 0,9.403 3.108 4,4,4,4 nsn f 1",
+  "chain 0,9.403 -3.943,9.517 -6.649,6.649 0 6,6 n b 1",
+  "lap 8",
+  "ring -6.279,15.149 -4.481,10.812 -6.279,15.149 2.716 4,4,4,4 nsn f 1",
+  "chain -6.279,15.149 -9.393,14.05 -11.595,11.595 0 5,5 n b 1",
+  "ring -11.595,11.595 -15.701,15.701 -11.595,11.595 3.684 5,3,3,5 nln f 1",
+  "chain -11.595,11.595 -14.387,8.815 -15.152,6.272 0 5,5 n b 1",
+  "link 2 2 1 1 0",
+  "link 2 3 2 1 -1",
+  "link 4 2 3 1 0",
+].join("\n")
+
+fn laceGallery(id: number) -> Work = newWork(id, "ドイリー") with { charts: [chartOf(1, "図1")], sample: true }
+fn laceBoards(work: Work) -> Board[] = laceIn(doily()).map(t => boardOf(work.id, 1, Page(figure=Figure.Tat(t), sketch="")) with { isSaved: false })
+
+assert laceIn(doily()).map(t => t.laps.map(l => l.parts.length)) == [[1, 2, 4]]
+assert laceIn(doily()).map(t => laceNotices(t).length + undecided(t)) == [0]

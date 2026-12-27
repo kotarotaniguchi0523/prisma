@@ -83,7 +83,8 @@ fn seated(part: Part) -> Part:
   let walked = totalsBefore(trail.map((p, i) => i == 0 ? 0 : apart(p, trail.at(i - 1) ?? p)).slice(1).concat([0]))
   let fars = farsOf(part.counts)
   let seats = fars.map(f => seatAt(trail, walked, f, sideOf(part)))
-  let mids = part.counts.map((c, i) => seatAt(trail, walked, ((fars.at(i) ?? 0) + (fars.at(i + 1) ?? 1)) / 2, sideOf(part)))
+  // リングの根元の近くは狭いので、始めと終わりの区間の数字は、根元から離して置く
+  let mids = part.counts.map((c, i) => seatAt(trail, walked, (fars.at(i) ?? 0) + ((fars.at(i + 1) ?? 1) - (fars.at(i) ?? 0)) * (!part.isRing || part.counts.length < 2 ? 0.5 : i == 0 ? 0.72 : i == part.counts.length - 1 ? 0.28 : 0.5), sideOf(part)))
   part with { trail: trail, seats: seats, labels: mids.map(m => labelAt(part, m)) }
 // 区間の境目が、線の始めからどれだけ進んだ所か
 fn farsOf(counts: number[]) -> number[]:
@@ -107,12 +108,12 @@ fn seatAt(trail: Point[], walked: number[], far: number, side: number) -> Seat:
   let share = max(0, min(1, (goal - (walked.at(i) ?? 0)) / step))
   let d = heading(origin(), between(headingAt(trail, i), headingAt(trail, i + 1), share))
   Seat(at=between(from, to, share), out=Point(x=d.y * side, y=d.x * -1 * side), far=far)
-// 数字は線の内がわに置く。リングの根元の近くは狭いので、外がわに出す
+// 数字は、線の内がわに置く。細いリングでは、外がわに出す
 fn labelAt(part: Part, seat: Seat) -> Point:
   let d = heading(part.start, part.middle)
   let off = (seat.at.x - part.start.x) * d.y - (seat.at.y - part.start.y) * d.x
   let along = (seat.at.x - part.start.x) * d.x + (seat.at.y - part.start.y) * d.y
-  let isNarrow = part.isRing && !part.isMiddle && max(off, -1 * off) < 1.5 && along < apart(part.start, part.middle) * 0.6
+  let isNarrow = part.isRing && !part.isMiddle && max(off, -1 * off) < 1.15 && along < apart(part.start, part.middle) * 0.6
   moved(seat.at, seat.out, isNarrow ? 0.95 : -0.95, 0)
 
 fn tallOfPicot(size: PicotSize) -> number = match size { case Small => 0.5, case Normal => 1, case Long => 2 }

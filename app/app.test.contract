@@ -445,20 +445,20 @@ test "一覧に戻ると、段は選ばれていないが、塗る糸は残る":
 test "保存している間に直した所も、書き終わってからもう一度保存する":
   at "/work/2"
   clock +3000
-  // 見本の作品は、図を1枚写すたびに書く。図は全部で5枚
-  expect sent saveFile times == 5
+  // 見本の作品は、図を1枚写すたびに書く。図は全部で6枚
+  expect sent saveFile times == 6
   defer call "saveFile"
   tap "row-4"
   tap "row-insert"
   clock +3000
-  expect sent saveFile times == 6
+  expect sent saveFile times == 7
   // 1つめを書いている間は、次を送らない。後から直した所が、古い中身で上書きされないようにする
   tap "undo"
   clock +3000
-  expect sent saveFile times == 6
+  expect sent saveFile times == 7
   release call "saveFile"
   clock +3000
-  expect sent saveFile times == 7
+  expect sent saveFile times == 8
   expect tree missing "shelf-again"
 
 test "共有の画面を出したまま図を直しても、もう1つは作らず、閉じたらまた作れる":
@@ -542,11 +542,13 @@ test "切った所までやり直したら、端の道具を手放して描け�
   expect tree missing "step-narrow"
   expect tree has "symbol-表目"
 
-test "初めて開くと、棒針とかぎ針の見本が並び、かぎ針の図も絵になる":
+test "初めて開くと、棒針、かぎ針、タティングの見本が並び、マス目のない図も絵になる":
   clock +4000
   expect tree has "work-1"
   expect tree has "work-2"
   expect state works.2.charts.length == 2
+  expect state works.3.charts.0.picture.wide >= 100
+  expect tree has "work-4"
   expect state boards.length == 0
   tap "work-3"
   clock +1000
