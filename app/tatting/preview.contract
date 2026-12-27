@@ -124,13 +124,18 @@ fn tapRubbed(work: Tatting, reach: Reach, p: Point) -> Rubbed[]:
   let joint = work.links.map((l, i) => landings(work, l, range(lapWith(work, l.part).fold)).flat().some(t => apart(t, p) < 0.6) ? [Rubbed.Joint(i)] : []).flat()
   let picot = knotNear(reach.knots.filter(k => k.isPicot), p, 0.7).map(k => Rubbed.Loop(k.part, k.place))
   joint.concat(picot).concat(lineNear(reach.bodies, p, 1.2).map(o => Rubbed.Whole([o.part]))).slice(0, 1)
-// 横切った物を消す。何も横切っていなければ、なぞった所にいちばん近い物。リングの根元はとなりの物と重なるので、近いだけでは消さない
+// 横切った物を消す。何も横切っていなければ、いちばん近い1つ。リングの根元はとなりの物と重なるので、近いだけでは消さない
 fn tracedRubbed(reach: Reach, points: Point[]) -> Rubbed[]:
-  let cut = points.map((p, i) => cutBetween(reach.bodies, points.at(max(0, i - 1)) ?? p, p)).flat()
-  let ids = distinct(cut.isEmpty() ? points.map(p => lineNear(reach.bodies, p, 0.7).map(o => o.part)).flat() : cut)
-  ids.isEmpty() ? [] : [Rubbed.Whole(ids)]
-fn cutBetween(bodies: LaceBody[], a: Point, b: Point) -> number[] = bodies.filter(o => offLine(a, b, o.at) < o.reach).filter(o => isTrailCut(o.part.trail, unshifted(o.shift, a), unshifted(o.shift, b))).map(o => o.part.id)
-fn isTrailCut(trail: Point[], a: Point, b: Point) -> bool = trail.some((q, i) => i > 0 && isCrossed(a, b, trail.at(i - 1) ?? q, q))
+  let passed = points.map((p, i) => passingBy(reach.bodies, points.at(max(0, i - 1)) ?? p, p)).flat()
+  let cut = distinct(passed.filter(by => isCutBy(by)).map(o => o.part.id))
+  cut.isEmpty() ? nearestOf(passed.filter(by => isBeside(by))) : [Rubbed.Whole(cut)]
+// a から b までなぞった時に、そばを通った物。a と b は、その物の1つめの模様へ戻した点
+type Passing = { part: Part, a: Point, b: Point }
+fn passingBy(bodies: LaceBody[], a: Point, b: Point) -> Passing[] = bodies.filter(o => offLine(a, b, o.at) < o.reach + 0.7).map(o => Passing(part=o.part, a=unshifted(o.shift, a), b=unshifted(o.shift, b)))
+fn isCutBy(by: Passing) -> bool = by.part.trail.some((q, i) => i > 0 && isCrossed(by.a, by.b, by.part.trail.at(i - 1) ?? q, q))
+fn isBeside(by: Passing) -> bool = by.part.trail.some(q => offLine(by.a, by.b, q) < 0.7)
+fn awayFrom(by: Passing) -> number = sortBy(by.part.trail.map(q => offLine(by.a, by.b, q)), n => n).at(0) ?? 1000
+fn nearestOf(passed: Passing[]) -> Rubbed[] = sortBy(passed, by => awayFrom(by)).slice(0, 1).map(by => Rubbed.Whole([by.part.id]))
 fn rubbedOff(work: Tatting, rubbed: Rubbed) -> Tatting = match rubbed {
   case Joint(link) => unlinked(work, link),
   case Loop(part, place) => withoutPicot(work, part, place),
