@@ -37,20 +37,22 @@ style Floating:
   border-style="solid" border-width=1 border-color="rule"
   box-shadow="0 2px 10px rgb(0 0 0 / 0.10)"
 
-component Pill(gap: number = 2):
+component Pill:
   slot
   view:
-    row style=Floating padding=5 gap=gap align-items="center" flex-shrink=0:
+    row style=Floating padding=5 gap=2 align-items="center" flex-shrink=0:
+      children
+
+// キーボードと読み上げのためだけに置く物。画面では見えない。すっかり透明にすると、iPad は読み上げない
+component Unseen:
+  slot
+  view:
+    box position="absolute" width=1 height=1 overflow="hidden" opacity=0.02:
       children
 
 component Divider:
   view:
     box width=1 height=28 background-color="rule" margin="0 6px" flex-shrink=0
-
-style Choice(chosen: bool):
-  box-sizing="border-box" border-style="solid" border-width=1 border-radius="radius.key"
-  background-color=(chosen ? "chosen.wash" : "panel.raised")
-  border-color=(chosen ? "chosen" : "rule")
 
 // 作品の上に重ねて開く画面。title は読み上げる名前で、画面には出さない。mark は、決めるボタンの絵。
 // 直したことがすぐに入る画面では、やめても戻らないので、閉じる印を出さない
@@ -67,14 +69,11 @@ component Dialog(title: string, done: string, mark: string, off: bool, on: actio
         column padding="8px 24px 40px" gap=24 align-items="center":
           children
 
-// keys は、iPad につないだキーボードで押せる組み合わせ
-component Key(label: string, on: action(), id: string, chosen: bool = false, wide: number = 0, off: bool = false, keys: string = ""):
+// 言葉のボタン。取り返しにくい操作と、困った時の帯だけで使う
+component Key(label: string, on: action(), id: string, off: bool = false):
   view:
-    button aria-label=label aria-keyshortcuts=keys aria-pressed=chosen disabled=off press=on testId=id min-width=(wide > 0 ? wide : 44) height=44 flex-shrink=0 padding="0 14px" style=[Pressable, Choice(chosen)]:
-      text label font-size=15
-        font-weight=(chosen ? 600 : 400)
-        color=(off ? "ink.quiet" : chosen ? "chosen" : "ink")
-        white-space="nowrap"
+    button aria-label=label disabled=off press=on testId=id min-width=44 height=44 flex-shrink=0 padding="0 14px" class=Raised:
+      text label font-size=15 color=(off ? "ink.quiet" : "ink") white-space="nowrap"
 
 // 打った文字の中の、整数。全角の数字も、「目」などが混じっていても読む
 fn wholeIn(text: string) -> number? = parseNumber((text.normalize("NFKC").split(".").at(0) ?? "").split("").filter(c => "0123456789".includes(c)).join(""))

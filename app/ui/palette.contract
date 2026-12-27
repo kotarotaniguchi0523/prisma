@@ -1,9 +1,10 @@
 use { Symbol, codeOf, nameOf, cellsWide } from "../chart/symbol.contract"
 use { glyphOf } from "../chart/draw.contract"
 use { Recent, firstRecent, withRecent } from "./doing.contract"
-use { Yarn, nextYarn } from "../chart/work.contract"
+use { Yarn, nextYarn, Tint } from "../chart/work.contract"
+use { Centered } from "./icons.contract"
 use { tintOf } from "./chart.contract"
-use { Pressable, Choice, IconKey, Divider, Floating, Stepper } from "./controls.contract"
+use { Pressable, IconKey, Divider, Floating, Problem, Stepper, Unseen } from "./controls.contract"
 use { Drop, Side, Stage, Step, stepLabel } from "../chart/shape.contract"
 
 // 選んだ道具の中身。記号は、編む人が考える「何をするか」の順に並べる
@@ -23,15 +24,12 @@ fn groups() -> Group[] = [
 fn everydaySymbols() -> Symbol[] = [Symbol.Knit, Symbol.Purl, Symbol.YarnOver, Symbol.K2tog, Symbol.Ssk]
 fn symbolsAtHand(used: Symbol[], recent: Recent[], symbol: Symbol) -> Symbol[]:
   // 作り目は、選んで置く記号ではない
-  let wanted = used.filter(s => s != Symbol.CastOn).concat(recent.filter(r => r.used > 0).map(r => r.symbol)).concat([symbol])
-  let codes = wanted.map(s => codeOf(s))
-  let everyday = everydaySymbols()
-  let listed = everyday.concat(groups().map(g => g.symbols).flat()).map(s => codeOf(s))
-  let first = everyday.map(s => codeOf(s))
-  let more = groups().map(g => g.symbols).flat().filter(s => codes.includes(codeOf(s)) && !first.includes(codeOf(s)))
+  let wanted = everydaySymbols().concat(used.filter(s => s != Symbol.CastOn)).concat(recent.filter(r => r.used > 0).map(r => r.symbol)).concat([symbol])
+  let kept = wanted.map(s => codeOf(s))
   // 一覧にない記号（幅の違う交差など）は、いちばん後に置く
-  let odd = wanted.filter((s, i) => !listed.includes(codeOf(s)) && !codes.slice(0, i).includes(codeOf(s)))
-  everyday.concat(more).concat(odd)
+  let ordered = everydaySymbols().concat(groups().map(g => g.symbols).flat()).concat(wanted)
+  let codes = ordered.map(s => codeOf(s))
+  ordered.filter((s, i) => kept.includes(codeOf(s)) && codes.indexOf(codeOf(s)) == i)
 
 assert symbolsAtHand([Symbol.CastOn, Symbol.Knit], firstRecent(), Symbol.Knit) == everydaySymbols()
 assert symbolsAtHand([Symbol.Cdd, Symbol.Knit], withRecent(firstRecent(), Symbol.Slip), Symbol.Slip).slice(5) == [Symbol.Slip, Symbol.Cdd]
@@ -85,7 +83,7 @@ component SymbolKey(symbol: Symbol, chosen: bool, on: action(), place: string = 
     tell: action(string)
   view:
     button aria-label=nameOf(symbol) aria-pressed=chosen press=on contextmenu=tell(nameOf(symbol)) testId=`${place}-${nameOf(symbol)}` width=56 height=48 flex-shrink=0 border-radius=12 background-color=(chosen ? "chosen.wash" : "panel") class=Pressable:
-      box width="100%" height="100%" display="flex" align-items="center" justify-content="center":
+      Centered():
         Glyph(symbol=symbol, size=glyphSize(symbol, 40, 56))
 
 // 1マスの記号は one、幅の広い記号は全体で whole の幅にする
@@ -114,8 +112,8 @@ component RingKey(x: number, y: number, place: number, name: string, chosen: boo
   slot
   derive at = aroundPen().at(place) ?? Offset(left=0, top=0)
   view:
-    button aria-label=name aria-pressed=chosen press=on testId=`near-${name}` position="absolute" left=x + at.left top=y + at.top width=52 height=52 style=[Pressable, Choice(chosen)] border-radius=26:
-      box width="100%" height="100%" display="flex" align-items="center" justify-content="center":
+    button aria-label=name aria-pressed=chosen press=on testId=`near-${name}` position="absolute" left=x + at.left top=y + at.top width=52 height=52 box-sizing="border-box" border-radius=26 border-style="solid" border-width=1 border-color=(chosen ? "chosen" : "rule") background-color=(chosen ? "chosen.wash" : "panel.raised") class=Pressable:
+      Centered():
         children
 
 component RingSymbols(x: number, y: number, recent: Recent[], symbol: Symbol, on: action(Symbol)):
@@ -135,27 +133,25 @@ component RingYarns(x: number, y: number, yarns: Yarn[], yarn: number, on: actio
   view:
     for one, i in yarns key=one.id:
       RingKey(x=x, y=y, place=i, name=one.name, chosen=one.id == yarn, on=on(one.id)):
-        box width=28
-          height=28
-          border-radius=14
-          border-style="solid"
-          border-width=1
-          border-color="rule.strong"
-          background-color=tintOf(one.tint)
+        Swatch(tint=one.tint, size=28)
+
+component Swatch(tint: Tint, size: number):
+  view:
+    box width=size
+      height=size
+      box-sizing="border-box"
+      border-radius=size / 2
+      border-style="solid"
+      border-width=1
+      border-color="rule.strong"
+      background-color=tintOf(tint)
 
 component YarnRow(yarns: Yarn[], yarn: number, on: action(number), add: action()):
   view:
     DockRow():
       for choice in yarns key=choice.id:
         button aria-label=choice.name aria-pressed=(choice.id == yarn) press=on(choice.id) testId=`yarn-${choice.id}` width=48 height=48 flex-shrink=0 border-radius=24 border-style="solid" border-width=2 border-color=(choice.id == yarn ? "chosen" : "panel") background-color="panel" class=Pressable:
-          box width=34
-            height=34
-            box-sizing="border-box"
-            border-radius=17
-            border-style="solid"
-            border-width=1
-            border-color="rule.strong"
-            background-color=tintOf(choice.tint)
+          Swatch(tint=choice.tint, size=34)
       if !nextYarn(yarns).isEmpty():
         IconKey(name="足す", say="糸を足す", on=add, id="add-yarn")
 
@@ -221,9 +217,9 @@ component ShapeRow(side: Side, stages: Stage[], drops: Drop[], keep: number, pic
           off=(problem != "" || blank)
         )
       if problem != "":
-        text problem font-size=13 color="alert" text-align="center" role="status" testId="problem"
-      // 減らす段は図に見えているので、読み上げにだけ使う。すっかり透明にすると、iPad は読み上げない
-      box position="absolute" width=1 height=1 overflow="hidden" opacity=0.02:
+        Problem(words=problem)
+      // 減らす段は図に見えているので、読み上げにだけ使う
+      Unseen():
         text dropWords(drops) testId="drops" font-size=10
 
 fn dropWords(drops: Drop[]) -> string = drops.length <= 12 ? `${drops.map(d => `${d.row}`).join("、")}段めで減らします。` : `${drops.at(0)?.row ?? 0}段めから${drops.at(-1)?.row ?? 0}段めまでに、${drops.length}回減らします。`

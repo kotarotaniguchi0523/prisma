@@ -24,8 +24,6 @@ fn toolOf(doing: Doing) -> Tool = match doing {
   case Dyeing(yarn) => Tool.Yarns,
   case Sketching => Tool.Sketch,
   case Enclosing => Tool.Range,
-  case Enclosed(block) => Tool.Range,
-  case Placing(block, copying) => Tool.Range,
   case Shaping(side) => Tool.EdgeShape,
   case _ => Tool.Symbols,
 }
@@ -41,16 +39,6 @@ fn isLooking(doing: Doing) -> bool = match doing {
   case Placing(block, copying) => true,
   case _ => false,
 }
-// 図の上で選んでいる所の合言葉。選んでいなければ空。変わったら、見える所まで図を動かす
-fn pickedKey(doing: Doing) -> string = match doing {
-  case RowPicked(row) => `段${row}`,
-  case Noticed(row) => `注意${row}`,
-  case TornPicked(at) => `目${at.row} ${at.column}`,
-  case Enclosed(block) => `囲み${block.row} ${block.column} ${block.rows} ${block.columns}`,
-  case _ => "",
-}
-// 記号や糸を持っている時だけ、待ってから引くと囲む線になる
-
 // 囲んだ所を、cells をなぞったペンが、いまどうしようとしているか。何もしようとしていなければ空。
 // 囲みの中から引き始めたら、つかんで動かす。左上の丸から引き始めたら、そこまでくり返す。
 // 写すと決めてからなら、右下の角をペン先のマスに合わせる。
@@ -90,8 +78,8 @@ assert landingOf(Doing.Enclosed(Block(row=2, column=2, rows=2, columns=2)), [At(
 // 左の端まで囲んでも、上へくり返せる
 assert landingOf(Doing.Enclosed(Block(row=1, column=1, rows=2, columns=9)), [At(row=3, column=9), At(row=6, column=9)], wideSheet()).map(l => l.shown) == [Block(row=1, column=1, rows=6, columns=9)]
 
-// 選んだ囲みを手放した所
-fn released(doing: Doing) -> Doing = match doing { case Enclosed(block) => Doing.Enclosing, case Placing(block, copying) => Doing.Enclosing, case _ => doing }
+// 囲みを選んでいるか
+fn hasBlock(doing: Doing) -> bool = match doing { case Enclosed(block) => true, case Placing(block, copying) => true, case _ => false }
 
 // 端の数字を作っている途中。決めるまでは、編み地を変えない
 type Draft = { right: Stage[], left: Stage[], keep: number }
@@ -124,12 +112,12 @@ fn draggedCut(fabric: Fabric, draft: Draft, cut: Shaping, cells: At[]) -> Shapin
 type Viewing = { work: number, chart: number, doing: Doing, held: Doing, drafts: Drafts, zoom: number?, seenRow: number }
 fn firstViewing(work: number, chart: number, doing: Doing) -> Viewing = Viewing(work=work, chart=chart, doing=doing, held=doing, drafts=emptyDrafts(), zoom=none, seenRow=0)
 fn heldIn(viewing: Viewing) -> Doing = isLooking(viewing.doing) ? viewing.held : viewing.doing
-fn turnedTo(viewing: Viewing, next: Doing) -> Viewing = viewing with { doing: next, held: released(heldIn(viewing)) }
+fn turnedTo(viewing: Viewing, next: Doing) -> Viewing = viewing with { doing: next, held: heldIn(viewing) }
 // 記号や糸を持っている時だけ、待ってから引くと囲む線になる
 fn canHold(viewing: Viewing) -> bool = !isPlacing(viewing.doing) && (match toolOf(heldIn(viewing)) { case Symbols => true, case Yarns => true, case _ => false })
 fn isPlacing(doing: Doing) -> bool = match doing { case Placing(block, copying) => true, case _ => false }
 // 直せなかった時は、移したつもりの所を囲んだままにせず、持っていた道具に戻す
-fn letGo(viewing: Viewing) -> Viewing = released(viewing.doing) == viewing.doing ? viewing : viewing with { doing: viewing.held }
+fn letGo(viewing: Viewing) -> Viewing = hasBlock(viewing.doing) ? viewing with { doing: viewing.held } : viewing
 fn withoutRow(viewing: Viewing) -> Viewing = viewing with { doing: heldIn(viewing), seenRow: 0 }
 // 名札で選んでいる段。選んでいなければ 0
 fn pickedRow(doing: Doing) -> number = match doing { case RowPicked(row) => row, case Noticed(row) => row, case _ => 0 }
@@ -138,7 +126,7 @@ fn heldYarn(doing: Doing, last: number) -> number = match doing { case Dyeing(ya
 fn withViewing(views: Viewing[], changed: Viewing) -> Viewing[] = views.filter(v => v.work != changed.work || v.chart != changed.chart).concat([changed])
 
 assert heldIn(turnedTo(turnedTo(firstViewing(1, 1, Doing.Dyeing(2)), Doing.RowPicked(5)), Doing.Noticed(6))) == Doing.Dyeing(2)
-assert heldIn(turnedTo(firstViewing(1, 1, Doing.Enclosed(Block(row=1, column=1, rows=2, columns=2))), Doing.RowPicked(5))) == Doing.Enclosing
+assert heldIn(turnedTo(turnedTo(firstViewing(1, 1, Doing.Enclosing), Doing.Enclosed(Block(row=1, column=1, rows=2, columns=2))), Doing.RowPicked(5))) == Doing.Enclosing
 
 // ペン先のまわりに出す8つの記号。used は、最後に選んだのが何回めか
 type Recent = { symbol: Symbol, used: number }

@@ -29,7 +29,7 @@ case $1 in
     sed -i -E 's/ contextmenu=tell\((say|nameOf\(symbol\))\)//' "$work"/app/ui/*.contract
     # Linux 版は、動きを付けられない。色を付けたままにする
     swap screens/editor.contract 'opacity=(screen.prefersReducedMotion ? 0.16 : 0)
-                        animation="fade-out 500ms ease-out"' 'opacity=0.16'
+                    animation="fade-out 500ms ease-out"' 'opacity=0.16'
     # Linux 版は、窓の大きさを聞けない。画像と同じ大きさだと答えておく
     swap screens/editor.contract 'resource screen = exactViewport() as shape Screen' "derive screen = Screen(width=${size%x*}, height=${size#*x}, prefersReducedMotion=false)"
     # Linux 版は、時計だけを聞くこともできない。作り直した時刻だと答えておく

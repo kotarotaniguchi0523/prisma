@@ -94,7 +94,9 @@ component FabricForm(title: string, done: string, label: string, instead: string
   action setRows(n: number):
     rows = n
   // 紙の見本。長いほうを、いつも同じ長さで見せる
-  derive scale = min(360 / stitches, 300 / (rows * 0.75))
+  derive scale = min(360 / stitches, 300 / (rows * paperRatio()))
+  derive wide = stitches * scale
+  derive tall = rows * paperRatio() * scale
   view:
     Dialog(title=title, done=done, mark="決める", off=off, on=on(name, stitches, rows), close=close):
       NameField(label=label, name=name, on=rename, instead=instead)
@@ -120,16 +122,18 @@ component FabricForm(title: string, done: string, label: string, instead: string
           types=true
         )
       box height=320 display="flex" align-items="center" justify-content="center":
-        svg width=stitches * scale height=rows * 0.75 * scale aria-hidden=true:
-          path d=`M0 0H${stitches * scale}V${rows * 0.75 * scale}H0Z` fill="paper"
+        svg width=wide height=tall aria-hidden=true:
+          path d=`M0 0H${wide}V${tall}H0Z` fill="paper"
           path d=ruled(stitches, rows, scale) fill="none" stroke="rule" stroke-width=1
-          path d=`M0 0H${stitches * scale}V${rows * 0.75 * scale}H0Z`
+          path d=`M0 0H${wide}V${tall}H0Z`
             fill="none"
             stroke="ink"
             stroke-width=3
       children
 
+// 紙の見本の、1マスの縦横の比。新しい作品のマスと同じ
+fn paperRatio() -> number = 0.75
 // 紙の見本の線。細かすぎる時は、10ごとに引く
 fn ruled(stitches: number, rows: number, scale: number) -> string:
   let step = scale >= 5 ? 1 : 10
-  range(floor(stitches / step)).map(i => `M${(stitches - i * step) * scale} 0V${rows * 0.75 * scale}`).concat(range(floor(rows / step)).map(i => `M0 ${(rows - i * step) * 0.75 * scale}H${stitches * scale}`)).join("")
+  range(floor(stitches / step)).map(i => `M${(stitches - i * step) * scale} 0V${rows * paperRatio() * scale}`).concat(range(floor(rows / step)).map(i => `M0 ${(rows - i * step) * paperRatio() * scale}H${stitches * scale}`)).join("")

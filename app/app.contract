@@ -1,3 +1,4 @@
+use { Symbol } from "./chart/symbol.contract"
 use { Edit, Job, started, advanced, finished, keepsCells, strokeOf, result } from "./chart/edit.contract"
 use { Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCanvas, isSame, stepped, newWork, nextChartId, nextWorkId, ownerOf, changedRows, Band, shownChart, withCanvas, withChart, withNewChart, withWork } from "./chart/work.contract"
 use { samples } from "./chart/samples.contract"
@@ -7,7 +8,7 @@ use { Form, endingOf, Included, Printed, Printing, hasPrinted, printedOn, printi
 use { workText } from "./chart/saved.contract"
 use { Reading, Writing, allSaved, asked, canvasRead, filesIn, hasRead, hasWritten, isBroken, isWritable, isWritten, isReadable, notSent, readOn, readingOf, sending, sent, unread, unwritten, withWritten, withoutExpired, withoutRemovals, workFile, worksIn, writingOf, wroteOn } from "./chart/library.contract"
 use { Shelf } from "./ui/shelf.contract"
-use { Doing, Viewing, firstViewing, canHold, pickedKey, withViewing, withoutRow, letGo } from "./ui/doing.contract"
+use { Doing, Viewing, firstViewing, canHold, firstRecent, withRecent, withViewing, withoutRow, letGo } from "./ui/doing.contract"
 use { loadFiles, saveFile, removeFile } from "local/store"
 use { sharePaper } from "local/paper"
 use { WorkList } from "./screens/list.contract"
@@ -66,12 +67,21 @@ component App:
   // ファイルを渡している間は、もう1つ作らない
   state printer: enum<"idle", "busy", "failed"> = "idle"
   // ペンの線が、いま通っているマス。編集画面に置くと、ペンが動くたびに画面を全部描き直すので、ここに置く
-  // ペンを置いたまま、少し待ったか。そこから引くと囲む
-  state isHolding = false
-  // 長く触れた物の名前
-  state told = ""
   state trail: At[] = []
   state isTracing = false
+  // ペンを置いたまま、少し待ったか。そこから引くと囲む
+  state isHolding = false
+  // 選んだ記号。編集画面に置くと、選ぶたびに編み図を全部描き直すので、ここに置く。
+  // 図は表目で始まるので、裏目を持たせておく。表目のままだと、なぞっても何も変わらず、描けたかが分からない
+  state symbol = Symbol.Purl
+  state recent = firstRecent()
+  // 記号の全部を広げているか。これも、同じ理由でここに置く
+  state isOpen = false
+  // 図の上で物を選んだ回数と、見える所まで図を動かし終わった回
+  state picks = 0
+  state shownPick = 0
+  // 長く触れた物の名前
+  state told = ""
   // 開いたことのある図の見方。入れかけの端の数字も、ここに残る
   state views: Viewing[] = []
   // 編み始めの右下から見せ終わった画面
@@ -143,7 +153,10 @@ component App:
     if !isTracing:
       scrollIntoView("changed-rows", block="nearest", inline="nearest")
   // 選んだ所と、そのそばに出した道具が、画面の外なら、見える所まで図を動かす
+  action countPick:
+    picks = picks + 1
   action showPicked:
+    shownPick = picks
     if !isTracing:
       scrollIntoView("picked", block="nearest", inline="nearest")
   action forgetTurned:
@@ -394,6 +407,11 @@ component App:
       start(workingOn(Edit.Grow(rows), castOnly(stitches), added.id, shownChart(added)))
       nav = replace(nav, path("work", `${added.id}`))
 
+  action setSymbol(chosen: Symbol):
+    symbol = chosen
+    recent = withRecent(recent, chosen)
+  action setOpen(on: bool):
+    isOpen = on
   // ペンを置いたまま動かさずに待つと、囲む線に替わる
   action hold:
     isHolding = true
@@ -433,7 +451,7 @@ component App:
     after(450, hold)
   task hushSoon when told != "" key=told:
     after(1800, hush)
-  task pickedSoon when isChartInFront && pickedKey(viewing.doing) != "" key=pickedKey(viewing.doing):
+  task pickedSoon when isChartInFront && picks != shownPick key=picks:
     after(1, showPicked)
   // 新しい図は、段がそろってから見せる
   task placeAtStart when !busy && isChartInFront && shownFromStart != viewed:
@@ -463,6 +481,12 @@ component App:
     turnedBack
     isHolding
     tell
+    symbol
+    recent
+    isOpen
+    setSymbol
+    setOpen
+    countPick
     canMove
     isChanging
     putWork

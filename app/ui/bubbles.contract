@@ -6,7 +6,7 @@ use { Remedy, noticeWords } from "../chart/remedy.contract"
 use { Doing } from "./doing.contract"
 use { Glyph } from "./palette.contract"
 use { Icon } from "./icons.contract"
-use { Divider, Floating, IconKey, Raised, Stepper } from "./controls.contract"
+use { Divider, Floating, IconKey, Problem, Raised, Stepper } from "./controls.contract"
 use { Edit, refusalOf, settle } from "../chart/edit.contract"
 use { waitingCells } from "../chart/placement.contract"
 
@@ -121,19 +121,9 @@ component BlockBubble(sheet: Sheet, fabric: Fabric, block: Block, unplaced: stri
             off=(across * up < 2 || tooMany != "")
           )
       if unplaced != "":
-        Reason(words=unplaced)
+        Problem(words=unplaced)
       if isRepeating && across * up > 1 && tooMany != "":
-        Reason(words=tooMany)
-
-// できなかった理由だけは、言葉で出す
-component Reason(words: string):
-  view:
-    text words font-size=13
-      color="alert"
-      line-height=1.4
-      padding="2px 10px 6px"
-      role="status"
-      testId="problem"
+        Problem(words=tooMany)
 
 // 写す先を選んでいる間
 component PlaceBubble(sheet: Sheet, block: Block, copying: bool, cancel: action(), problem: string):
@@ -143,7 +133,7 @@ component PlaceBubble(sheet: Sheet, block: Block, copying: bool, cancel: action(
         Icon(name=(copying ? "写す" : "動かす"), color="chosen")
         IconKey(name="閉じる", say=(copying ? "写すのをやめる" : "動かすのをやめる"), on=cancel, id="place-cancel")
       if problem != "":
-        Reason(words=problem)
+        Problem(words=problem)
 
 // 選んだ段。編む順の文章と、段の出し入れ
 component RowBubble(sheet: Sheet, block: Block, row: Row, number: number, top: number, insert: Edit, remove: Edit, move: action(number), close: action(), rest: Doing, apply: action(Edit, Doing)):
