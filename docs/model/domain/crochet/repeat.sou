@@ -25,7 +25,7 @@ let 続きへ写す (もとの編み地, 組, 次の組まで) =
                 let 一周する = もとの編み地.編み方 == 輪編み
                 let 写す回数 = List.length(List.filter(回 -> (回 + (if 一周する then 1 else 0)) * 次の組まで.value <= List.length(下の輪), List.rangeInclusive(1, List.length(下の輪))))
                 let 組の並び =
-                    (if 組の幅(写す目, 下の輪) > 次の組まで.value then [] else List.rangeInclusive(1, 写す回数))
+                    (if 組の幅(写す目, 下の輪, 一周する) > 次の組まで.value then [] else List.rangeInclusive(1, 写す回数))
                         |> List.map(回 -> ずらす(写す目, if 右から then 回 * 次の組まで.value else 0 - 回 * 次の組まで.value, 下の輪, 一周する))
                         |> List.filter(並び -> 写せるか(並び, 写す目, 今の目))
                 if List.isEmpty(組の並び) then 続きがない
@@ -37,10 +37,13 @@ let 段番号を探す (見る編み地: 編み地, 探す目: 名札): List<段
         | None -> []
         | Some 番号 -> [番号]
 
-// 組が使う、下の段の幅
-let 組の幅 (写す目: List<目>, 下の輪: List<輪>) = {
+// 組が使う、下の段の幅。円では、いちばん広いすき間のほかが幅になる。段の切れ目をまたいでもよい
+let 組の幅 (写す目: List<目>, 下の輪: List<輪>, 一周する: Bool) = {
     let 使う順 = List.concat(List.mapIndexed((順, 先) -> [順 | List.any(ひとつ -> その輪をすくう(ひとつ, 先), 写す目)], 下の輪))
-    Option.withDefault(0, List.max(使う順)) - Option.withDefault(0, List.min(使う順)) + 1
+    let 端から端まで = Option.withDefault(0, List.max(使う順)) - Option.withDefault(0, List.min(使う順)) + 1
+    let すき間 = List.map(組 -> { let (右, 左) = 組
+        左 - 右 }, List.zipShortest(使う順, List.drop(1, 使う順)))
+    if 一周する then Int.min(端から端まで, List.length(下の輪) + 1 - Option.withDefault(1, List.max(すき間))) else 端から端まで
 }
 
 let ずらす (写す目: List<目>, 目数: Int, 下の輪: List<輪>, 一周する: Bool): List<足す目> =

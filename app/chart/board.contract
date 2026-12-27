@@ -10,14 +10,15 @@ use { frameIn, headText, rowText, sketchIn, stackedLines } from "../crochet/save
 // 目の数が棒針より少ないので、取り消しは、直す前の図をそのまま覚える
 
 type Page = { work: Crochet, sketch: string }
-// past と future は、いまに近い順。isSaved は、いまの中身を Chart の text に写し終えたか
-type Board = { work: number, chart: number, now: Page, past: Page[], future: Page[], isSaved: bool }
-fn boardOf(work: number, chart: number, page: Page) -> Board = Board(work=work, chart=chart, now=page, past=[], future=[], isSaved=true)
+// past と future は、いまに近い順。isSaved は、いまの中身を Chart の text に写し終えたか。
+// hasStood は、開いてから、全部の段の位置が1度は決まったか。それまでは見せない
+type Board = { work: number, chart: number, now: Page, past: Page[], future: Page[], isSaved: bool, hasStood: bool }
+fn boardOf(work: number, chart: number, page: Page) -> Board = Board(work=work, chart=chart, now=page, past=[], future=[], isSaved=true, hasStood=false)
 fn isOn(board: Board, work: number, chart: number) -> bool = board.work == work && board.chart == chart
 fn withBoard(boards: Board[], changed: Board) -> Board[] = boards.map(b => isOn(b, changed.work, changed.chart) ? changed : b)
 
 // 直した図に替える。何も変わらない直しは、履歴に残さない
-fn turnedPage(board: Board, page: Page) -> Board = isSamePage(page, board.now) ? board : board with { now: page, past: recentPages([board.now].concat(board.past)), future: [], isSaved: false }
+fn turnedPage(board: Board, page: Page) -> Board = isSamePage(page, board.now) ? board : board with { now: page, past: recentPages([board.now].concat(board.past)), future: [], isSaved: false, hasStood: true }
 // 名札の続きと、位置を求め直す所だけの違いは、直したうちに入れない
 fn isSamePage(page: Page, now: Page) -> bool = page with { work: page.work with { nextId: now.work.nextId, loose: now.work.loose, stale: now.work.stale } } == now
 // 100回まで。覚える目の数が多くなりすぎる分は捨てるが、すぐ前の1回は必ず残す
@@ -30,8 +31,10 @@ fn steppedBoard(board: Board, by: number) -> Board = match (by < 0 ? board.past 
 }
 // 位置を求め直している途中か
 fn isLoose(board: Board) -> bool = !isSettled(board.now.work)
-fn settledBoard(board: Board) -> Board = board with { now: board.now with { work: settledRow(board.now.work) } }
-fn skippedBoard(board: Board) -> Board = board with { now: board.now with { work: skippedRow(board.now.work) } }
+fn settledBoard(board: Board) -> Board = stoodBoard(board with { now: board.now with { work: settledRow(board.now.work) } })
+fn stoodBoard(board: Board) -> Board = board with { hasStood: board.hasStood || !isLoose(board) }
+fn isReady(board: Board) -> bool = board.hasStood || !isLoose(board)
+fn skippedBoard(board: Board) -> Board = stoodBoard(board with { now: board.now with { work: skippedRow(board.now.work) } })
 
 // === 読む ===
 

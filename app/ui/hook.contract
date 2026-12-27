@@ -103,7 +103,7 @@ component StartStepper(isRound: bool, value: number, on: action(number), id: str
       label=(isRound ? "輪にする鎖の数。0は糸のわ" : "作り目の鎖の数"),
       value=value,
       least=(isRound ? 0 : 1),
-      most=(isRound ? 60 : 300),
+      most=300,
       on=on,
       id=id,
       mark=mark,

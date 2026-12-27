@@ -6,12 +6,12 @@ use { unique } from "../chart/fabric.contract"
 // 直した段より上で、下の段の頭の位置が前と同じなら、その上も全部前と同じなので、そこで終わる
 
 fn settledRow(work: Crochet) -> Crochet = match rowAt(work.rows, work.loose).at(0) {
-  case some(row) => settledWith(work, row, rowAt(work.rows, work.loose - 1).map(b => readied(row, b, work.isRound)).at(0) ?? row),
+  case some(row) => settledWith(work, row, rowAt(work.rows, work.loose - 1).map(b => readied(row, b, work.isRound, work.loose == 1)).at(0) ?? row),
   case none => work,
 }
 fn settledWith(work: Crochet, before: HookRow, after: HookRow) -> Crochet = withRow(work, work.loose, after) with { loose: work.loose + 1 >= work.stale && before.top == after.top && before.loops == after.loops ? work.rows.length : work.loose + 1 }
 fn withRow(work: Crochet, i: number, row: HookRow) -> Crochet = work with { rows: work.rows.slice(0, i).concat([row]).concat(work.rows.slice(i + 1)) }
-fn readied(row: HookRow, below: HookRow, isRound: bool) -> HookRow = laid(row, below, isRound) with { kinds: kindsIn(row.stitches), notices: noticesOf(row, below) }
+fn readied(row: HookRow, below: HookRow, isRound: bool, isFirst: bool) -> HookRow = laid(row, below, isRound) with { kinds: kindsIn(row.stitches), notices: noticesOf(row, below, isFirst) }
 // どうしても上限を超える段は、前の位置のまま先へ進む。止まったままだと、残せなくなる
 fn skippedRow(work: Crochet) -> Crochet = work with { loose: work.loose + 1 }
 
@@ -20,13 +20,13 @@ fn kindsIn(stitches: HookStitch[]) -> HookTool[]:
   let codes = stitches.map(s => `${isChain(s.symbol) ? "ch" : codeOf(s.symbol)} ${isAround(s.into) ? "t" : intoCode(s.into)}`)
   unique(codes).map(c => stitches.slice(codes.indexOf(c)).slice(0, 1)).flat().map(s => hookOf(isChain(s.symbol) ? chain(1) : s.symbol) with { into: isAround(s.into) ? Into.Top : s.into })
 
-fn noticesOf(row: HookRow, below: HookRow) -> HookNotice[]:
+fn noticesOf(row: HookRow, below: HookRow, isFirst: bool) -> HookNotice[]:
   let feet = sortBy(row.stitches.map(s => s.feet).flat(), f => f)
   let total = loopsIn(below)
   let loose = row.stitches.filter(s => s.feet.length < loopsUsed(s.symbol)).length
   let used = feet.isEmpty() ? 0 : (feet.at(-1) ?? 0) - (feet.at(0) ?? 0) + 1
-  // 束にすくう目は、鎖の真ん中の1本だけを覚えているので、端の鎖の残りの半分は数えない
-  let slack = endChain(below.stitches.slice(0, 1)) + endChain(below.stitches.slice(-1))
+  // 束にすくう目は、鎖の真ん中の1本だけを覚えているので、端の鎖の残りの半分は数えない。作り目の鎖は、1目ずつすくう
+  let slack = isFirst ? 0 : endChain(below.stitches.slice(0, 1)) + endChain(below.stitches.slice(-1))
   // 円では、段の切れ目のすき間が、ほかの目のすき間より広い時だけ、編み残しとみなす
   let inner = highest(feet.map((f, k) => k == 0 ? 1 : f - (feet.at(k - 1) ?? f)))
   let isClosed = row.ending != Ending.Turned && !feet.isEmpty() && total - used + 1 <= inner

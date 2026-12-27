@@ -108,6 +108,19 @@ assert isSettled(settledRow(settledRow(loosened(twelveAround(), 1))))
 // 平らな図の端では、選んだ目がそろって止まる
 fn pair() -> Crochet = on(sevenAcross(), 1, [2, 3], HookTool(symbol=gathered(Base.Single, Gather.Together, 2), into=Into.Top, times=1))
 assert [slideWithin(pair(), 2, [idAt(pair(), 2, 0)], -4), slideWithin(pair(), 2, [idAt(pair(), 2, 0)], 9)] == [-2, 3]
+// 段の切れ目をまたいでなぞっても、1つの2目一度になる。奇数の段を1周すると、最後の1目は足りないまま残る
+fn gathering() -> HookTool = HookTool(symbol=gathered(Base.Single, Gather.Together, 2), into=Into.Top, times=1)
+assert feetAt(on(twelveAround() with { fold: 1 }, 2, [0, 11], gathering()), 3) == [11, 0]
+assert feetAt(on(ringed(1, into(Base.Single, 5)), 1, range(5), gathering()), 2) == [0, 1, 2, 3, 4]
+// 切れ目をまたぐ組も、くり返せる
+fn acrossSeam() -> Crochet = on(twelveAround() with { fold: 1 }, 2, [11], gathering())
+assert copiesOf(acrossSeam(), 3, [idAt(acrossSeam(), 3, 0)], 4) == [4, 8]
+// 束に編んだ目をくり返しても、同じ束に重ねて入れない
+assert copiesOf(overSpace(), 2, [idAt(overSpace(), 2, 0)], 1).length == 11
+// 段を消して、束をすくっていた目がふつうの目に乗れば、頭をすくう
+assert hookStitchesAt(removed(on(settledRow(chained(on(twelveAround() with { fold: 1 }, 2, range(12), into(Base.Single, 1)), 3, idAt(on(twelveAround() with { fold: 1 }, 2, range(12), into(Base.Single, 1)), 3, 0), 3)), 3, [2], into(Base.Double, 1)), 3).rows, 3).map(s => intoCode(s.into)) == ["t"]
+// 作り目の途中までしか編まずに次の段へ進むと、注意が出る
+assert hookNoticesAt(on(on(flatOf(20), 0, range(5), into(Base.Single, 1)), 1, [0], into(Base.Single, 1)), 1) == [HookNotice.Unfinished(20, 5)]
 // 組の幅より短い間では、くり返さない
 assert [copiesOf(pair(), 2, [idAt(pair(), 2, 0)], 1).length, copiesOf(pair(), 2, [idAt(pair(), 2, 0)], 2).length] == [0, 1]
 // どこもすくっていない目は、記号を替えても、つながらない

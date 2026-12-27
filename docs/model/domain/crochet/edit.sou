@@ -89,13 +89,22 @@ let 順を探す (並び: List<輪>, 探す輪: List<輪>): List<Int> =
 
 let 要る数ずつ分ける (順の並び: List<Int>, 要る数: Int, 輪の数: Int, 編み方: 編み方): List<List<Int>> = {
     let まだない: List<List<Int>> = []
-    let (使った所, 分けた組) =
-        List.fold((途中, 順) -> {
-            let (使った所, 済み) = 途中
-            if 順 < 使った所 then (使った所, 済み)
-            else (順 + 要る数, 済み ++ [続く順(順, 要る数, 輪の数, 編み方)])
-        }, (0, まだない), 順の並び)
-    分けた組
+    List.fold((分けた組, 順) -> {
+        let 使った所 = List.concat(分けた組)
+        if List.contains(順, 使った所) then 分けた組
+        // 1周の全部に入れる時は、最後の組が、始めの組の目をもう一度使わない
+        else 分けた組 ++ [List.filter(ひとつ -> Bool.not(List.contains(ひとつ, 使った所)), 続く順(順, 要る数, 輪の数, 編み方))]
+    }, まだない, 続きの始めから(順の並び, 輪の数, 編み方))
+}
+
+// 円で、段の切れ目をまたいでなぞった時は、続きの始めから並べ直す
+let 続きの始めから (順の並び: List<Int>, 輪の数: Int, 編み方: 編み方): List<Int> = {
+    let 切れ目 = List.concat(List.map(組 -> { let (前, 後) = 組
+        [後 | 後 - 前 > 1] }, List.zipShortest(順の並び, List.drop(1, 順の並び))))
+    let またぐ = 編み方 == 輪編み && List.contains(0, 順の並び) && List.contains(輪の数 - 1, 順の並び)
+    match List.max(切れ目) with
+        | None -> 順の並び
+        | Some 始め -> if またぐ then List.filter(ひとつ -> ひとつ >= 始め, 順の並び) ++ List.filter(ひとつ -> ひとつ < 始め, 順の並び) else 順の並び
 }
 
 // 順から左へ、数だけ続けて数える

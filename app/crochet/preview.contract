@@ -3,7 +3,7 @@ use { Into, HookTool, heightOf, loopsUsed, Base, hookOf } from "./symbol.contrac
 use { Crochet, HookRow, HookStitch, Mate, isPost, pi, rowAt, stitchOf, flatOf, footX, has, loopCount, loopsIn } from "./fabric.contract"
 use { HookSheet, Point, dot, pointAt, slipDot, stitchInk, oval, picotInk, Oval, inkIn, rounded, rowInk, apart, boundsOf, isOver, pointsIn, thinned } from "./draw.contract"
 use { Choice, Gap, gapNear, loopNear, loopsAlong, placeOf, spotNear, bodiesIn, bodyNear } from "./touch.contract"
-use { Footing, alikeIds, chained, copiesOf, crowned, groupOf, idText, periodOf, repeated, slid, worked, workedFeet, workedInRing, slidFeet, slideWithin, spreadOf, chainMiddles, footingOn } from "./edit.contract"
+use { Footing, alikeIds, chained, copiesOf, crowned, groupOf, idText, periodOf, repeated, slid, worked, workedFeet, workedInRing, slidFeet, slideWithin, chainMiddles, footingOn, spreadIn } from "./edit.contract"
 
 // なぞった線が、何をすることになるか。なぞっている間の見本と、離した時の直しは、必ずここの同じ答えから作る
 
@@ -54,7 +54,7 @@ fn pullOf(work: Crochet, sheet: HookSheet, choice: Choice, points: Point[]) -> P
   let every = work.isRound ? (ahead + total) % total : ahead
   let moves = slideWithin(work, choice.row, choice.ids, work.isRound ? nearest(by, total) : by)
   // 逆の向きへ引いた時は、何もしない。組の幅より短く引いた時は、すき間なく並べる
-  let pulled = isTap(points) ? rowAt(work.rows, choice.row).map(r => periodOf(r, choice.ids)).at(0) ?? 1 : every < 1 ? 0 : max(spreadOf(feet), every)
+  let pulled = isTap(points) ? periodOf(work, choice.row, choice.ids) : every < 1 ? 0 : max(spreadIn(work, choice.row, feet), every)
   feet.isEmpty() || total < 2 ? Plan.Nothing : isOnGrip ? (pulled < 1 ? Plan.Nothing : Plan.Repeat(choice, pulled)) : isTap(points) || !isOver(area, from) || moves == 0 ? Plan.Nothing : Plan.Slide(choice, moves)
 fn nearest(by: number, total: number) -> number = by - round(by / total) * total
 
