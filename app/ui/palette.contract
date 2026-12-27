@@ -63,7 +63,7 @@ component AllSymbols(chosen: Symbol, on: action(Symbol)):
   slot
   view:
     box position="absolute" left=16 right=16 bottom=88 top=72 z-index=3 display="flex" justify-content="center" align-items="flex-end" pointer-events="none":
-      column style=Floating z-index=3 width=616 max-width="100%" max-height="100%" padding=12 gap=10 pointer-events="auto" testId="all-symbols":
+      column style=Floating z-index=3 width=704 max-width="100%" max-height="100%" padding=12 gap=6 pointer-events="auto" testId="all-symbols":
         row gap=4 justify-content="center" flex-shrink=0:
           children
         box height=1 background-color="rule" flex-shrink=0
@@ -72,7 +72,7 @@ component AllSymbols(chosen: Symbol, on: action(Symbol)):
             for group in groups() key=group.name:
               row flex-wrap="wrap" gap=4 aria-label=group.name role="group":
                 for choice in group.symbols key=nameOf(choice):
-                  column width=80 gap=1 align-items="center":
+                  column width=92 gap=0 align-items="center":
                     SymbolKey(symbol=choice, chosen=choice == chosen, on=on(choice), place="all")
                     text nameOf(choice) font-size=10
                       color="ink.quiet"

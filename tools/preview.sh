@@ -34,6 +34,8 @@ case $1 in
     swap screens/editor.contract 'resource screen = exactViewport() as shape Screen' "derive screen = Screen(width=${size%x*}, height=${size#*x}, prefersReducedMotion=false)"
     # Linux 版は、時計だけを聞くこともできない。作り直した時刻だと答えておく
     swap app.contract 'resource clock = exactTime() as shape Clock' "derive clock = Clock(epochAtZero=$(date +%s)000)"
+    # DOING に、していることを書くと、開いた時からその状態にする。ペンが要る所を撮るため
+    if [ -n "${DOING:-}" ]; then sed -i "1i use { At, Block, Side } from \"./chart/shape.contract\"" "$work/app/app.contract"; swap app.contract "firstViewing(openId, chart.id, Doing.Drawing)" "firstViewing(openId, chart.id, $DOING)"; fi
     # DARK=1 なら、暗い画面の色だけで作る
     if [ -n "${DARK:-}" ]; then sed -i -E 's/light-dark\([^,]+, *([^)]+)\)/light-dark(\1, \1)/' "$work/app/app.forma"; fi
     cd "$work/app" && CARGO_PROFILE_DEV_OPT_LEVEL=2 exact dev linux --once | sed -n 's/^Run //p' > "$work/program"

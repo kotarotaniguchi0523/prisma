@@ -14,14 +14,15 @@ use { waitingCells } from "../chart/placement.contract"
 // 図と一緒に動くので、目を離さずに押せる
 
 // 選んだ所。block の上に置く。上に場所がなければ、下に置く
-component Bubble(sheet: Sheet, block: Block, wide: number):
+// away は、選んだ所と台のあいだ。囲んだ時は、左上の丸をつまめるだけ空ける
+component Bubble(sheet: Sheet, block: Block, wide: number, away: number = 12):
   slot
   derive top = topOf(sheet, block.row + block.rows - 1)
-  derive isAbove = top > 60
+  derive isAbove = top > 48 + away
   derive middle = leftOf(sheet, block.column, block.columns) + block.columns * sheet.wide / 2
   derive left = max(-56, min(middle - wide / 2, sheetWide(sheet) + 56 - wide))
   view:
-    box id="picked" testId="bubble" z-index=2 position="absolute" left=left top=(isAbove ? -120 : topOf(sheet, block.row) + sheet.tall + 12) width=wide height=(isAbove ? top + 108 : 200) display="flex" flex-direction="column" align-items="center" justify-content=(isAbove ? "flex-end" : "flex-start") pointer-events="none":
+    box id="picked" testId="bubble" z-index=2 position="absolute" left=left top=(isAbove ? -120 : topOf(sheet, block.row) + sheet.tall + 12) width=wide height=(isAbove ? top + 120 - away : 200) display="flex" flex-direction="column" align-items="center" justify-content=(isAbove ? "flex-end" : "flex-start") pointer-events="none":
       column style=Floating max-width=wide padding=5 gap=6 pointer-events="auto":
         children
 
@@ -52,7 +53,7 @@ component BlockBubble(sheet: Sheet, fabric: Fabric, block: Block, unplaced: stri
   action repeat:
     apply(Edit.RepeatBlock(block, across, up), rest)
   view:
-    Bubble(sheet=sheet, block=block, wide=360):
+    Bubble(sheet=sheet, block=block, wide=360, away=28):
       row gap=2 align-items="center" justify-content="center":
         IconKey(name="写す", say="写す", on=go(Doing.Placing(block, true)), id="block-copy")
         IconKey(
