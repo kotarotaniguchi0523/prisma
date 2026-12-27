@@ -492,5 +492,7 @@ test "白紙の図では、描き方の見本が出て、記号を描いた図�
   tap "tool-range"
   expect tree missing "first-stroke"
   tap "back"
+  clock +1000
   tap "work-1"
+  clock +1000
   expect tree missing "first-stroke"

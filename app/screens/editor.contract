@@ -500,7 +500,8 @@ component ChartEditor:
       if !noticed.isEmpty():
         box position="absolute" left=16 bottom=16 z-index=2:
           NoticeKey(count=noticed.length, on=showNextNotice)
-      box position="absolute" right=16 bottom=16 z-index=1:
+      // 縦向きで端の形を作る時は、台が2段になって右下まで来るので、その上へよける
+      box position="absolute" right=16 bottom=(tool == Tool.EdgeShape && screen.width < 1000 ? 144 : 16) z-index=1:
         ZoomKeys(zoom=zoom, on=zoomBy, whole=showWhole)
       Dock():
         // 記号のほかの道具は、使っている間と、入れかけの数字がある間だけ、台に出す
