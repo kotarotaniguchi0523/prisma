@@ -84,7 +84,7 @@ fn touchedBy(plan: LacePlan) -> number[] = match plan {
   case _ => [],
 }
 // 見本に描く部品。next は、直した後の図。後の模様のピコへつないだ時は、つなぐ線がその相手の方にある
-fn ghostParts(next: Tatting, plan: LacePlan) -> number[] = touchedBy(plan).concat(match plan { case Draw(drawing) => next.links.filter(l => l.to == drawing.part.id).map(l => l.part), case _ => [] })
+fn ghostParts(next: Tatting, plan: LacePlan) -> number[] = distinct(touchedBy(plan).concat(match plan { case Draw(drawing) => next.links.filter(l => l.to == drawing.part.id).map(l => l.part), case _ => [] }))
 
 // === 選んだ物を引く ===
 
@@ -124,11 +124,13 @@ fn tapRubbed(work: Tatting, reach: Reach, p: Point) -> Rubbed[]:
   let joint = work.links.map((l, i) => landings(work, l, range(lapWith(work, l.part).fold)).flat().some(t => apart(t, p) < 0.6) ? [Rubbed.Joint(i)] : []).flat()
   let picot = knotNear(reach.knots.filter(k => k.isPicot), p, 0.7).map(k => Rubbed.Loop(k.part, k.place))
   joint.concat(picot).concat(lineNear(reach.bodies, p, 1.2).map(o => Rubbed.Whole([o.part]))).slice(0, 1)
-// 点と点の間も見る。長くなぞっても、横切った線を飛ばさない
+// 横切った物を消す。何も横切っていなければ、なぞった所にいちばん近い物。リングの根元はとなりの物と重なるので、近いだけでは消さない
 fn tracedRubbed(reach: Reach, points: Point[]) -> Rubbed[]:
-  let hit = points.map((p, i) => i == 0 ? [] : reach.bodies.filter(b => offLine(points.at(i - 1) ?? p, p, b.at) < b.reach + 0.7).filter(b => isRubbedBy(b.part, unshifted(b.shift, points.at(i - 1) ?? p), unshifted(b.shift, p)))).flat()
-  hit.isEmpty() ? [] : [Rubbed.Whole(distinct(hit.map(b => b.part.id)))]
-fn isRubbedBy(part: Part, a: Point, b: Point) -> bool = part.trail.some((q, i) => offLine(a, b, q) < 0.7 || i > 0 && isCrossed(a, b, part.trail.at(i - 1) ?? q, q))
+  let cut = points.map((p, i) => cutBetween(reach.bodies, points.at(max(0, i - 1)) ?? p, p)).flat()
+  let ids = distinct(cut.isEmpty() ? points.map(p => lineNear(reach.bodies, p, 0.7).map(o => o.part)).flat() : cut)
+  ids.isEmpty() ? [] : [Rubbed.Whole(ids)]
+fn cutBetween(bodies: LaceBody[], a: Point, b: Point) -> number[] = bodies.filter(o => offLine(a, b, o.at) < o.reach).filter(o => isTrailCut(o.part.trail, unshifted(o.shift, a), unshifted(o.shift, b))).map(o => o.part.id)
+fn isTrailCut(trail: Point[], a: Point, b: Point) -> bool = trail.some((q, i) => i > 0 && isCrossed(a, b, trail.at(i - 1) ?? q, q))
 fn rubbedOff(work: Tatting, rubbed: Rubbed) -> Tatting = match rubbed {
   case Joint(link) => unlinked(work, link),
   case Loop(part, place) => withoutPicot(work, part, place),

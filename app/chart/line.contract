@@ -21,8 +21,8 @@ fn pi() -> number = 3.141592653589793
 fn offLine(a: Point, b: Point, p: Point) -> number:
   let size = (b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)
   apart(between(a, b, max(0, min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / max(0.0001, size)))), p)
-// a と b を結ぶ線が、c と d を結ぶ線と交わるか
-fn isCrossed(a: Point, b: Point, c: Point, d: Point) -> bool = sideFrom(a, b, c) * sideFrom(a, b, d) < 0 && sideFrom(c, d, a) * sideFrom(c, d, b) < 0
+// a と b を結ぶ線が、c と d を結ぶ線と交わるか。c か d のちょうど上を通っても、交わるとみなす
+fn isCrossed(a: Point, b: Point, c: Point, d: Point) -> bool = sideFrom(a, b, c) * sideFrom(a, b, d) <= 0 && sideFrom(c, d, a) * sideFrom(c, d, b) < 0
 fn sideFrom(a: Point, b: Point, p: Point) -> number = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
 // 幅と高さに収まる大きさ。whole は、100%の時の紙
 fn fitPlane(whole: Plane, width: number, height: number) -> number = min(width / whole.wide, height / whole.tall)

@@ -2,7 +2,7 @@ use { Point, Ghost, Plane, pi } from "../chart/line.contract"
 use { Knot, knotsOf, laceBodies, partNear, partsWithin, OnLine, landings, placedOf } from "./touch.contract"
 use { counted, drawnFrom, linkOf, linkedAll, reordered, slidParts, withDrawing, withPicot, withoutParts, withoutPicot, swappedKind, facing, homed, linkFrom, withFold } from "./edit.contract"
 use { PicotSize, Tatting, isClosed, lapAt, partOf, partsOf, tattingOf, tipOf, pitchOf, Link, foldIn, wayRound } from "./lace.contract"
-use { LacePlan, Reach, lacePlanOf, withPicotOn, tracedRubbed } from "./preview.contract"
+use { LacePlan, Reach, lacePlanOf, withPicotOn, tracedRubbed, Rubbed } from "./preview.contract"
 use { laceSheetOf, onPaper, laceInk } from "./draw.contract"
 use { laceIn, laceText } from "./saved.contract"
 use { laceNotices, laceSentences } from "./words.contract"
@@ -188,3 +188,8 @@ assert withPicotOn(nested(), innerPicot(), knotsOf(nested()).filter(k => k.part 
 fn longChain() -> Tatting = readSample("tatting\tflat\t1\t\nlap 1\nchain 0,-40 0.5,0 0,40 0 9 - f 1")
 assert range(6).every(n => !tracedRubbed(reachOfLace(longChain()), range(24).map(i => p(i * 3.5 - 40 + n * 0.5, 3))).isEmpty())
 assert tracedRubbed(reachOfLace(longChain()), [p(3, -30), p(3, 0), p(3, 30)]).isEmpty()
+// リングの根元には、チェインの端もある。リングだけをなぞったら、チェインは消さない
+fn ringOnChain() -> Tatting = readSample("tatting\tflat\t1\t\nlap 1\nring 0,6 0,12 0,6 3 4,4,4,4 nln f 1\nchain 0,6 6,8 12,6 0 9 - f 1")
+assert tracedRubbed(reachOfLace(ringOnChain()), [p(0, 6.4), p(0, 9), p(0, 14)]) == [Rubbed.Whole([1])]
+// 横切らなくても、すぐそばをなぞれば消える
+assert tracedRubbed(reachOfLace(longChain()), [p(0.9, -9), p(0.9, 0), p(0.9, 9)]) == [Rubbed.Whole([1])]
