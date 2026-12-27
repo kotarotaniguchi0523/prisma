@@ -39,7 +39,10 @@ fn withNewChart(work: Work, added: Chart) -> Work = work.charts.some(c => c.id =
 fn nextChartId(work: Work) -> number = largest(work.charts.map(c => c.id)) + 1
 fn nextWorkId(works: Work[]) -> number = largest(works.map(w => w.id)) + 1
 // 図 canvas のある作品
-fn ownerOf(works: Work[], canvas: Canvas) -> Work = works.find(w => w.id == canvas.work) ?? newWork(0, "")
+fn workOf(works: Work[], id: number) -> Work = works.find(w => w.id == id) ?? newWork(0, "")
+fn ownerOf(works: Work[], canvas: Canvas) -> Work = workOf(works, canvas.work)
+// 書き終えた中身と絵を、図に入れる
+fn withContent(work: Work, chart: number, text: string, picture: Picture) -> Work = work with { charts: work.charts.map(c => c.id == chart ? c with { text: text, picture: some(picture) } : c) }
 fn withWork(works: Work[], changed: Work) -> Work[] = works.map(w => w.id == changed.id ? changed : w)
 
 // === 開いている図 ===

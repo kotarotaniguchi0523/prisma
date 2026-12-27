@@ -22,7 +22,7 @@ fn sketchIn(line: string) -> string = line.split("\t").at(3) ?? ""
 fn stackedLines(work: Crochet, lines: string[]) -> Crochet:
   let done = work.rows.length
   let rows = work.rows.concat(lines.map((l, i) => rowIn(l, (done + i + 1) * 10000)).flat().map((r, i) => done + i == 0 ? started(r, work.isRound) : r))
-  work with { rows: rows, nextId: (rows.length + 1) * 10000, loose: 1 }
+  work with { rows: rows, nextId: (rows.length + 1) * 10000, loose: 1, stale: rows.length }
 // 小さい図の全部を1回で読む。確かめに使う
 fn crochetIn(text: string) -> Crochet[]:
   let lines = text.split("\n")
@@ -35,5 +35,5 @@ fn rowIn(line: string, id: number) -> HookRow[]:
   // 記号の名前を読むのは、出てくる種類ごとに1回だけ
   let codes = unique(cells.map(c => c.at(0) ?? ""))
   let symbols = codes.map(c => symbolsIn(c)).flat()
-  symbols.length < codes.length ? [] : [HookRow(id=id, side=marks.at(0) == some("f") ? "表段" : "裏段", direction=marks.at(1) == some("l") ? "右から左" : "左から右", ending=marks.at(2) == some("t") ? Ending.Turned : marks.at(2) == some("j") ? Ending.Joined : Ending.Spiral, counts=marks.at(3) == some("h") ? Counts.ByHeight : marks.at(3) == some("a") ? Counts.Always : Counts.Never, yarn=parseNumber(words.at(1) ?? "") ?? 1, stitches=cells.map((c, i) => stitchIn(c, id + 1 + i, codes, symbols)), loops=[], base=0, top=1)]
+  symbols.length < codes.length ? [] : [HookRow(id=id, side=marks.at(0) == some("f") ? "表段" : "裏段", direction=marks.at(1) == some("l") ? "右から左" : "左から右", ending=marks.at(2) == some("t") ? Ending.Turned : marks.at(2) == some("j") ? Ending.Joined : Ending.Spiral, counts=marks.at(3) == some("h") ? Counts.ByHeight : marks.at(3) == some("a") ? Counts.Always : Counts.Never, yarn=parseNumber(words.at(1) ?? "") ?? 1, stitches=cells.map((c, i) => stitchIn(c, id + 1 + i, codes, symbols)), loops=[], base=0, top=1, kinds=[], notices=[])]
 fn stitchIn(parts: string[], id: number, codes: string[], symbols: HookSymbol[]) -> HookStitch = stitchOf(id, symbols.at(codes.indexOf(parts.at(0) ?? "")) ?? chain(1), intoIn(parts.at(1) ?? "t"), parts.length < 3 ? [] : (parts.at(2) ?? "").split(",").map(f => parseNumber(f) ?? 0))

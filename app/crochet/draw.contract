@@ -1,7 +1,7 @@
 use { Base, Gather, Into, HookSymbol, heightOf, isChain, isRing } from "./symbol.contract"
-use { Counts, Crochet, Ending, Loop, Mate, matesOf, HookRow, HookStitch, isPost, pi, rowAt } from "./fabric.contract"
+use { Counts, Crochet, Ending, Loop, Mate, matesOf, HookRow, HookStitch, isPost, pi, rowAt, has } from "./fabric.contract"
 use { totalsBefore } from "../chart/fabric.contract"
-use { n2 } from "../chart/draw.contract"
+use { n2, Area } from "../chart/draw.contract"
 
 // かぎ針の図の線。SVG の path の文字列を作る。目の足元から頭へ、長さも傾きも、つながりだけから決める。
 // 左上が原点になるのは、ここから先だけ
@@ -32,6 +32,15 @@ fn pointAt(sheet: HookSheet, x: number, y: number) -> Point = sheet.isRound ? Po
 
 fn between(a: Point, b: Point, t: number) -> Point = Point(x=a.x + (b.x - a.x) * t, y=a.y + (b.y - a.y) * t)
 fn apart(a: Point, b: Point) -> number = sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y))
+// 長い線を、most 個ほどの点に減らす。最後の点は必ず残す
+fn thinned(points: Point[], most: number) -> Point[] = points.filter((p, i) => i % max(1, ceil(points.length / most)) == 0 || i == points.length - 1)
+fn boundsOf(points: Point[]) -> Area:
+  let xs = sortBy(points.map(p => p.x), n => n)
+  let ys = sortBy(points.map(p => p.y), n => n)
+  Area(left=xs.at(0) ?? 0, top=ys.at(0) ?? 0, wide=(xs.at(-1) ?? 0) - (xs.at(0) ?? 0), tall=(ys.at(-1) ?? 0) - (ys.at(0) ?? 0))
+fn isOver(area: Area, p: Point) -> bool = p.x >= area.left && p.x <= area.left + area.wide && p.y >= area.top && p.y <= area.top + area.tall
+// ペンの線。「x,y x,y」と点を並べた文字を読む
+fn pointsIn(line: string) -> Point[] = line == "" ? [] : line.split(" ").map(p => p.split(",").map(n => parseNumber(n) ?? 0)).map(p => Point(x=p.at(0) ?? 0, y=p.at(1) ?? 0))
 // from から to への、長さ1の向き。同じ点なら上向き
 fn heading(from: Point, to: Point) -> Point = apart(from, to) < 0.01 ? Point(x=0, y=-1) : Point(x=(to.x - from.x) / apart(from, to), y=(to.y - from.y) / apart(from, to))
 // at から、向き d へ along、その左へ side だけ動いた点
@@ -154,12 +163,12 @@ fn joinAt(sheet: HookSheet, x: number, y: number) -> Oval = dot(pointAt(sheet, x
 fn standingIn(row: HookRow) -> HookStitch[] = row.stitches.filter(s => isPost(s) && !isRing(s.symbol))
 // 段の目のうち、only にある物だけの線。編み始めの目を、立ち上がりの鎖に替えた時は、その目の代わりに鎖を描く。only が空なら全部
 fn rowInk(sheet: HookSheet, row: HookRow, below: HookRow, only: string) -> string:
-  let riser = riserOf(row).filter(s => only == "" || replaces(row, s) && only.includes(`|${s.id}|`))
+  let riser = riserOf(row).filter(s => only == "" || replaces(row, s) && has(only, s.id))
   let hidden = riser.filter(s => replaces(row, s)).at(0)?.id ?? 0
   let posts = standingIn(row)
   let mates = matesOf(posts)
   inkIn(posts.map((s, k) => s.id == hidden || !isIn(only, s.id) ? strokes([]) : stitchInk(sheet, s, below, mates.at(k) ?? Mate(order=0, count=1))).concat([Strokes(lines=[], ovals=riser.map(s => riseInk(sheet, row, below, s)).flat().concat(row.stitches.some(s => !isPost(s)) ? looseInk(sheet, row, only) : []))]))
-fn isIn(only: string, id: number) -> bool = only == "" || only.includes(`|${id}|`)
+fn isIn(only: string, id: number) -> bool = only == "" || has(only, id)
 // 鎖とピコット
 fn looseInk(sheet: HookSheet, row: HookRow, only: string) -> Oval[]:
   let starts = totalsBefore(row.stitches.map(s => isChain(s.symbol) ? s.symbol.count : isPost(s) ? 1 : 0))
@@ -180,5 +189,6 @@ fn ringInk(sheet: HookSheet, start: HookStitch) -> string:
   let r = u * 0.62
   count == 0 ? `M${n2(sheet.centerX - r)} ${n2(sheet.centerY)}a${n2(r)} ${n2(r)} 0 1 0 ${n2(r * 2)} 0a${n2(r)} ${n2(r)} 0 1 0 ${n2(-2 * r)} 0z` : rounded(range(count).map(i => oval(pointAt(sheet, (i + 0.5) / count, start.y - 0.4), heading(pointAt(sheet, i / count, start.y), pointAt(sheet, (i + 1) / count, start.y)), min(u * 0.4, 2 * pi() * (start.y - 0.4) * u / count * 0.48), u * 0.16)))
 
-fn hookInkOf(sheet: HookSheet, work: Crochet, i: number) -> string = rowAt(work.rows, i).map(r => i == 0 ? startInk(sheet, r) : rowAt(work.rows, i - 1).map(b => rowInk(sheet, r, b, "")).join("")).join("")
+fn hookInkOf(sheet: HookSheet, work: Crochet, i: number) -> string = rowAt(work.rows, i).map(r => lineInk(sheet, r, rowAt(work.rows, i - 1))).join("")
+fn lineInk(sheet: HookSheet, row: HookRow, below: HookRow[]) -> string = below.isEmpty() ? startInk(sheet, row) : below.map(b => rowInk(sheet, row, b, "")).join("")
 fn hookDotsOf(sheet: HookSheet, work: Crochet, i: number) -> string = i == 0 ? "" : rowAt(work.rows, i).map(r => rowDots(sheet, r)).join("")

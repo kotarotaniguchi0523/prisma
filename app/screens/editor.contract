@@ -12,8 +12,8 @@ use { stitchAt } from "../chart/placement.contract"
 use { ChartSheet, inkWidth, Over, StitchNumbers, labelled, labelStep, tintOf } from "../ui/chart.contract"
 use { AllSymbols, Dock, RingSymbols, RingYarns, ShapeRow, SketchRow, SymbolRow, YarnRow, symbolsAtHand } from "../ui/palette.contract"
 use { BlockBubble, NoticeBubble, PlaceBubble, RowBubble, TornBubble, sizeOf } from "../ui/bubbles.contract"
-use { Divider, IconKey, Pill, Pressable, Problem } from "../ui/controls.contract"
-use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, aroundBottom, aroundTop, aroundWide, numbersIn } from "../ui/frame.contract"
+use { Divider, IconKey, Pill, Pressable } from "../ui/controls.contract"
+use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, aroundBottom, aroundTop, aroundWide, numbersIn, BrokenChart, ChartStart, PenPlace } from "../ui/frame.contract"
 use { HookEditor } from "./crochet.contract"
 use { Troubles } from "../ui/shelf.contract"
 use { pen-canvas } from "local/pen"
@@ -369,12 +369,7 @@ component ChartEditor:
                       FirstStroke(sheet=sheet, fabric=fabric)
               RowNumbers(sheet=sheet, rows=fabric.rows, picked=pickedRow(doing), on=pickRow)
               StitchNumbers(sheet=sheet)
-              box id="chart-start"
-                position="absolute"
-                left=sheetWide(sheet)
-                top=sheetTall(sheet)
-                width=56
-                height=24
+              ChartStart(left=sheetWide(sheet), top=sheetTall(sheet))
               pen-canvas testId="pen"
                 position="absolute"
                 left=0
@@ -479,15 +474,9 @@ component ChartEditor:
         // ペン先のいる所。広げていて段と目の数字が見えない時も、本と見比べられる。上の見本と同じ理由で、ここだけで描き直す
         box position="absolute" left=16 top=76 pointer-events="none":
           for at in trail.slice(-1).slice(0, 1) key=0:
-            box height=30 padding="0 12px" border-radius=15 background-color="panel" border-style="solid" border-width=1 border-color="rule" display="flex" align-items="center":
-              text penWords(sheet, fabric, doing, isBoxing, trail, at) testId="pen-place"
-                font-size=15
-                color="ink"
-                white-space="nowrap"
-                font-variant-numeric="tabular-nums"
+            PenPlace(words=penWords(sheet, fabric, doing, isBoxing, trail, at))
         if isBrokenChart:
-          box position="absolute" inset=0 display="flex" align-items="center" justify-content="center" testId="broken-chart":
-            Problem(words="この図を読めませんでした。中身は、そのまま残してあります。")
+          BrokenChart()
       TopPills(
         show=show,
         undo=undo,

@@ -1,5 +1,5 @@
 use { Chart, Work, keptCharts } from "../chart/work.contract"
-use { Divider, Floating, IconKey, NameKey, Pill, Pressable, Unseen } from "./controls.contract"
+use { Divider, Floating, IconKey, NameKey, Pill, Pressable, Unseen, Problem } from "./controls.contract"
 
 // 編集画面の、図のまわりに浮かべる物。棒針でも、かぎ針でも、同じ物を使う
 
@@ -102,3 +102,23 @@ component ZoomKeys(zoom: number, on: action(number), whole: action()):
         keys="Mod+= Mod+Plus Mod+Shift+Plus"
       )
       IconKey(name="引く", say="縮める", on=on(0.8), id="zoom-out", keys="Mod+-")
+
+component BrokenChart:
+  view:
+    box position="absolute" inset=0 display="flex" align-items="center" justify-content="center" testId="broken-chart":
+      Problem(words="この図を読めませんでした。中身は、そのまま残してあります。")
+
+// 編み始めの目印。図を開いた時に、ここが見えるように動かす
+component ChartStart(left: number, top: number):
+  view:
+    box id="chart-start" position="absolute" left=left top=top width=56 height=24
+
+// ペン先のいる所の言葉
+component PenPlace(words: string):
+  view:
+    box height=30 padding="0 12px" border-radius=15 background-color="panel" border-style="solid" border-width=1 border-color="rule" display="flex" align-items="center":
+      text words testId="pen-place"
+        font-size=15
+        color="ink"
+        white-space="nowrap"
+        font-variant-numeric="tabular-nums"

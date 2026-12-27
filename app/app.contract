@@ -1,11 +1,11 @@
 use { Symbol } from "./chart/symbol.contract"
 use { Edit, Job, started, advanced, finished, keepsCells, strokeOf, result } from "./chart/edit.contract"
-use { craftOf, Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCanvas, isSame, stepped, newWork, nextChartId, nextWorkId, ownerOf, changedRows, Band, shownChart, withCanvas, withChart, withNewChart, withWork } from "./chart/work.contract"
+use { craftOf, Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCanvas, isSame, stepped, newWork, nextChartId, nextWorkId, ownerOf, changedRows, Band, shownChart, withCanvas, withChart, withNewChart, withWork, workOf } from "./chart/work.contract"
 use { samples } from "./chart/samples.contract"
 use { isStuck, settledTries } from "./chart/fabric.contract"
 use { At, Fabric, Side, isCut } from "./chart/shape.contract"
 use { Form, endingOf, Included, Printed, Printing, hasPrinted, printingOf, inkedOn, griddedOn, hookedOn, stepIn } from "./chart/print.contract"
-use { Board, Copying, Opening, Page, boardOf, copiedOn, copyingOf, hasCopied, hasOpened, isLoose, isOn, openedOn, openingOf, settledBoard, steppedBoard, turnedPage, uncopied, unreadBoards, withBoard, withCopied, hasMissed } from "./chart/board.contract"
+use { Board, Copying, Opening, Page, boardOf, copiedOn, copyingOf, hasCopied, hasOpened, isLoose, isOn, openedOn, openingOf, settledBoard, steppedBoard, turnedPage, uncopied, unreadBoards, withBoard, withCopied, hasMissed, skippedBoard, lostKey } from "./chart/board.contract"
 use { Crochet } from "./crochet/fabric.contract"
 use { Base, HookTool, plain, hookOf } from "./crochet/symbol.contract"
 use { isStill } from "./crochet/preview.contract"
@@ -41,8 +41,8 @@ enum Ask = Redraw(edit: Edit) | Step(by: number)
 type Waiting = { ask: Ask, canvas: Canvas }
 fn isStep(ask: Ask) -> bool = match ask { case Step(by) => true, case _ => false }
 // いまの所を、続けて何回やってみたか。大きい値の中に入れると、数えるだけで重くなるので、分けて持つ
-type Tries = { working: number, reading: number, writing: number, printing: number, opening: number, copying: number }
-fn untried() -> Tries = Tries(working=0, reading=0, writing=0, printing=0, opening=0, copying=0)
+type Tries = { working: number, reading: number, writing: number, printing: number, opening: number, copying: number, settling: number }
+fn untried() -> Tries = Tries(working=0, reading=0, writing=0, printing=0, opening=0, copying=0, settling=0)
 type Clock = { epochAtZero: number }
 
 fn isWorkingOn(working: Working?, work: number, chart: number) -> bool = match working { case some(w) => w.work == work && w.chart.id == chart, case none => false }
@@ -138,7 +138,7 @@ component App:
   derive needsReading = reading != none || !unread(work, canvases, broken).isEmpty()
   derive needsOpening = opening != none || !unreadBoards(work, boards, lostBoards).isEmpty()
   derive hasLoose = boards.some(b => isLoose(b))
-  derive hasSteps = working != none || needsReading || saving.writing != none || printing != none || needsOpening || copying != none
+  derive hasSteps = working != none || needsReading || saving.writing != none || printing != none || needsOpening || copying != none || hasLoose
   // 編集画面の上に、設定などが重なっていないか。重なっている間は、図を動かせない
   derive isChartInFront = top(nav).name == "work"
   derive viewed = `${top(nav).id} ${chart.id}`
@@ -162,7 +162,14 @@ component App:
     keep(openId)
   // 上の段の位置を、1拍に1段ずつ求め直す
   action settleOn:
-    boards = boards.map(b => isLoose(b) ? settledBoard(b) : b)
+    match boards.find(b => isLoose(b)):
+      case some(loose)
+        passSettled(isStuck(tries.settling) ? skippedBoard(loose) : settledBoard(loose))
+      case none
+        boards = boards
+  action passSettled(next: Board):
+    tries = tries with { settling: 0 }
+    boards = withBoard(boards, next)
   action putViewing(changed: Viewing):
     views = withViewing(views, changed)
   // 1つ取り消す（-1）か、やり直す（1）
@@ -236,7 +243,7 @@ component App:
   // 計算の上限を超えると、その計算は無かったことになる。先に数えておけば、次のこまで気づける
   action countTries:
     beat = beat + 1
-    tries = Tries(working=working == none ? 0 : tries.working + 1, reading=reading == none ? 0 : tries.reading + 1, writing=saving.writing == none ? 0 : tries.writing + 1, printing=printing == none ? 0 : tries.printing + 1, opening=opening == none ? 0 : tries.opening + 1, copying=copying == none ? 0 : tries.copying + 1)
+    tries = Tries(working=working == none ? 0 : tries.working + 1, reading=reading == none ? 0 : tries.reading + 1, writing=saving.writing == none ? 0 : tries.writing + 1, printing=printing == none ? 0 : tries.printing + 1, opening=opening == none ? 0 : tries.opening + 1, copying=copying == none ? 0 : tries.copying + 1, settling=hasLoose ? tries.settling + 1 : 0)
   // どうしても上限を超える所は、止まったままにせず、あきらめて知らせる
   action giveUpWorking:
     tries = untried()
@@ -290,8 +297,7 @@ component App:
   action passCopying(next: Copying):
     tries = tries with { copying: settledTries(tries.copying) }
     if hasCopied(next):
-      let owner = works.find(w => w.id == next.board.work) ?? newWork(0, "")
-      let changed = withCopied(owner, next)
+      let changed = withCopied(workOf(works, next.board.work), next)
       copying = none
       works = withWork(works, changed)
       sendWork(changed)
@@ -368,7 +374,7 @@ component App:
   action loseBoard(owner: number, id: number):
     tries = untried()
     opening = none
-    lostBoards = lostBoards.concat([`${owner} ${id}`])
+    lostBoards = lostBoards.concat([lostKey(owner, id)])
   action passOpening(current: Opening, next: Opening):
     if next == current || hasMissed(current, next, tries.opening):
       loseBoard(current.board.work, current.board.chart)
@@ -559,8 +565,8 @@ component App:
     after(1, openNext)
   task copySteps when copying != none key=beat:
     after(1, copyOn)
-  task settleSteps when hasLoose key=boards.map(b => `${b.chart} ${b.now.work.loose}`).join(","):
-    after(8, settleOn)
+  task settleSteps when hasLoose key=beat:
+    after(1, settleOn)
   task workSteps when working != none key=beat:
     after(1, keepWorking)
   task writeSteps when saving.writing != none key=beat:

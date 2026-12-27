@@ -56,35 +56,60 @@ component SymbolRow(symbols: Symbol[], symbol: Symbol, isHeld: bool, on: action(
       for choice in symbols key=nameOf(choice):
         SymbolKey(symbol=choice, chosen=(isHeld && choice == symbol), on=on(choice))
 
-// 記号の全部と、ふだん使わない道具。台のすぐ上に開き、選ぶと閉じる。名前を知りたい時も、ここを見る
+// 記号の全部と、ふだん使わない道具
 component AllSymbols(chosen: Symbol, on: action(Symbol)):
   slot
   view:
+    Drawer(id="all-symbols", wide=704):
+      @keys:
+        children
+      for group in groups() key=group.name:
+        KeyGroup(name=group.name):
+          for choice in group.symbols key=nameOf(choice):
+            NamedKey(name=nameOf(choice), wide=92):
+              SymbolKey(symbol=choice, chosen=choice == chosen, on=on(choice), place="all")
+
+// 台のすぐ上に開く、大きい台。選ぶと閉じる。名前を知りたい時も、ここを見る。keys は、いちばん上に並べる道具
+component Drawer(id: string, wide: number, @keys: view):
+  slot
+  view:
     box position="absolute" left=16 right=16 bottom=88 top=72 z-index=3 display="flex" justify-content="center" align-items="flex-end" pointer-events="none":
-      column style=Floating z-index=3 width=704 max-width="100%" max-height="100%" padding=12 gap=6 pointer-events="auto" testId="all-symbols":
+      column style=Floating z-index=3 width=wide max-width="100%" max-height="100%" padding=12 gap=6 pointer-events="auto" testId=id:
         row gap=4 justify-content="center" flex-shrink=0:
-          children
+          @keys
         box height=1 background-color="rule" flex-shrink=0
         scroll flex-shrink=1 min-height=0:
           column gap=8:
-            for group in groups() key=group.name:
-              row flex-wrap="wrap" gap=4 aria-label=group.name role="group":
-                for choice in group.symbols key=nameOf(choice):
-                  column width=92 gap=0 align-items="center":
-                    SymbolKey(symbol=choice, chosen=choice == chosen, on=on(choice), place="all")
-                    text nameOf(choice) font-size=10
-                      color="ink.quiet"
-                      text-align="center"
-                      line-height=1.2
+            children
+component KeyGroup(name: string):
+  slot
+  view:
+    row flex-wrap="wrap" gap=4 aria-label=name role="group":
+      children
+component NamedKey(name: string, wide: number):
+  slot
+  view:
+    column width=wide gap=0 align-items="center":
+      children
+      text name font-size=10
+        color="ink.quiet"
+        text-align="center"
+        line-height=1.2
 
-// place は、同じ記号が2か所に出る時の、見分けの言葉
 component SymbolKey(symbol: Symbol, chosen: bool, on: action(), place: string = "symbol"):
+  view:
+    DockKey(name=nameOf(symbol), chosen=chosen, on=on, place=place, wide=56):
+      Glyph(symbol=symbol, size=glyphSize(symbol, 40, 56))
+
+// 台に並べる記号のボタン。place は、同じ記号が2か所に出る時の、見分けの言葉
+component DockKey(name: string, chosen: bool, on: action(), place: string, wide: number):
+  slot
   inject:
     tell: action(string)
   view:
-    button aria-label=nameOf(symbol) aria-pressed=chosen press=on contextmenu=tell(nameOf(symbol)) testId=`${place}-${nameOf(symbol)}` width=56 height=48 flex-shrink=0 border-radius=12 background-color=(chosen ? "chosen.wash" : "panel") class=Pressable:
+    button aria-label=name aria-pressed=chosen press=on contextmenu=tell(name) testId=`${place}-${name}` width=wide height=48 flex-shrink=0 border-radius=12 background-color=(chosen ? "chosen.wash" : "panel") class=Pressable:
       Centered():
-        Glyph(symbol=symbol, size=glyphSize(symbol, 40, 56))
+        children
 
 // 1マスの記号は one、幅の広い記号は全体で whole の幅にする
 fn glyphSize(symbol: Symbol, one: number, whole: number) -> number = cellsWide(symbol) > 1 ? whole / cellsWide(symbol) : one

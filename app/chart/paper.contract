@@ -16,6 +16,18 @@ fn edgeOfPaper() -> number = 36
 // 図は、表題の下に置く。右に段の数字、下に目の数字のぶんを空ける
 fn chartTop() -> number = edgeOfPaper() + 30
 
+// 図を置ける広さ。右に段の数字、下に目の数字のぶんを空ける
+fn roomWide(wide: number) -> number = wide - edgeOfPaper() * 2 - 56
+fn roomTall(tall: number) -> number = tall - chartTop() - edgeOfPaper() - 20
+// 紙を横にすると枚数が減るか、大きく描けるなら、横にする
+fn isBetterSideways(uprightPages: number, sidewaysPages: number, uprightSize: number, sidewaysSize: number) -> bool = sidewaysPages < uprightPages || sidewaysPages == uprightPages && sidewaysSize > uprightSize * 1.05
+// 数字がとなりと重なるなら、5つごとに出す
+fn isNumbered(hasRoom: bool, number: number) -> bool = hasRoom || number % 5 == 0 || number == 1
+// 形のない線は書かない
+fn drawnLines(lines: string[]) -> string[] = lines.filter(l => !l.endsWith("\t"))
+// 紙の全体に描けるように戻す
+fn wholePage(wide: number, tall: number) -> string[] = [`clip\t0\t0\t${wide}\t${tall}`, "at\t0\t0"]
+
 fn turnedOver(paper: Paper) -> Paper = withLines(paper with { y: edgeOfPaper() }, [`page\t${paper.wide}\t${paper.tall}`])
 fn oneLine(text: string) -> string = text.replaceAll("\t", " ").replaceAll("\n", " ")
 

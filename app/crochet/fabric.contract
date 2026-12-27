@@ -1,4 +1,4 @@
-use { Base, Into, HookSymbol, chain, heightOf, isChain, isRing, loopsMade, plain } from "./symbol.contract"
+use { Base, Into, HookSymbol, chain, heightOf, isChain, isRing, loopsMade, plain, HookTool } from "./symbol.contract"
 use { totalsBefore } from "../chart/fabric.contract"
 
 // かぎ針の編み地。domain/crochet/fabric.sou と placement.sou を写したもの。
@@ -30,37 +30,49 @@ type HookRow = {
   loops: Loop[],
   base: number,
   top: number,
+  // 段に出てくる記号と、注意。図の全部から毎回集めると、大きい図で上限を超える
+  kinds: HookTool[],
+  notices: HookNotice[],
 }
+// Unfinished は、下の段の目を残している。上の段に進むまでは言わない。Loose は、すくう所の足りない目がある
+enum HookNotice = Unfinished(made: number, used: number) | Loose(count: number)
 
-// fold は、1周に同じ模様がいくつ入るか。平らな図では1。loose は、位置を求め直す所のいちばん下の段。なければ、段の数と同じ
-type Crochet = { isRound: bool, fold: number, rows: HookRow[], nextId: number, loose: number }
+// fold は、1周に同じ模様がいくつ入るか。平らな図では1。loose は、位置を求め直す所のいちばん下の段。なければ、段の数と同じ。
+// stale は、下の段の位置が変わらなくても、求め直す段の終わり
+type Crochet = { isRound: bool, fold: number, rows: HookRow[], nextId: number, loose: number, stale: number }
 
 fn stitchOf(id: number, symbol: HookSymbol, into: Into, feet: number[]) -> HookStitch = HookStitch(id=id, symbol=symbol, into=into, feet=feet, x=0, y=0)
 // 立っている目。鎖とピコットのほか
 fn isPost(stitch: HookStitch) -> bool = !isChain(stitch.symbol) && stitch.symbol.base != Base.Picot
 fn postsOf(row: HookRow) -> HookStitch[] = row.stitches.filter(s => isPost(s))
 fn rowAt(rows: HookRow[], i: number) -> HookRow[] = i < 0 ? [] : rows.slice(i, i + 1)
+fn hookStitchesAt(rows: HookRow[], i: number) -> HookStitch[] = rowAt(rows, i).map(r => r.stitches).flat()
+// 上の段がすくえる輪の数。row.loops は位置を求め直すまで古いので、目から数える
+fn loopsIn(row: HookRow) -> number = sum(row.stitches.map(s => loopsMade(s.symbol)))
+fn loopCount(work: Crochet, i: number) -> number = sum(rowAt(work.rows, i).map(r => loopsIn(r)))
+// 名札の集まり。文字にしておくと、300目の段でも、1つずつ探すより速い
+fn idText(ids: number[]) -> string = `|${ids.join("|")}|`
+fn has(text: string, id: number) -> bool = text.includes(`|${id}|`)
 
 fn startedWith(symbol: HookSymbol, isRound: bool) -> HookRow:
   let count = max(1, symbol.count)
   // 鎖の輪は、鎖の数だけ大きくなる
   let reach = isRing(symbol) && symbol.count > 0 ? max(1, symbol.count * 0.72 / (2 * pi()) + 0.4) : 1
-  HookRow(id=1, side=isRound ? "表段" : "裏段", direction=isRound ? "右から左" : "左から右", ending=isRound ? Ending.Joined : Ending.Turned, counts=Counts.ByHeight, yarn=1, stitches=[stitchOf(1, symbol, Into.Top, []) with { x: isRound ? 0 : (count + 1) / 2, y: reach }], loops=isRound ? [Loop(x=0, y=reach)] : range(count).map(i => Loop(x=i + 1, y=reach)), base=0, top=reach)
-fn crochetOf(isRound: bool, fold: number, rows: HookRow[], nextId: number) -> Crochet = Crochet(isRound=isRound, fold=fold, rows=rows, nextId=nextId, loose=rows.length)
+  HookRow(id=1, side=isRound ? "表段" : "裏段", direction=isRound ? "右から左" : "左から右", ending=isRound ? Ending.Joined : Ending.Turned, counts=Counts.ByHeight, yarn=1, stitches=[stitchOf(1, symbol, Into.Top, []) with { x: isRound ? 0 : (count + 1) / 2, y: reach }], loops=isRound ? [Loop(x=0, y=reach)] : range(count).map(i => Loop(x=i + 1, y=reach)), base=0, top=reach, kinds=[], notices=[])
+fn crochetOf(isRound: bool, fold: number, rows: HookRow[], nextId: number) -> Crochet = Crochet(isRound=isRound, fold=fold, rows=rows, nextId=nextId, loose=rows.length, stale=0)
 // 円は糸のわから、平らな図は鎖の作り目から始める
 fn roundOf(fold: number) -> Crochet = crochetOf(true, fold, [startedWith(plain(Base.Ring) with { count: 0 }, true)], 2)
 fn flatOf(chains: number) -> Crochet = crochetOf(false, 1, [startedWith(chain(chains), false)], 2)
 fn pi() -> number = 3.141592653589793
 
 // 次に編む段。往復編みでは、表裏と進む向きが入れ替わる
-fn above(row: HookRow, id: number) -> HookRow = turnedIn(row) with { id: id, stitches: [], loops: [], base: row.top, top: row.top + 1, yarn: row.yarn }
+fn above(row: HookRow, id: number) -> HookRow = turnedIn(row) with { id: id, stitches: [], loops: [], base: row.top, top: row.top + 1, kinds: [], notices: [] }
 fn turnedIn(row: HookRow) -> HookRow = row.ending == Ending.Turned ? row with { side: row.side == "表段" ? "裏段" : "表段", direction: row.direction == "右から左" ? "左から右" : "右から左" } : row
 
 // === 位置 ===
 
 // 段の高さ。引き抜き編みだけの段も、つぶれないように1とする
-fn tallOf(stitches: HookStitch[]) -> number = max(1, largestOf(stitches.map(s => heightOf(s.symbol))))
-fn largestOf(numbers: number[]) -> number = sortBy(numbers, n => n).at(-1) ?? 0
+fn tallOf(stitches: HookStitch[]) -> number = max(1, highest(stitches.map(s => heightOf(s.symbol))))
 // 引き抜き編みは高さがない。点が下の段に重ならないだけ離す
 fn headAt(base: number, symbol: HookSymbol) -> number = base + (symbol.base == Base.SlipStitch ? 0.4 : max(0.4, heightOf(symbol)))
 // 鎖が弧になってふくらむ高さ。chord は、鎖の両どなりの目のあいだ。張っている時も、弧と分かるだけはふくらませる
@@ -84,7 +96,7 @@ fn laidAround(row: HookRow, below: HookRow) -> HookRow:
   let placed = row.stitches.map((s, i) => s with { x: ((starts.at(i) ?? 0) + (made.at(i) ?? 0) / 2) / total + turn, y: headAt(base, s.symbol) })
   let seated = placed.map((s, i) => isPost(s) ? s : seatedOn(s, placed.at(i - 1), nextAround(placed, i), base + tall, (made.at(i) ?? 0) / total * around))
   let loops = seated.map((s, i) => isChain(s.symbol) ? range(s.symbol.count).map(n => Loop(x=((starts.at(i) ?? 0) + n + 0.5) / total + turn, y=arcAt(placed.at(i - 1)?.y ?? s.y, s.y, nextAround(placed, i)?.y ?? s.y, (n + 0.5) / s.symbol.count))) : (made.at(i) ?? 0) == 0 ? [] : [Loop(x=s.x, y=s.y)]).flat()
-  row with { stitches: seated, loops: loops, base: base, top: max(base + tall, largestOf(seated.map(s => s.y))) }
+  row with { stitches: seated, loops: loops, base: base, top: max(base + tall, highest(seated.map(s => s.y))) }
 // 1周して、最後の目の次は最初の目。前の目は at(i - 1) で同じになる
 fn nextAround(stitches: HookStitch[], i: number) -> HookStitch? = stitches.at(i + 1 < stitches.length ? i + 1 : 0)
 // 目がすくう所の真上に来るように、段ごとに少し回す。ならして1目の半分を超えるずれか、どの目にも同じ向きに出るずれだけを直す。
@@ -121,7 +133,7 @@ fn laidAcross(row: HookRow, below: HookRow) -> HookRow:
   let standing = posts.map((s, k) => s with { x: across.at(k) ?? 0, y: headAt(base, s.symbol) })
   let seated = row.stitches.map((s, i) => isPost(s) ? standing.at(order.at(i) ?? 0) ?? s : hungBetween(s, postAt(standing, (order.at(i) ?? 0) - 1), postAt(standing, order.at(i) ?? 0), base + tall))
   let loops = seated.map((s, i) => isChain(s.symbol) ? chainLoops(s, postAt(standing, (order.at(i) ?? 0) - 1), postAt(standing, order.at(i) ?? 0)) : loopsMade(s.symbol) == 0 ? [] : [Loop(x=s.x, y=s.y)]).flat()
-  row with { stitches: seated, loops: loops, base: base, top: max(base + tall, largestOf(seated.map(s => s.y))) }
+  row with { stitches: seated, loops: loops, base: base, top: max(base + tall, highest(seated.map(s => s.y))) }
 // 端から数えた番号が負なら、右どなりはない
 fn postAt(posts: HookStitch[], k: number) -> HookStitch? = k < 0 ? none : posts.at(k)
 fn hungBetween(stitch: HookStitch, before: HookStitch?, after: HookStitch?, level: number) -> HookStitch:
@@ -151,11 +163,12 @@ fn middleOf(steps: number[], first: number, count: number) -> number = ((steps.a
 
 // 同じ所をすくう count 目の、右から order 番め（0から）
 type Mate = { order: number, count: number }
-fn matesOf(posts: HookStitch[]) -> Mate[]:
-  let opens = posts.map((s, k) => k == 0 || !hasSameFeet(posts.at(k - 1), posts.at(k)))
+fn matesOf(posts: HookStitch[]) -> Mate[] = matesIn(posts.map((s, k) => k == 0 || !hasSameFeet(posts.at(k - 1), posts.at(k))))
+// opens は、そこから新しい組が始まるか
+fn matesIn(opens: bool[]) -> Mate[]:
   let firsts = opens.map((o, k) => o ? [k] : []).flat()
   let groups = totalsBefore(opens.map((o, k) => o && k > 0 ? 1 : 0).concat([0])).slice(1)
-  posts.map((s, k) => mateAt(k, firsts.at(groups.at(k) ?? 0) ?? k, firsts.at((groups.at(k) ?? 0) + 1) ?? posts.length))
+  opens.map((o, k) => mateAt(k, firsts.at(groups.at(k) ?? 0) ?? k, firsts.at((groups.at(k) ?? 0) + 1) ?? opens.length))
 fn mateAt(k: number, first: number, next: number) -> Mate = Mate(order=k - first, count=next - first)
 fn hasSameFeet(a: HookStitch?, b: HookStitch?) -> bool = match a { case some(x) => (match b { case some(y) => !x.feet.isEmpty() && x.feet.at(0) == y.feet.at(0) && x.feet.length == y.feet.length, case none => false }), case none => false }
 // それぞれの、そこまでのいちばん大きい数。16個ずつまとめて、前のまとまりのいちばん大きい数を先に求める
@@ -165,10 +178,6 @@ fn highestSoFar(numbers: number[]) -> number[]:
   numbers.map((n, i) => max(before.at(floor(i / 16)) ?? n, highest(numbers.slice(floor(i / 16) * 16, i + 1))))
 fn highest(numbers: number[]) -> number = sortBy(numbers, n => n).at(-1) ?? 0
 
-// 位置を1段だけ求め直す。上の段は下の段の新しい位置から決まるので、上へ1段ずつ進める
-fn settledRow(work: Crochet) -> Crochet = match rowAt(work.rows, work.loose).at(0) {
-  case some(row) => withRow(work, work.loose, rowAt(work.rows, work.loose - 1).map(b => laid(row, b, work.isRound)).at(0) ?? row) with { loose: work.loose + 1 },
-  case none => work,
-}
-fn withRow(work: Crochet, i: number, row: HookRow) -> Crochet = work with { rows: work.rows.slice(0, i).concat([row]).concat(work.rows.slice(i + 1)) }
+// 段 i と、そのすぐ上の段を直した。まだ求め直している途中なら、その分も続けて求め直す
+fn loosened(work: Crochet, i: number) -> Crochet = work with { loose: min(work.loose, i), stale: isSettled(work) ? i + 2 : max(max(work.stale, work.loose + 1), i + 2) }
 fn isSettled(work: Crochet) -> bool = work.loose >= work.rows.length

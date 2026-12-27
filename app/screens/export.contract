@@ -1,10 +1,10 @@
-use { legendName, legendTools } from "../crochet/print.contract"
+use { legendName } from "../crochet/print.contract"
 use { hookName } from "../crochet/symbol.contract"
 use { HookPaper, PrintedHookNumbers, HookGlyph } from "../ui/hook.contract"
 use { hookSheetOf, fitHook } from "../crochet/draw.contract"
 use { Crochet } from "../crochet/fabric.contract"
 use { Board, isOn, isLoose } from "../chart/board.contract"
-use { hookNotices, hookSentence } from "../crochet/words.contract"
+use { hookNotices, hookSentence, hooksUsed } from "../crochet/words.contract"
 use { Fabric } from "../chart/shape.contract"
 use { Canvas, Chart, Work, keptCharts, usedSymbols, Yarn } from "../chart/work.contract"
 use { Form, endingOf, Included, Printed, Drawn } from "../chart/print.contract"
@@ -107,7 +107,7 @@ component HookedPaper(work: Crochet, yarns: Yarn[], numbers: bool, legend: bool,
             PrintedHookNumbers(work=work, sheet=sheet)
       if legend:
         row flex-wrap="wrap" gap="8px 20px" width="100%":
-          for tool in legendTools(work) key=hookName(tool):
+          for tool in hooksUsed(work) key=hookName(tool):
             row gap=8 align-items="center":
               HookGlyph(tool=tool, wide=30, tall=26)
               text legendName(tool) font-size=12 color="ink"

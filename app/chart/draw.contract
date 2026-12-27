@@ -9,6 +9,8 @@ use { Placed, placed, startsOf, workedFrom, workedTo, tornColumns, waitingCells 
 // columns と rows は、編み図全体のマスと段の数。wide と tall は、画面での1マスの幅と高さ
 type Sheet = { columns: number, rows: number, wide: number, tall: number }
 
+// 画面の四角。左上が原点
+type Area = { left: number, top: number, wide: number, tall: number }
 fn sheetOf(fabric: Fabric, ratio: number, zoom: number) -> Sheet = Sheet(columns=fabric.columns, rows=fabric.rows.length, wide=44 * zoom, tall=44 * ratio * zoom)
 // 100%の紙が、width と height に収まる倍率
 fn zoomToFit(fabric: Fabric, ratio: number, width: number, height: number) -> number = min(width / sheetWide(sheetOf(fabric, ratio, 1)), height / sheetTall(sheetOf(fabric, ratio, 1)))

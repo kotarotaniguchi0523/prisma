@@ -1,15 +1,15 @@
-use { hookGlyph } from "../crochet/preview.contract"
+use { Area } from "../chart/draw.contract"
+use { hookGlyph, Ghost } from "../crochet/preview.contract"
 use { Base, Gather, HookSymbol, Into, HookTool, chain, gathered, heightOf, isChain, plain, hookName, hookOf } from "../crochet/symbol.contract"
-use { Counts, Crochet, Ending, HookRow, HookStitch, isPost } from "../crochet/fabric.contract"
-use { HookSheet, hookDotsOf, hookInkOf } from "../crochet/draw.contract"
+use { Counts, Crochet, Ending, HookRow, isPost, rowAt } from "../crochet/fabric.contract"
+use { HookSheet, lineInk, rowDots } from "../crochet/draw.contract"
 use { groupOf } from "../crochet/edit.contract"
 use { hookNoticeWords, hookNoticesAt, hookSentence } from "../crochet/words.contract"
 use { Choice } from "../crochet/touch.contract"
 use { Tint, Yarn } from "../chart/work.contract"
-use { Centered } from "./icons.contract"
-use { Area, Balloon } from "./balloon.contract"
-use { Divider, Floating, IconKey, Pressable, Problem, Stepper } from "./controls.contract"
-use { DockRow, RingKey } from "./palette.contract"
+use { Balloon } from "./balloon.contract"
+use { Divider, IconKey, Problem, Stepper } from "./controls.contract"
+use { DockRow, RingKey, DockKey, Drawer, KeyGroup, NamedKey } from "./palette.contract"
 
 // かぎ針の図の紙と、台に並べる記号と、選んだ目や段のそばに出す台
 
@@ -36,44 +36,79 @@ component HookPaper(work: Crochet, sheet: HookSheet, yarns: Yarn[]):
     box position="relative" width=sheet.wide height=sheet.tall flex-shrink=0 background-color="paper" border-radius=(sheet.isRound ? sheet.wide / 2 : 16):
       for row, i in work.rows key=row.id:
         HookLine(
-          work=work,
           sheet=sheet,
-          i=i,
+          row=row,
+          below=rowAt(work.rows, i - 1),
           tint=(yarns.find(y => y.id == row.yarn)?.tint ?? Tint.Plain)
         )
 
-component HookLine(work: Crochet, sheet: HookSheet, i: number, tint: Tint):
+component HookLine(sheet: HookSheet, row: HookRow, below: HookRow[], tint: Tint):
   view:
     svg style=OverHook(sheet):
-      path d=hookInkOf(sheet, work, i)
+      path d=lineInk(sheet, row, below)
         fill="none"
         stroke=threadOf(tint)
         stroke-width=hookWidth(sheet)
         stroke-linecap="round"
         stroke-linejoin="round"
-      path d=hookDotsOf(sheet, work, i) fill=threadOf(tint)
+      path d=(below.isEmpty() ? "" : rowDots(sheet, row)) fill=threadOf(tint)
 
 // === 記号の絵 ===
 
 component HookGlyph(tool: HookTool, wide: number = 44, tall: number = 38):
-  derive glyph = hookGlyph(tool, wide, tall)
   view:
-    svg width=wide height=tall aria-hidden=true:
-      path d=glyph.ink
+    HookInk(
+      ghost=hookGlyph(tool, wide, tall),
+      wide=wide,
+      tall=tall,
+      color="ink",
+      width=(wide < 40 ? 1 : 1.5)
+    )
+
+// かぎ針の線と点を、1つの色で描く
+component HookInk(ghost: Ghost, wide: number, tall: number, color: string, width: number, opacity: number = 1):
+  view:
+    svg width=wide height=tall aria-hidden=true pointer-events="none":
+      path d=ghost.ink
         fill="none"
-        stroke="ink"
-        stroke-width=(wide < 40 ? 1 : 1.5)
+        stroke=color
+        stroke-opacity=opacity
+        stroke-width=width
         stroke-linecap="round"
         stroke-linejoin="round"
-      path d=glyph.dots fill="ink"
+      path d=ghost.dots fill=color fill-opacity=opacity
 
 component ToolKey(tool: HookTool, chosen: bool, on: action(), place: string = "hook"):
-  inject:
-    tell: action(string)
   view:
-    button aria-label=hookName(tool) aria-pressed=chosen press=on contextmenu=tell(hookName(tool)) testId=`${place}-${hookName(tool)}` width=52 height=48 flex-shrink=0 border-radius=12 background-color=(chosen ? "chosen.wash" : "panel") class=Pressable:
-      Centered():
-        HookGlyph(tool=tool)
+    DockKey(name=hookName(tool), chosen=chosen, on=on, place=place, wide=52):
+      HookGlyph(tool=tool)
+
+// === 始めの数 ===
+
+component FoldStepper(value: number, on: action(number), mark: string = "", types: bool = false):
+  view:
+    Stepper(
+      label="1周に入る模様の数",
+      value=value,
+      least=1,
+      most=48,
+      on=on,
+      id="fold",
+      mark=mark,
+      types=types
+    )
+component StartStepper(isRound: bool, value: number, on: action(number), id: string, mark: string = ""):
+  view:
+    Stepper(
+      label=(isRound ? "輪にする鎖の数。0は糸のわ" : "作り目の鎖の数"),
+      value=value,
+      least=(isRound ? 0 : 1),
+      most=(isRound ? 60 : 300),
+      on=on,
+      id=id,
+      mark=mark,
+      types=true
+    )
 
 // === 台 ===
 
@@ -90,9 +125,8 @@ fn toolGroups() -> ToolGroup[] = [
   ToolGroup(name="すくう所を変える", tools=[intoOf(Base.Single, Into.BackLoop), intoOf(Base.Single, Into.FrontLoop), intoOf(Base.Double, Into.FrontPost), intoOf(Base.Double, Into.BackPost)]),
 ]
 // いつもの6つの後に、図で使っている物と、いま持っている物を足す
-fn toolsAtHand(used: HookStitch[], held: HookTool) -> HookTool[]:
-  let more = used.filter(s => !isChain(s.symbol)).map(s => HookTool(symbol=s.symbol, into=s.into, times=1)).concat([held])
-  let all = everydayTools().concat(more)
+fn toolsAtHand(used: HookTool[], held: HookTool) -> HookTool[]:
+  let all = everydayTools().concat(used).concat([held])
   let names = all.map(t => hookName(t))
   all.filter((t, i) => names.indexOf(hookName(t)) == i)
 // ペン先のまわりに出す8つ
@@ -107,22 +141,14 @@ component ToolRow(tools: HookTool[], held: HookTool, isHeld: bool, on: action(Ho
 component AllTools(held: HookTool, on: action(HookTool)):
   slot
   view:
-    box position="absolute" left=16 right=16 bottom=88 top=72 z-index=3 display="flex" justify-content="center" align-items="flex-end" pointer-events="none":
-      column style=Floating z-index=3 width=680 max-width="100%" max-height="100%" padding=12 gap=6 pointer-events="auto" testId="all-tools":
-        row gap=4 justify-content="center" flex-shrink=0:
-          children
-        box height=1 background-color="rule" flex-shrink=0
-        scroll flex-shrink=1 min-height=0:
-          column gap=8:
-            for group in toolGroups() key=group.name:
-              row flex-wrap="wrap" gap=4 aria-label=group.name role="group":
-                for tool in group.tools key=hookName(tool):
-                  column width=68 gap=0 align-items="center":
-                    ToolKey(tool=tool, chosen=(tool == held), on=on(tool), place="all")
-                    text hookName(tool) font-size=10
-                      color="ink.quiet"
-                      text-align="center"
-                      line-height=1.2
+    Drawer(id="all-tools", wide=680):
+      @keys:
+        children
+      for group in toolGroups() key=group.name:
+        KeyGroup(name=group.name):
+          for tool in group.tools key=hookName(tool):
+            NamedKey(name=hookName(tool), wide=68):
+              ToolKey(tool=tool, chosen=(tool == held), on=on(tool), place="all")
 
 component RingTools(x: number, y: number, held: HookTool, on: action(HookTool)):
   view:
@@ -180,15 +206,7 @@ component HookRowBubble(work: Crochet, sheet: HookSheet, spare: number, i: numbe
           Problem(words=notices.map(n => hookNoticeWords(n)).join(""))
       row gap=2 align-items="center" justify-content="center":
         if i == 0:
-          Stepper(
-            label=(work.isRound ? "輪にする鎖の数。0は糸のわ" : "作り目の鎖の数"),
-            value=start,
-            least=(work.isRound ? 0 : 1),
-            most=300,
-            on=setStart,
-            id="start",
-            types=true
-          )
+          StartStepper(isRound=work.isRound, value=start, on=setStart, id="start")
           Divider()
         IconKey(name="下へ", say="下の段を見る", on=move(i - 1), id="row-below", off=i < 1)
         IconKey(

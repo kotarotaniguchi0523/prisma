@@ -1,6 +1,7 @@
+use { Area } from "../chart/draw.contract"
 use { Base, Into, HookTool, plain, hookName, hookOf } from "../crochet/symbol.contract"
-use { Counts, Crochet, Ending, HookRow, rowAt } from "../crochet/fabric.contract"
-use { HookSheet, Point, pointAt, hookSheetOf, fitHook } from "../crochet/draw.contract"
+use { Counts, Crochet, Ending, HookRow, rowAt, isSettled } from "../crochet/fabric.contract"
+use { HookSheet, Point, pointAt, hookSheetOf, fitHook, pointsIn } from "../crochet/draw.contract"
 use { dyed, erased, hookedInto, inserted, removed, restarted, swapped, withCounts, withEnding, chained, loopCount } from "../crochet/edit.contract"
 use { Choice, spotNear, stitchNear, stitchesIn } from "../crochet/touch.contract"
 use { Ghost, Plan, chosenInk, ghostOf, gripOf, isOver, isTap, planOf, planWords, planned, pullOf, rubbedIn, spanOf, spotsOf, belowOf, standsOf } from "../crochet/preview.contract"
@@ -9,11 +10,11 @@ use { Chart, Work, nextYarn } from "../chart/work.contract"
 use { Board, Page } from "../chart/board.contract"
 use { Viewing } from "../ui/doing.contract"
 use { labelStep, labelled } from "../ui/chart.contract"
-use { Area } from "../ui/balloon.contract"
+
 use { Dock, SketchRow, YarnRow } from "../ui/palette.contract"
-use { AllTools, HookPaper, HookRowBubble, OverHook, RingTools, StitchBubble, ToolRow, hookWidth, toolsAtHand } from "../ui/hook.contract"
-use { Divider, IconKey, Pill, Pressable, Problem, Stepper } from "../ui/controls.contract"
-use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, aroundBottom, aroundTop, aroundWide, numbersIn } from "../ui/frame.contract"
+use { AllTools, HookPaper, HookRowBubble, OverHook, RingTools, StitchBubble, ToolRow, hookWidth, toolsAtHand, FoldStepper, HookInk } from "../ui/hook.contract"
+use { Divider, IconKey, Pill, Pressable } from "../ui/controls.contract"
+use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, aroundBottom, aroundTop, aroundWide, numbersIn, BrokenChart, ChartStart, PenPlace } from "../ui/frame.contract"
 use { Icon } from "../ui/icons.contract"
 use { Troubles } from "../ui/shelf.contract"
 use { pen-canvas } from "local/pen"
@@ -23,9 +24,6 @@ use { pen-canvas } from "local/pen"
 // いま何をしているか。app-state/tools-crochet.sou の「かぎ針の画面」にあたる。row は段の名札
 enum HookDoing = Hooking | Rubbing | Enclosing | Chosen(choice: Choice) | RowSeen(row: number) | Dyeing(yarn: number) | Sketching
 
-fn pointsIn(line: string) -> Point[]:
-  let numbers = numbersIn(line)
-  line == "" ? [] : range(floor(numbers.length / 2)).map(i => Point(x=numbers.at(i * 2) ?? 0, y=numbers.at(i * 2 + 1) ?? 0))
 fn hookZoom(work: Crochet, screen: Screen) -> number = max(0.05, fitHook(work, screen.width - aroundWide() - 24, screen.height - aroundTop() - aroundBottom() - 8))
 // いま線をなぞったら、どうなるか。見本を出す時も、離した時も、ここで決める
 fn linePlan(work: Crochet, sheet: HookSheet, doing: HookDoing, tool: HookTool, points: Point[]) -> Plan = points.isEmpty() ? Plan.Nothing : match doing {
@@ -37,14 +35,17 @@ fn linePlan(work: Crochet, sheet: HookSheet, doing: HookDoing, tool: HookTool, p
 // 選んだ目の上で離しただけなら、何もしない
 fn chosenPlan(work: Crochet, sheet: HookSheet, choice: Choice, tool: HookTool, points: Point[], pull: Plan) -> Plan = pull != Plan.Nothing || isOver(spanOf(work, sheet, choice), points.at(0) ?? Point(x=0, y=0)) ? pull : planOf(work, sheet, tool, points)
 
+// 読んだばかりの図は、いちばん上の段の位置が決まるまで見せない
+fn hasStood(work: Crochet) -> bool = isSettled(work) || work.rows.slice(-1).some(r => !r.loops.isEmpty())
+
 component HookEditor:
   inject:
     board: Board[]
     isBrokenChart: bool
   view:
-    for one in board key=one.chart:
+    for one in board.filter(b => hasStood(b.now.work)) key=one.chart:
       HookChart(page=one.now, undoable=!one.past.isEmpty(), redoable=!one.future.isEmpty())
-    if board.isEmpty():
+    if !board.some(b => hasStood(b.now.work)):
       HookWaiting(isBroken=isBrokenChart)
 
 component HookWaiting(isBroken: bool):
@@ -58,8 +59,7 @@ component HookWaiting(isBroken: bool):
   view:
     box position="relative" width="100%" height="100%":
       if isBroken:
-        box position="absolute" inset=0 display="flex" align-items="center" justify-content="center" testId="broken-chart":
-          Problem(words="この図を読めませんでした。中身は、そのまま残してあります。")
+        BrokenChart()
       TopPills(show=show, undo=nothing, redo=nothing, undoable=false, redoable=false):
         box
 
@@ -102,6 +102,8 @@ component HookChart(page: Page, undoable: bool, redoable: bool):
   derive noticed = hookNotices(fabric)
   derive isSketching = doing == HookDoing.Sketching
   derive isEnclosing = doing == HookDoing.Enclosing
+  // 消す時と色を付ける時は、ペンを止めても囲みに替えない
+  derive isBoxing = isEnclosing || isHolding && match doing { case Rubbing => false, case Dyeing(yarn) => false, case _ => true }
   derive isRubbing = doing == HookDoing.Rubbing
   derive dyeing = match doing { case Dyeing(yarn) => yarn, case _ => 0 }
   derive blank = fabric.rows.length < 2 && !undoable && page.sketch == ""
@@ -114,8 +116,7 @@ component HookChart(page: Page, undoable: bool, redoable: bool):
     dismiss()
     doing = next
   action look(next: HookDoing):
-    dismiss()
-    doing = next
+    start(next)
     countPick()
   action dismiss:
     summoned = []
@@ -186,7 +187,7 @@ component HookChart(page: Page, undoable: bool, redoable: bool):
       if !line.isEmpty() && !isPutAway:
         passLine(line)
   action passLine(line: Point[]):
-    if isHolding || isEnclosing:
+    if isBoxing:
       enclose((isTap(line) ? line.slice(0, 1).map(p => stitchNear(fabric, sheet, p)).flat() : stitchesIn(fabric, sheet, line)).at(0))
     else:
       match doing:
@@ -250,7 +251,7 @@ component HookChart(page: Page, undoable: bool, redoable: bool):
               box style=OverHook(sheet):
                 for line in [pointsIn(stroke)] key=0:
                   svg style=OverHook(sheet):
-                    path d=(isHolding || isEnclosing ? lassoOf(line) : "")
+                    path d=(isBoxing ? lassoOf(line) : "")
                       fill="chosen"
                       fill-opacity=0.12
                       stroke="chosen"
@@ -258,7 +259,7 @@ component HookChart(page: Page, undoable: bool, redoable: bool):
                   if isRubbing:
                     for rubbed in rubbedIn(fabric, sheet, line) key=0:
                       Traced(ghost=chosenInk(fabric, sheet, rubbed), sheet=sheet, color="alert")
-                  for plan in [isHolding || isEnclosing ? Plan.Nothing : linePlan(fabric, sheet, doing, tool, line)] key=0:
+                  for plan in [isBoxing ? Plan.Nothing : linePlan(fabric, sheet, doing, tool, line)] key=0:
                     svg style=OverHook(sheet):
                       path d=spotsOf(fabric, sheet, plan) fill="chosen"
                     for below in belowOf(fabric, plan) key=0:
@@ -273,12 +274,7 @@ component HookChart(page: Page, undoable: bool, redoable: bool):
                     if !isDrawing:
                       FirstLoop(work=fabric, sheet=sheet)
               HookNumbers(work=fabric, sheet=sheet, picked=seenRow(fabric, doing), on=pickRow)
-              box id="chart-start"
-                position="absolute"
-                left=sheet.wide
-                top=sheet.tall
-                width=56
-                height=24
+              ChartStart(left=sheet.wide, top=sheet.tall)
               pen-canvas testId="pen"
                 position="absolute"
                 left=0
@@ -329,13 +325,8 @@ component HookChart(page: Page, undoable: bool, redoable: bool):
                 case _
                   box
         box position="absolute" left=16 top=76 pointer-events="none":
-          for words in [placeWords(fabric, sheet, doing, tool, pointsIn(stroke), isHolding || isEnclosing)].filter(w => w != "") key=0:
-            box height=30 padding="0 12px" border-radius=15 background-color="panel" border-style="solid" border-width=1 border-color="rule" display="flex" align-items="center":
-              text words testId="pen-place"
-                font-size=15
-                color="ink"
-                white-space="nowrap"
-                font-variant-numeric="tabular-nums"
+          for words in [placeWords(fabric, sheet, doing, tool, pointsIn(stroke), isBoxing)].filter(w => w != "") key=0:
+            PenPlace(words=words)
       TopPills(show=show, undo=undo, redo=redo, undoable=undoable, redoable=redoable):
         if !noticed.isEmpty():
           NoticeKey(count=noticed.length, on=showNextNotice)
@@ -349,14 +340,7 @@ component HookChart(page: Page, undoable: bool, redoable: bool):
               chosen=choosesFold
             )
             if choosesFold:
-              Stepper(
-                label="1周に入る模様の数",
-                value=fabric.fold,
-                least=1,
-                most=48,
-                on=setFold,
-                id="fold"
-              )
+              FoldStepper(value=fabric.fold, on=setFold)
         Pill():
           ZoomKeys(zoom=zoom, on=zoomBy, whole=showWhole)
       Dock():
@@ -408,14 +392,8 @@ component HookChart(page: Page, undoable: bool, redoable: bool):
 // 目の線を、上から色で重ねる
 component Traced(ghost: Ghost, sheet: HookSheet, color: string):
   view:
-    svg style=OverHook(sheet) pointer-events="none":
-      path d=ghost.ink
-        fill="none"
-        stroke=color
-        stroke-width=hookWidth(sheet) * 1.8
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      path d=ghost.dots fill=color
+    box style=OverHook(sheet) pointer-events="none":
+      HookInk(ghost=ghost, wide=sheet.wide, tall=sheet.tall, color=color, width=hookWidth(sheet) * 1.8)
 
 fn lassoOf(line: Point[]) -> string = line.length < 2 ? "" : `M${line.map(p => `${p.x} ${p.y}`).join("L")}Z`
 fn placeWords(work: Crochet, sheet: HookSheet, doing: HookDoing, tool: HookTool, line: Point[], boxing: bool) -> string = line.isEmpty() || boxing ? "" : planWords(linePlan(work, sheet, doing, tool, line))
@@ -444,7 +422,7 @@ component ChosenStitches(work: Crochet, sheet: HookSheet, spare: number, choice:
       sheet=sheet,
       spare=spare,
       choice=choice,
-      area=Area(left=span.left, top=span.top, wide=span.wide, tall=span.tall),
+      area=span,
       erase=erase,
       hookInto=hookInto,
       setChain=setChain,
@@ -525,12 +503,14 @@ component FirstLoop(work: Crochet, sheet: HookSheet):
   derive tip = work.isRound ? pointAt(sheet, 0.92, 2) : pointAt(sheet, 4, 2)
   view:
     box style=OverHook(sheet) z-index=1 pointer-events="none" testId="first-stroke" aria-hidden=true:
-      svg style=OverHook(sheet):
-        path d=work.rows.slice(0, 1).map(b => ghostOf(sheet, b, stands).ink).join("")
-          fill="none"
-          stroke="chosen"
-          stroke-opacity=0.4
-          stroke-width=hookWidth(sheet) * 1.2
-          stroke-linecap="round"
+      for below in work.rows.slice(0, 1) key=0:
+        HookInk(
+          ghost=ghostOf(sheet, below, stands),
+          wide=sheet.wide,
+          tall=sheet.tall,
+          color="chosen",
+          width=hookWidth(sheet) * 1.2,
+          opacity=0.4
+        )
       box position="absolute" left=tip.x + 2 top=tip.y - 28:
         Icon(name="下書き", color="chosen")

@@ -1,5 +1,5 @@
-use { Into, backOf, codeOf, isChain, loopsUsed, nameOf, workName, intoCode } from "./symbol.contract"
-use { Crochet, Ending, HookRow, HookStitch, isPost, rowAt, highest } from "./fabric.contract"
+use { Into, backOf, codeOf, nameOf, workName, intoCode, HookTool, hookName } from "./symbol.contract"
+use { Crochet, Ending, HookRow, HookStitch, isPost, rowAt, HookNotice } from "./fabric.contract"
 use { replaces, riserOf } from "./draw.contract"
 use { heightOf } from "./symbol.contract"
 
@@ -47,30 +47,16 @@ fn sentences(work: Crochet) -> string[] = work.rows.map((r, i) => hookSentence(r
 
 // === 注意 ===
 
-// Unfinished は、下の段の目を残したまま、上の段に進んでいる。Loose は、すくう所の足りない目がある
-enum HookNotice = Unfinished(made: number, used: number) | Loose(count: number)
 // i 段めの注意。いちばん上の段は編んでいる途中なので、残っている目のことは言わない
-fn hookNoticesAt(work: Crochet, i: number) -> HookNotice[] = i < 1 ? [] : rowAt(work.rows, i).map(row => rowAt(work.rows, i - 1).map(below => noticesOf(row, below, i + 1 < work.rows.length))).flat().flat()
-fn noticesOf(row: HookRow, below: HookRow, isDone: bool) -> HookNotice[]:
-  let feet = sortBy(row.stitches.map(s => s.feet).flat(), f => f)
-  let total = below.loops.length
-  let loose = row.stitches.filter(s => s.feet.length < loopsUsed(s.symbol)).length
-  let used = feet.isEmpty() ? 0 : (feet.at(-1) ?? 0) - (feet.at(0) ?? 0) + 1
-  // 束にすくう目は、鎖の真ん中の1本だけを覚えているので、端の鎖の残りの半分は数えない
-  let slack = endChain(below, true) + endChain(below, false)
-  // 円では、段の切れ目のすき間が、ほかの目のすき間より広い時だけ、編み残しとみなす
-  let inner = highest(feet.map((f, k) => k == 0 ? 1 : f - (feet.at(k - 1) ?? f)))
-  let isClosed = row.ending != Ending.Turned && !feet.isEmpty() && total - used + 1 <= inner
-  (isDone && !isClosed && total > used + slack ? [HookNotice.Unfinished(total, used)] : []).concat(loose > 0 ? [HookNotice.Loose(loose)] : [])
-fn endChain(row: HookRow, isRight: bool) -> number = sum((isRight ? row.stitches.slice(0, 1) : row.stitches.slice(-1)).filter(s => isChain(s.symbol)).map(s => s.symbol.count))
+fn hookNoticesAt(work: Crochet, i: number) -> HookNotice[] = rowAt(work.rows, i).map(r => r.notices).flat().filter(n => i + 1 < work.rows.length || isAlwaysTold(n))
+fn isAlwaysTold(notice: HookNotice) -> bool = match notice { case Unfinished(made, used) => false, case Loose(count) => true }
 fn hookNoticeWords(notice: HookNotice) -> string = match notice {
   case Unfinished(made, used) => `下の段の${made}目のうち、${used}目までしか編んでいません。`,
   case Loose(count) => `すくう所の足りない目が${count}目あります。`,
 }
 fn hookNotices(work: Crochet) -> number[] = range(work.rows.length).filter(i => !hookNoticesAt(work, i).isEmpty())
 
-// 図に出てくる記号。凡例に使う。鎖は、数が違っても1つにする
-fn hooksUsed(work: Crochet) -> HookStitch[]:
-  let all = work.rows.slice(1).map(r => r.stitches).flat().map(s => isChain(s.symbol) ? s with { symbol: s.symbol with { count: 1 } } : s with { into: s.into == Into.Space || s.into == Into.InRing ? Into.Top : s.into })
-  let sorted = sortBy(all, s => `${heightOf(s.symbol)} ${codeOf(s.symbol)} ${workName(s.symbol, s.into)}`)
-  sorted.filter((s, i) => i == 0 || workName(sorted.at(i - 1)?.symbol ?? s.symbol, sorted.at(i - 1)?.into ?? s.into) != workName(s.symbol, s.into))
+// 図に出てくる記号。凡例に使う
+fn hooksUsed(work: Crochet) -> HookTool[]:
+  let sorted = sortBy(work.rows.map(r => r.kinds).flat(), t => `${heightOf(t.symbol)} ${codeOf(t.symbol)} ${hookName(t)}`)
+  sorted.filter((t, i) => i == 0 || sorted.at(i - 1) != some(t))

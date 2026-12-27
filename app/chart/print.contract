@@ -1,4 +1,4 @@
-use { Paper, withLines, chartTop, edgeOfPaper, numberSize, oneLine, turnedOver, withLegend, withSentences } from "./paper.contract"
+use { Paper, withLines, chartTop, edgeOfPaper, numberSize, oneLine, turnedOver, withLegend, withSentences, drawnLines, isBetterSideways, isNumbered, roomTall, roomWide, wholePage } from "./paper.contract"
 use { HookLayout, Pane, hookLayoutOf, hookLegend, paneBegun, paneEnded, rowOnPaper, stitchesPerRow } from "../crochet/print.contract"
 use { hookSentence } from "../crochet/words.contract"
 use { HookSheet } from "../crochet/draw.contract"
@@ -40,20 +40,17 @@ fn begun(printing: Printing) -> Printing = match printing.charts.at(0) {
 fn gridBegun(printing: Printing, fabric: Fabric) -> Printing:
   let upright = layoutOf(fabric, printing.work.ratio, 595, 842)
   let sideways = layoutOf(fabric, printing.work.ratio, 842, 595)
-  // 紙を横にすると枚数が減るか、大きく描けるなら、横にする
-  let better = sideways.tiles.length < upright.tiles.length || sideways.tiles.length == upright.tiles.length && sideways.sheet.wide > upright.sheet.wide * 1.05 ? sideways : upright
+  let better = isBetterSideways(upright.tiles.length, sideways.tiles.length, upright.sheet.wide, sideways.sheet.wide) ? sideways : upright
   tileBegun(printing with { sheet: better.sheet, tiles: better.tiles, word: 0, paper: printing.paper with { wide: better.wide, tall: better.tall } }, 0)
 
 type Layout = { wide: number, tall: number, sheet: Sheet, tiles: Tile[] }
 // 1枚に収める。1マスの幅が4ミリより小さくなる時だけ、4ミリにして何枚かに分ける（仮決め5）
 fn layoutOf(fabric: Fabric, ratio: number, wide: number, tall: number) -> Layout:
-  let roomWide = wide - edgeOfPaper() * 2 - 56
-  let roomTall = tall - chartTop() - edgeOfPaper() - 20
-  let whole = min(0.6, zoomToFit(fabric, ratio, roomWide, roomTall))
+  let whole = min(0.6, zoomToFit(fabric, ratio, roomWide(wide), roomTall(tall)))
   let sheet = sheetOf(fabric, ratio, max(whole, 11.34 / 44))
   let isWhole = whole * 44 >= 11.34
-  let columns = isWhole ? sheet.columns : min(sheet.columns, floor(roomWide / sheet.wide))
-  let rows = isWhole ? sheet.rows : min(sheet.rows, floor(roomTall / sheet.tall))
+  let columns = isWhole ? sheet.columns : min(sheet.columns, floor(roomWide(wide) / sheet.wide))
+  let rows = isWhole ? sheet.rows : min(sheet.rows, floor(roomTall(tall) / sheet.tall))
   // 編み始めの右下から左へ、それから上へ
   let tiles = range(ceil(sheet.rows / rows)).map(up => range(ceil(sheet.columns / columns)).map(across => Tile(row=up * rows + 1, column=across * columns + 1, rows=min(rows, sheet.rows - up * rows), columns=min(columns, sheet.columns - across * columns)))).flat()
   Layout(wide=wide, tall=tall, sheet=sheet, tiles=tiles)
@@ -132,9 +129,7 @@ fn rowPrinted(printing: Printing, row: Row, tile: Tile, number: number) -> strin
   let grid = [`line\t#c6ccd1\t0.4\t${rowGrid(sheet, row)}`, `line\t#8b959d\t0.6\t${rowTens(sheet, row, number)}`, `fill\t#a93f1b\t${rowTorn(sheet, row)}`]
   let rest = [`line\t#8b959d\t0.4\t${rowRest(sheet, row)}`]
   let ink = [`line\t#1b2024\t${max(0.4, sheet.wide / 22)}\t${rowLines(sheet, row, 0)}`, `fill\t#1b2024\t${rowDots(sheet, row, 0)}`]
-  [atRow(printing, tile, number)].concat(dyed).concat(grid.concat(rest).concat(ink).concat([`line\t#1b2024\t1\t${rowLedges(sheet, row, 0, 0)}`]).filter(l => !l.endsWith("\t")))
-// 数字がとなりと重なるなら、5つごとに出す
-fn isNumbered(hasRoom: bool, number: number) -> bool = hasRoom || number % 5 == 0 || number == 1
+  [atRow(printing, tile, number)].concat(dyed).concat(drawnLines(grid.concat(rest).concat(ink).concat([`line\t#1b2024\t1\t${rowLedges(sheet, row, 0, 0)}`])))
 // 画面の明るい方の色（app.forma）と同じ
 fn colorOf(yarn: Yarn) -> string = match yarn.tint {
   case Plain => "#ffffff",
@@ -153,7 +148,7 @@ fn tileEnded(printing: Printing, fabric: Fabric, tile: Tile) -> Printing:
   let repeats = fabric.repeats.map(r => frameOf(fabric, r).map(b => `line\t#1f4e8c\t1\t${blockBox(sheet, b)}`)).flat()
   let framed = [atChart(printing, tile), `line\t#1b2024\t1\t${outline(sheet, fabric.rows)}`].concat(repeats)
   let bottom = chartTop() + tile.rows * sheet.tall
-  let done = withLines(paper with { y: bottom + 30 }, framed.concat([`clip\t0\t0\t${paper.wide}\t${paper.tall}`, "at\t0\t0"]).concat(printing.included.numbers ? numbersOf(printing, tile, bottom) : []))
+  let done = withLines(paper with { y: bottom + 30 }, framed.concat(wholePage(paper.wide, paper.tall)).concat(printing.included.numbers ? numbersOf(printing, tile, bottom) : []))
   let isLast = printing.tile + 1 >= printing.tiles.length
   isLast ? printing with { tile: printing.tile + 1, paper: printing.included.legend ? withLegend(done, usedSymbols(fabric).map(s => legendItem(s)).concat(fabric.rows.some(r => !r.torn.isEmpty()) ? [tornItem()] : []).concat(fabric.rows.some(r => waiting(r) > 0) ? [waitingItem()] : [])) : done } : tileBegun(printing with { paper: done }, printing.tile + 1)
 fn numbersOf(printing: Printing, tile: Tile, bottom: number) -> string[]:
@@ -167,7 +162,7 @@ fn numbersOf(printing: Printing, tile: Tile, bottom: number) -> string[]:
 fn legendItem(symbol: Symbol) -> string[]:
   let wide = min(16, 48 / cellsWide(symbol))
   let glyph = glyphOf(symbol, 48 - (cellsWide(symbol) - 0.5) * wide, 8, wide / 44)
-  [`line\t#1b2024\t${max(0.5, wide / 22)}\t${glyph.line}`, `fill\t#1b2024\t${glyph.dot}`].filter(l => !l.endsWith("\t")).concat([`text\tstart\t9\t54\t11\t${nameOf(symbol)}`])
+  drawnLines([`line\t#1b2024\t${max(0.5, wide / 22)}\t${glyph.line}`, `fill\t#1b2024\t${glyph.dot}`]).concat([`text\tstart\t9\t54\t11\t${nameOf(symbol)}`])
 fn tornItem() -> string[] = ["fill\t#a93f1b\tM36 2h8l-8 8z", "text\tstart\t9\t54\t11\t端で記号が切れた目"]
 fn waitingItem() -> string[] = ["line\t#8b959d\t0.4\tM32 2h16v12h-16zM32 14L48 2M32 8L40 2M40 14L48 8", "text\tstart\t9\t54\t11\t編まずに休ませる目"]
 fn wordsPrinted(printing: Printing, fabric: Fabric, tries: number) -> Printing:

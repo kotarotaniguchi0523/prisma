@@ -1,7 +1,6 @@
+use { Area } from "../chart/draw.contract"
 use { Floating } from "./controls.contract"
 
-// 図の上で選んだ所。左上が原点
-type Area = { left: number, top: number, wide: number, tall: number }
 
 // 選んだ所のすぐそばに出す、小さな台。選んだ所の上に置き、上に場所がなければ、下に置く。
 // 選んだ所が台より広い時は、右の端にそろえる。段の番号も編み始めも右にあるので、広げて見ていても、図が横へ動かない。
