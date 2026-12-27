@@ -42,7 +42,7 @@ fn icon(name: string) -> string = match name {
   case "数字" => "M9 4L7 20M17 4L15 20M4 9H20M4 15H20",
   case "説明" => "M4 5H9V10H4ZM12 7.500H20M4 14H9V19H4ZM12 16.500H20",
   case "文章" => "M4 6H20M4 11H20M4 16H14",
-  case "印" => "M4 4H20V20H4ZM4 12L12 4M4 20L20 4M12 20L20 12",
+  case "印" => "M4 4H20V20H4ZM9 12A3 3 0 1 0 15 12A3 3 0 1 0 9 12",
   case "戻す" => "M4 12A8 8 0 1 0 7 6M7 2V6H11",
   case _ => "",
 }

@@ -7,7 +7,7 @@ test "一覧から作品を開いて、戻る":
   clock +200
   tap "work-1"
   clock +200
-  expect name "symbols-more" == "ほかの記号と道具。いまは表目"
+  expect name "symbols-more" == "ほかの記号と道具。いまは裏目"
   expect tree has "row-29"
   tap "back"
   expect tree has "new-work"
@@ -196,7 +196,7 @@ test "新しい図は、端の形から始まり、前の図の数字を引き�
   clock +1000
   expect text "steps" == ""
   tap "shape-skip"
-  expect name "symbols-more" == "ほかの記号と道具。いまは表目"
+  expect name "symbols-more" == "ほかの記号と道具。いまは裏目"
 
 test "入れかけの端の数字と倍率は、図を切り替えても一覧に戻っても残る":
   at "/work/2"
@@ -480,3 +480,17 @@ test "共有の画面を出したまま図を直しても、もう1つは作ら�
   tap "done"
   clock +3000
   expect sent sharePaper times == 2
+
+test "白紙の図では、描き方の見本が出て、記号を描いた図では出ない":
+  clock +200
+  tap "new-work"
+  tap "done"
+  clock +1000
+  expect tree missing "first-stroke"
+  tap "shape-skip"
+  expect tree has "first-stroke"
+  tap "tool-range"
+  expect tree missing "first-stroke"
+  tap "back"
+  tap "work-1"
+  expect tree missing "first-stroke"

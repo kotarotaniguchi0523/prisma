@@ -1,3 +1,4 @@
+use { Icon } from "../ui/icons.contract"
 use { Symbol, nameOf } from "../chart/symbol.contract"
 use { Row, noticedRows, noticesAt, noticesOf, numberOf, rowAt } from "../chart/fabric.contract"
 use { At, Block, Edge, Fabric, Side, Step, Stage, withStep } from "../chart/shape.contract"
@@ -32,7 +33,8 @@ component Editor(id: string):
   inject:
     chart: Chart
     forgetFailure: action()
-  state symbol = Symbol.Knit
+  // 図は表目で始まるので、裏目を持たせておく。表目のままだと、なぞっても何も変わらず、描けたかが分からない
+  state symbol = Symbol.Purl
   state recent = firstRecent()
   state lastYarn = 1
   state erasing = false
@@ -367,6 +369,8 @@ component ChartEditor:
                     box style=Over(sheet):
                       for shape in [draggedCut(fabric, drafts.now, cut, trail)] key=0:
                         CutCover(sheet=sheet, right=shape.right, left=shape.left)
+                  if tool == Tool.Symbols && trail.isEmpty() && isBlank(fabric):
+                    FirstStroke(sheet=sheet, fabric=fabric)
                   RowNumbers(sheet=sheet, rows=fabric.rows, picked=pickedRow(doing), on=pickRow)
                   StitchNumbers(sheet=sheet)
                   box id="chart-start"
@@ -652,6 +656,27 @@ component EdgeKey(on: action(), waits: bool, chosen: bool):
           pointer-events="none"
 
 // 囲みの左上の丸。ここから引くと、囲んだ模様がくり返す
+// まだ何も描いていない図か。描き始めたら、描き方の見本はもう出さない
+fn isBlank(fabric: Fabric) -> bool = usedSymbols(fabric).every(s => s == Symbol.Knit || s == Symbol.CastOn)
+
+// 白紙の図に、ペンでなぞった跡の見本を薄く置く。言葉がなくても、どこに何をするかが分かるように。
+// 編む向きと同じに、右から左へ濃くなり、先にペンがある
+component FirstStroke(sheet: Sheet, fabric: Fabric):
+  derive row = max(1, ceil(fabric.rows.length / 2))
+  derive right = max(1, floor(fabric.columns / 2) - 2)
+  view:
+    box style=Over(sheet) z-index=1 pointer-events="none" testId="first-stroke" aria-hidden=true:
+      for nth in range(4) key=nth:
+        box position="absolute"
+          left=leftOf(sheet, right + nth, 1)
+          top=topOf(sheet, row)
+          width=sheet.wide
+          height=sheet.tall
+          background-color="chosen"
+          opacity=0.1 + nth * 0.1
+      box position="absolute" left=leftOf(sheet, right + 3, 1) top=topOf(sheet, row) + sheet.tall / 2 - 26:
+        Icon(name="下書き", color="chosen")
+
 component Handle(x: number, y: number):
   view:
     box position="absolute"

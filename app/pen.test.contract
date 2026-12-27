@@ -453,3 +453,14 @@ test "道具を替えても、図は動かない":
   expect layout "row-3" top == layout before top
   tap "shape-skip"
   expect layout "row-3" top == layout before top
+
+test "白紙の図に最初の線を引くと、見本は消える":
+  clock +200
+  expect tree has "first-stroke"
+  emit "pen" tracing with "159.5,22"
+  expect tree missing "first-stroke"
+  emit "pen" traced with "159.5,22 115.5,22"
+  clock +1000
+  expect tree missing "first-stroke"
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 裏目×2、表目×2"
