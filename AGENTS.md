@@ -62,7 +62,7 @@ Souther の名前（日本語）と Contract の名前（英語）の対応は�
 
 Exact は毎日変わるので、版を固定しています。**固定した版は、この下のコミットだけです。** ほかの文書には書きません。
 
-要る物は、Git、[rustup](https://rustup.rs)、[Bun](https://bun.sh) 1.4.5 以上、C のコンパイラです。確かめる道具は、Python 3 も使います。Rust の版は、Exact の `rust-toolchain.toml` が選びます。
+要る物は、Git、[rustup](https://rustup.rs)、[Bun](https://bun.sh) 1.4.5 以上、C のコンパイラです。確かめる道具は、Python 3 も使います。Rust の版は、Exact の `rust-toolchain.toml` が選びます。仕様を変える時は、設計のモデルのために Java 25 と Souther も要ります（[docs/model/README.md](docs/model/README.md)）。
 
 ```sh
 git clone https://github.com/kotarotaniguchi0523/prisma.git
@@ -93,7 +93,7 @@ tools/check.sh
 | `tools/steps.sh` | 段の途中の増減と、引き返し編みを続けて直す |
 | `python3 tools/steps-random.py 1 40` | でたらめに直しても、注意の案で必ず片づく |
 | `python3 tools/steps-undo.py 1 35` | 減らした所を戻すと、元の図に戻る |
-| `KINDS=plain tools/big.sh 100 100 Edit.FlipAll` | 大きい図で、Exact の上限と時間を見る |
+| `KINDS=plain tools/big.sh 100 100 Edit.FlipAll` | 大きい図で、Exact の上限と時間を見る。`refused` で終わった行がなく、やり直しが0回なら大丈夫 |
 
 ほかにも、時々使う物があります。
 
@@ -105,7 +105,7 @@ tools/check.sh
 
 ## 直す時の決まり
 
-- 不具合は、先に失敗するテストを書いてから直します。計算なら `app/chart/samples.contract` などの `assert`、操作なら `app/app.test.contract`、ペンなら `app/pen.test.contract` に書きます。
+- 不具合は、先に失敗するテストを書いてから直します。計算なら `app/chart/samples.contract` などの `assert`、続けて直す計算なら `tools/steps/app.test.contract`、操作なら `app/app.test.contract`、ペンなら `app/pen.test.contract` に書きます。
 - クラスより関数で書きます。Swift のクラスは、Exact と UIKit が求める所だけに置き、計算はその下の関数に分けます。
 - 点検の規則（SwiftLint、swift-format、`exact check`）はゆるめません。コードを直して指摘を無くします。
 - 直した後は、レビューと整理を、軽微な指摘だけになるまでくり返します。
@@ -118,11 +118,22 @@ tools/check.sh
 | --- | --- |
 | 編み地の規則、道具の動き | `docs/model/`（先に直してコンパイル）、`docs/spec.md` |
 | 画面の置き方、色、ペンの反応 | `docs/design-doc.md`、`docs/screenshots/` |
-| 仮の答えが本当に決まった | `docs/model/app-state/figures/decisions.mjs` にあるモデルのファイルを直し、その一覧、`docs/spec.md`、`docs/design-doc.md` からも外す |
+| 仮の答えが本当に決まった | 下の「仮の答えが決まったら」 |
 | Swift、Mac の手順、残っている不具合 | `MAC.md`、`docs/handover.md` |
 | 規則 | `docs/rules.md`。変えるのは作者だけ |
 | 設計のモデル | `docs/figures/`（作り方は `docs/model/app-state/README.md`） |
 | Exact の版 | この文書の「用意する」、`docs/handover.md` の Exact の不具合、`tools/linux-preview.patch` |
+
+### 仮の答えが決まったら
+
+番号を N とします。番号は使い回しません。
+
+1. `docs/model/app-state/figures/decisions.mjs` で N を探し、`at` と `key` からモデルの場所を知る。
+2. モデルの「未定」のコメントを消し、決まった答えを普通の型、behavior、実例で書く。コンパイルする。
+3. `decisions.mjs` から N を消す。
+4. `docs/spec.md` の一覧から N を消し、「決まったこと」と、欠けた番号の文に足す。`docs/design-doc.md` も、表から消して「決まっていること」へ移す。
+5. `grep -rn "仮決めN" app` で見つかるコードを、決まった答えに合わせてテストを足し、コメントの番号を消す。`docs/handover.md` に同じことが書いてあれば直す。
+6. Linux で図を作り直す。モデルの未定と `decisions.mjs` の過不足は、図を作る時にだけ調べられる。
 
 ## Contract で書く時の落とし穴
 

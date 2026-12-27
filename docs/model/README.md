@@ -11,7 +11,7 @@
 
 ## コンパイルする
 
-Java 25 と、Souther 0.5.1 の `souther.jar` が要ります。手に入れ方は、Souther のリポジトリの README を見てください。
+Java 25 と、Souther 0.5.1 の `souther.jar` が要ります。[0.5.1 の releases](https://github.com/souther-lang/souther/releases/tag/v0.5.1) にあります。
 
 `souther.jar` の場所を渡して、全部を実例ごとコンパイルします。数分かかります。
 

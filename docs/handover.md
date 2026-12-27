@@ -20,7 +20,7 @@
 | 段 | 差し込む、消す、表裏と向き、編み方の文章、引き返し編み、段の途中の増減 |
 | 端 | 「2-1-4」の数字から形を作る、端1目立て、減らす段をペンでずらす |
 | 注意 | 目数が合わない所や切れた記号を知らせ、直した後の絵を2つ並べて選ばせる |
-| 取り消し | 100回まで。変わった段へ図を動かして、少しの間だけ色を付ける |
+| 取り消し | 100回まで。大きい直しが続くと、覚える目の数が6万になる所まで。変わった段へ図を動かして、少しの間だけ色を付ける |
 | 保存 | 直すたびに自動で残す。閉じて開き直しても残る |
 | 書き出し | PDF、画像、SVG。大きい図は何枚かに分ける |
 
@@ -40,7 +40,7 @@ Linux 版の `pen`、`store`、`paper` は、`app/modules/*/linux/lib.rs` の代
 
 | ファイル | 役目 | つまずきそうな所 |
 | --- | --- | --- |
-| `app/modules/pen/ios/Pen.swift` | 編み図に重ねる透明なペンの面。ペンの線、PencilKit の下書き、2本指と3本指、ペンの軸のタップと握り | 継いでいる `LocalPen_PenCanvas` と `Props` は、Exact が `module.contract` から作る名前。外側のスクロールを親の `UIScrollView` として探しているので、Exact の作りが変わると見つからない |
+| `app/modules/pen/ios/Pen.swift` | 編み図に重ねる透明なペンの面。ペンの線、PencilKit の下書き、2本指と3本指、ペンの軸のタップと握り | 継いでいる `LocalPen_PenCanvas` と `Props` は、Exact が `module.contract` から作る名前。外側のスクロールを親の `UIScrollView` として探しているので、Exact の作りが変わると見つからない。416行あるので、SwiftLint がファイルの長さを指摘するかもしれない。その時は分ける |
 | `app/modules/store/ios/Store.swift` | 作品を1つずつファイルに残す。アプリを離れても5秒は書き続ける | Swift 6 の同時実行の点検。ファイルの一番外に置いた `leaving` |
 | `app/modules/paper/ios/Paper.swift` | 紙の指図を PDF、画像、SVG にして、共有の画面を出す | 共有の画面を待つ `withCheckedThrowingContinuation`。いま固定している版の Exact には、これを待つモジュールが `exact dev ios` で落ちることがある不具合があり、後の版で直っている |
 
@@ -98,7 +98,7 @@ Exact のモジュールの書き方は、Exact のフォルダーの `modules/A
 | 困ったこと | 見る所 |
 | --- | --- |
 | `exact` がエラーを出した | `exact explain <エラーの名前>` |
-| `exact test` で、書き方のエラーが急に出た | `exact --version` と、Exact のフォルダーのコミット。版が違うことが多い |
+| `exact test` で、書き方のエラーが急に出た | Exact の版が違うことが多い。`exact --version` では見分けられない。`git -C ../exact rev-parse HEAD` を AGENTS.md のコミットと比べ、違えば入れ直す |
 | `exact verify` や `exact press` が古い画面を答える | `app` で `exact close` を実行してからやり直す |
 | Swift の型の名前が合わない | `app/modules/<名前>/module.contract` と、Exact の `modules/AUTHORING.md` |
 | シミュレータで起動してすぐ落ちる | `exact dev ios` の画面で `l` を押すと、記録が出る |

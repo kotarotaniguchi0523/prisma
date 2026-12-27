@@ -97,3 +97,4 @@ seen=set()
 for m in re.finditer(r'  (\d+-\d+): expected text "(\w+)" to be "[^"]*", got Some\("(.*?)"\)\n.*?\n  actual    (.*?) -> ',o):
     if m[1] in seen: continue
     seen.add(m[1]); print(m[1],m[2],m[3][:420]); print('    ',re.sub(r'press fix; ','',m[4])[:330])
+sys.exit(0 if re.search(r'\d+ tests, 0 failed',o) else 1)

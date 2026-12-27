@@ -93,3 +93,4 @@ o=exact_test(d)
 print(re.findall(r'\d+ tests.*',o)[:1]); 
 if 'refused' in o: print(o[:1200])
 for m in re.finditer(r'  (\d+-\d+-\S+): expected text "(\w+)" to be "[^"]*", got Some\("(.*?)"\)',o): print(m[1],m[2],m[3])
+sys.exit(0 if re.search(r'\d+ tests, 0 failed',o) else 1)

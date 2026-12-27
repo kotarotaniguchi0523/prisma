@@ -90,6 +90,7 @@ axe screenshot --udid <UDID> --output list.png
 axe tap -x 600 -y 400 --udid <UDID>
 axe draw 600,400 800,400 --udid <UDID>   # 線を1本引く
 axe tap -x 600 -y 400 --touches 2 --udid <UDID>
+xcrun simctl ui <UDID> appearance dark    # 暗い画面。戻す時は light
 axe gesture pinch -x 600 -y 400 --radius 60 --scale 2 --udid <UDID>
 ```
 
@@ -116,7 +117,7 @@ exact build ios --sdk device --host-pack ../../ios-host-device --sign-identity <
 
 アプリの ID は `app/app.json` の `app.id` です。プロファイルの ID と合わない時は、`--bundle-id` で渡します。
 
-できたアプリは、Xcode の Devices and Simulators の画面から iPad に入れます。Exact の説明では、この入れ方はまだ実機で確かめられていません。
+できたアプリは `.exact/build/ios/device-signed/` にあります。これを、Xcode の Devices and Simulators の画面から iPad に入れます。Exact の説明では、この入れ方はまだ実機で確かめられていません。
 
 - 指では描けず、ペンだけで描けるか
 - 2本指のタップで取り消し、3本指のタップでやり直せるか（シミュレータでは、指を2本までしか出せない）

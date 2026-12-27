@@ -4,7 +4,7 @@ use { At, Step, Fabric, Repeat, Block, edgeOf, fabricOf, stagesOf } from "./shap
 use { Edit, Job, applied, started, planned, worked, result, insertAbove, removeAt, shapeTo, shapeRefusal, refusalOf } from "./edit.contract"
 use { chartText, chartIn, rowIn, rowText } from "./saved.contract"
 use { symbolChanges } from "./preview.contract"
-use { Canvas, Version, Work, baseYarn, canvasOf, castOnly, chartOf, dyedYarns, edited, newWork, redone, undone } from "./work.contract"
+use { Canvas, Change, Version, Work, baseYarn, canvasOf, castOnly, chartOf, dyedYarns, edited, newWork, recent, redone, undone } from "./work.contract"
 
 // 見本の作品と、見本を使った確かめ。見本の作品は、初めて開いた時だけ一覧に置く
 
@@ -152,6 +152,11 @@ fn drawnOnce() -> Canvas = edited(canvasOf(1, 1, lace22()), Version(fabric=appli
 assert undone(drawnOnce()).now == Version(fabric=lace22(), sketch="")
 assert redone(undone(drawnOnce())).now == drawnOnce().now
 // 1段の直しなら、多くても、直した段とその上の段だけを覚える
+// 取り消せるのは100回まで。覚える目の数が6万を超える分は、すぐ前の1回を残して捨てる
+fn changesOf(count: number, size: number) -> Change[] = range(count).map(i => Change(at=0, count=0, rows=[], size=size, rest=castOnly(1), sketch=""))
+assert recent(changesOf(101, 1)).length == 100
+assert recent(changesOf(3, 30000)).length == 2
+assert recent(changesOf(2, 70000)).length == 1
 assert edited(canvasOf(1, 1, plainFabric(4, 9)), Version(fabric=applied(Edit.Draw([At(row=3, column=1)], Symbol.Purl), plainFabric(4, 9)), sketch="")).past.every(c => c.rows.length > 0 && c.rows.length <= 2)
 
 // === ペンを離す前に見せる形 ===
