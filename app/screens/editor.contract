@@ -1,11 +1,11 @@
 use { Icon } from "../ui/icons.contract"
 use { Symbol, nameOf } from "../chart/symbol.contract"
 use { Row, noticedRows, noticesAt, noticesOf, numberOf, rowAt } from "../chart/fabric.contract"
-use { At, Block, Edge, Fabric, Side, Step, Stage, withStep } from "../chart/shape.contract"
+use { At, Block, Edge, Fabric, Side, Step, Stage, isCut, withStep } from "../chart/shape.contract"
 use { Edit, Shaping, blockOf, insertAbove, removeAt, refusalOf, shapeRefusal, keepsCells } from "../chart/edit.contract"
 use { Band, Canvas, Chart, Work, nextYarn, edited, keptCharts, baseYarn, usedSymbols } from "../chart/work.contract"
 use { Sheet, blockBox, cellsAlong, rowBox, sheetOf, sheetTall, sheetWide, topOf, leftOf, cutRight, cutLeft, zoomToFit } from "../chart/draw.contract"
-use { Doing, Draft, Tool, Viewing, hasHandle, heldIn, turnedTo, isLooking, isTorn, landingOf, Landing, Recent, draftStages, drafted, draggedDraft, emptyDrafts, redrafted, undrafted, toolOf, heldYarn, pickedRow, withStages, cutOf, draggedCut } from "../ui/doing.contract"
+use { Doing, Draft, Tool, Viewing, hasHandle, turnedTo, isLooking, isTorn, landingOf, Landing, Recent, draftStages, drafted, draggedDraft, emptyDrafts, redrafted, undrafted, toolOf, heldYarn, pickedRow, withStages, cutOf, draggedCut } from "../ui/doing.contract"
 use { Remedy, noticeWords, remedies } from "../chart/remedy.contract"
 use { Preview, blockPreview, cellsPreview, dyePreview, landingPreview, symbolPreview } from "../chart/preview.contract"
 use { stitchAt } from "../chart/placement.contract"
@@ -84,6 +84,7 @@ component ChartEditor:
     follow: action(At[])
     trace: action(At[])
     isHolding: bool
+    held: Doing
     isOpen: bool
     setOpen: action(bool)
     countPick: action()
@@ -102,18 +103,16 @@ component ChartEditor:
 
   derive fabric = canvas.now.fabric
   derive doing = viewing.doing
-  derive held = heldIn(viewing)
   derive drafts = viewing.drafts
   derive yarn = heldYarn(held, lastYarn)
   derive noticed = noticedRows(fabric.rows)
-  derive blank = isBlank(fabric)
+  derive blank = canvas.past.isEmpty() && canvas.now.sketch == "" && isBlank(fabric)
   derive whole = wholeZoom(fabric, work.ratio, screen)
   // 開いた時は、記号が読める大きさまでで止める
   derive zoom = viewing.zoom ?? max(0.4, whole)
   derive sheet = sheetOf(fabric, work.ratio, zoom)
-  // いちど切った編み地は、もう一度は切れない。切った所までやり直した時も、端の道具は手放す
-  derive locked = !(fabric.right.drops.isEmpty() && fabric.left.drops.isEmpty())
-  derive tool = locked && toolOf(held) == Tool.EdgeShape ? Tool.Symbols : toolOf(held)
+  derive locked = isCut(fabric)
+  derive tool = toolOf(held)
   derive hasDraft = !locked && !(drafts.now.right.isEmpty() && drafts.now.left.isEmpty())
   derive isDrafting = tool == Tool.EdgeShape
   derive lastDraft = isDrafting ? drafts.past.at(-1) : none
@@ -246,7 +245,8 @@ component ChartEditor:
         case some(landing)
           land(landing)
         case none
-          if isBoxing:
+          // 待っただけで離した時は、囲まずに、そのマスに描く
+          if tool == Tool.Range || isHolding && cells.length > 1:
             turn(Doing.Enclosed(blockOf(cells)))
           else:
             drawWith(cells, at)
@@ -503,7 +503,7 @@ component ChartEditor:
           IconKey(name="閉じる", say="記号に戻る", on=start(Doing.Drawing), id="tool-symbols")
         if hasDraft && tool != Tool.EdgeShape:
           EdgeKey(on=start(Doing.Shaping(Side.Right)), waits=true)
-        if tool != Tool.Sketch && tool != Tool.EdgeShape:
+        if tool == Tool.Symbols || tool == Tool.Range:
           IconKey(
             name="囲む",
             say="囲む",
@@ -652,7 +652,7 @@ component EdgeKey(on: action(), waits: bool):
           pointer-events="none"
 
 // まだ何も描いていない図か。描き始めたら、描き方の見本はもう出さない
-fn isBlank(fabric: Fabric) -> bool = !fabric.rows.isEmpty() && usedSymbols(fabric).every(s => s == Symbol.Knit || s == Symbol.CastOn)
+fn isBlank(fabric: Fabric) -> bool = !fabric.rows.isEmpty() && !isCut(fabric) && usedSymbols(fabric).every(s => s == Symbol.Knit || s == Symbol.CastOn) && fabric.rows.every(r => r.stitches.every(s => s.yarn == 1))
 
 // 白紙の図に、ペンでなぞった跡の見本を薄く置く。言葉がなくても、どこに何をするかが分かるように。
 // 編む向きと同じに、右から左へ濃くなり、先にペンがある

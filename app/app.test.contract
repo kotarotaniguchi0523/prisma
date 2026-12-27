@@ -496,3 +496,48 @@ test "白紙の図では、描き方の見本が出て、記号を描いた図�
   tap "work-1"
   clock +1000
   expect tree missing "first-stroke"
+
+test "記号の全部を広げたまま図を替えたり、一覧へ戻ったりしたら、閉じている":
+  at "/work/1"
+  clock +200
+  tap "symbols-more"
+  expect tree has "all-symbols"
+  tap "chart-2"
+  clock +1000
+  expect tree missing "all-symbols"
+  tap "symbols-more"
+  tap "back"
+  clock +1000
+  tap "new-work"
+  tap "done"
+  clock +1000
+  expect tree missing "all-symbols"
+
+test "新しい作品は、前の作品で選んだ記号を引き継がず、裏目から始まる":
+  at "/work/1"
+  clock +200
+  tap "symbol-表目"
+  tap "back"
+  clock +1000
+  tap "new-work"
+  tap "done"
+  clock +1000
+  tap "shape-skip"
+  expect name "symbols-more" == "ほかの記号と道具。いまは裏目"
+
+test "切った所までやり直したら、端の道具を手放して描ける":
+  clock +200
+  tap "new-work"
+  tap "done"
+  clock +1000
+  tap "step-narrow"
+  tap "shape-decide"
+  clock +1000
+  tap "undo"
+  clock +1000
+  tap "symbols-more"
+  tap "tool-edge"
+  tap "redo"
+  clock +1000
+  expect tree missing "step-narrow"
+  expect tree has "symbol-表目"

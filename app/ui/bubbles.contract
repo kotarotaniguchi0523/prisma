@@ -14,13 +14,15 @@ use { waitingCells } from "../chart/placement.contract"
 // 図と一緒に動くので、目を離さずに押せる
 
 // 選んだ所。block の上に置く。上に場所がなければ、下に置く
+// 選んだ所が台より広い時は、右の端にそろえる。段の番号も編み始めも右にあるので、広げて見ていても、図が横へ動かない。
 // away は、選んだ所と台のあいだ。囲んだ時は、左上の丸をつまめるだけ空ける
 component Bubble(sheet: Sheet, block: Block, wide: number, away: number = 12):
   slot
   derive top = topOf(sheet, block.row + block.rows - 1)
   derive isAbove = top > 48 + away
-  derive middle = leftOf(sheet, block.column, block.columns) + block.columns * sheet.wide / 2
-  derive left = max(-56, min(middle - wide / 2, sheetWide(sheet) + 56 - wide))
+  derive blockLeft = leftOf(sheet, block.column, block.columns)
+  derive slack = block.columns * sheet.wide - wide
+  derive left = max(-56, min(blockLeft + (slack > 0 ? slack : slack / 2), sheetWide(sheet) + 56 - wide))
   view:
     // 台と、選んだ所の端の1段までが見えるように、図を動かす。その段の分は、すき間で取る
     box id="picked"

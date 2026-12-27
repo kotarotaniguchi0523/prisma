@@ -46,7 +46,7 @@ fn isLooking(doing: Doing) -> bool = match doing {
 type Landing = { block: Block, shown: Block, edit: Edit? }
 fn landingOf(doing: Doing, cells: At[], sheet: Sheet) -> Landing[] = match doing {
   case Placing(block, copying) => cells.slice(-1).map(at => landedOn(block, block with { row: at.row, column: at.column }, copying)),
-  case Enclosed(block) => isPulling(block, cells, sheet) ? cells.slice(-1).map(at => pulledTo(block, at)) : isGrabbing(block, cells) ? cells.slice(-1).map(at => landedOn(block, carried(block, cells.at(0) ?? at, at), false)) : [],
+  case Enclosed(block) => isPulling(block, cells, sheet) ? cells.slice(-1).map(at => cells.length < 2 ? Landing(block=block, shown=block, edit=none) : pulledTo(block, at)) : isGrabbing(block, cells) ? cells.slice(-1).map(at => landedOn(block, carried(block, cells.at(0) ?? at, at), false)) : [],
   case _ => [],
 }
 fn landedOn(block: Block, landed: Block, copying: bool) -> Landing = Landing(block=landed, shown=landed, edit=(copying ? some(Edit.Copy(block, cornerOf(landed))) : landed == block ? none : some(Edit.Move(block, cornerOf(landed)))))
@@ -58,7 +58,7 @@ fn handleCells(block: Block, sheet: Sheet) -> Block:
   let columns = min(ceil(24 / sheet.wide), sheet.columns)
   let rows = min(ceil(24 / sheet.tall), sheet.rows)
   Block(row=min(topRowOf(block) + 1, sheet.rows - rows + 1), column=min(lastOf(block) + 1, sheet.columns - columns + 1), rows=rows, columns=columns)
-fn isPulling(block: Block, cells: At[], sheet: Sheet) -> bool = hasHandle(block, sheet) && cells.length > 1 && cells.slice(0, 1).some(c => isInside(handleCells(block, sheet), c))
+fn isPulling(block: Block, cells: At[], sheet: Sheet) -> bool = hasHandle(block, sheet) && cells.slice(0, 1).some(c => isInside(handleCells(block, sheet), c))
 fn isInside(block: Block, at: At) -> bool = isIn(block, at.row) && at.column >= block.column && at.column <= lastOf(block)
 fn pulledTo(block: Block, at: At) -> Landing:
   let across = timesTo(at.column - block.column + 1, block.columns)
@@ -113,8 +113,10 @@ type Viewing = { work: number, chart: number, doing: Doing, held: Doing, drafts:
 fn firstViewing(work: number, chart: number, doing: Doing) -> Viewing = Viewing(work=work, chart=chart, doing=doing, held=doing, drafts=emptyDrafts(), zoom=none, seenRow=0)
 fn heldIn(viewing: Viewing) -> Doing = isLooking(viewing.doing) ? viewing.held : viewing.doing
 fn turnedTo(viewing: Viewing, next: Doing) -> Viewing = viewing with { doing: next, held: heldIn(viewing) }
+// いちど切った編み地は、もう一度は切れない。切った所までやり直した時も、端の道具は手放す
+fn heldOn(viewing: Viewing, isCut: bool) -> Doing = isCut && toolOf(heldIn(viewing)) == Tool.EdgeShape ? Doing.Drawing : heldIn(viewing)
 // 記号や糸を持っている時だけ、待ってから引くと囲む線になる
-fn canHold(viewing: Viewing) -> bool = !isPlacing(viewing.doing) && (match toolOf(heldIn(viewing)) { case Symbols => true, case Yarns => true, case _ => false })
+fn canHold(doing: Doing, held: Doing) -> bool = !isPlacing(doing) && (match toolOf(held) { case Symbols => true, case Yarns => true, case _ => false })
 fn isPlacing(doing: Doing) -> bool = match doing { case Placing(block, copying) => true, case _ => false }
 // 直せなかった時は、移したつもりの所を囲んだままにせず、持っていた道具に戻す
 fn letGo(viewing: Viewing) -> Viewing = hasBlock(viewing.doing) ? viewing with { doing: viewing.held } : viewing
@@ -128,6 +130,9 @@ fn withViewing(views: Viewing[], changed: Viewing) -> Viewing[] = views.filter(v
 assert heldIn(turnedTo(turnedTo(firstViewing(1, 1, Doing.Dyeing(2)), Doing.RowPicked(5)), Doing.Noticed(6))) == Doing.Dyeing(2)
 assert heldIn(turnedTo(turnedTo(firstViewing(1, 1, Doing.Enclosing), Doing.Enclosed(Block(row=1, column=1, rows=2, columns=2))), Doing.RowPicked(5))) == Doing.Enclosing
 
+// 手に持っている記号。work は、それを選んだ作品
+type Hand = { work: number, symbol: Symbol, recent: Recent[] }
+fn firstHand(work: number) -> Hand = Hand(work=work, symbol=Symbol.Purl, recent=firstRecent())
 // ペン先のまわりに出す8つの記号。used は、最後に選んだのが何回めか
 type Recent = { symbol: Symbol, used: number }
 fn firstRecent() -> Recent[] = [Symbol.Knit, Symbol.K2tog, Symbol.YarnOver, Symbol.Ssk, Symbol.Purl, Symbol.Cdd, Symbol.TwistedKnit, Symbol.BindOff].map((s, i) => Recent(symbol=s, used=-1 * i))
