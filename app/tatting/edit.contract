@@ -102,7 +102,12 @@ fn facedAs(work: Tatting, lap: number, after: number, part: Part) -> Part = matc
 fn withDrawing(work: Tatting, drawing: Drawing) -> Tatting:
   let isNew = drawing.lap >= work.laps.length
   let laps = isNew ? work.laps.concat([Lap(fold=work.fold, parts=[drawing.part])]) : work.laps.map((l, i) => i == drawing.lap ? l with { fold: drawing.part.isMiddle ? 1 : l.fold, parts: insertedAfter(l.parts, drawing.part, drawing.after) } : l)
-  allFacing(linkedAll(work with { laps: laps, nextId: work.nextId + 1 }, drawing.links), drawing.lap)
+  let next = work with { laps: laps, nextId: work.nextId + 1 }
+  allFacing(linkedAll(next, drawing.links.map(l => lapOf(next, l.to) > drawing.lap ? inward(next, drawing.lap, l) : [l]).flat()), drawing.lap)
+// 内の周に描き足した物が、外の周のピコに触れた時は、後に作る外の周から向ける
+fn inward(work: Tatting, lap: number, link: Link) -> Link[]:
+  let at = partOf(work, link.part).map(p => tipOf(p, link.place)).at(0) ?? origin()
+  linkAt(work, Knot(lap=lapOf(work, link.to), part=link.to, place=link.toPlace, copy=link.turn, at=at, isPicot=true), Knot(lap=lap, part=link.part, place=link.place, copy=0, at=at, isPicot=true))
 fn insertedAfter(parts: Part[], part: Part, after: number) -> Part[]:
   let i = after == 0 ? parts.length - 1 : parts.map(p => p.id).indexOf(after)
   parts.slice(0, i + 1).concat([part]).concat(parts.slice(i + 1))
@@ -191,15 +196,17 @@ fn withFold(work: Tatting, lap: number, fold: number) -> Tatting:
   let start = was.parts.at(0)?.start ?? origin()
   let ends = [1, -1].map(way => Moved(from=shifted(shiftOf(work, was, way), start), to=shifted(shiftOf(next, lapAt(next, lap), way), start)))
   work.isRound ? next with { laps: next.laps.map((l, i) => i == lap ? l with { parts: l.parts.map(p => p.isRing ? p : ends.filter(m => apart(p.end, m.from) < 0.4).slice(0, 1).map(m => seated(stretched(p, p.start, m.to))).at(0) ?? p) } : l) } : next
-// 両の端を動かす。ふくらみは、端から端までの長さに合わせて伸び縮みする
+// 両の端を動かす。ふくらみは、端から端までの長さに合わせて伸び縮みする。
+// 両の端がほとんど重なる時は、比べる長さがないので、ふくらみの場所だけをずらす。元の所へ戻せば、元の形に戻る
 fn stretched(part: Part, start: Point, end: Point) -> Part:
   let was = Point(x=part.end.x - part.start.x, y=part.end.y - part.start.y)
   let now = Point(x=end.x - start.x, y=end.y - start.y)
-  let size = max(0.01, was.x * was.x + was.y * was.y)
+  let size = was.x * was.x + was.y * was.y
   let off = Point(x=part.middle.x - part.start.x, y=part.middle.y - part.start.y)
-  let along = (off.x * was.x + off.y * was.y) / size
-  let side = (off.y * was.x - off.x * was.y) / size
-  part with { start: start, end: end, middle: Point(x=start.x + now.x * along - now.y * side, y=start.y + now.y * along + now.x * side) }
+  let along = (off.x * was.x + off.y * was.y) / max(0.01, size)
+  let side = (off.y * was.x - off.x * was.y) / max(0.01, size)
+  let isShort = min(size, now.x * now.x + now.y * now.y) < 2
+  part with { start: start, end: end, middle: isShort ? Point(x=part.middle.x + (start.x - part.start.x + end.x - part.end.x) / 2, y=part.middle.y + (start.y - part.start.y + end.y - part.end.y) / 2) : Point(x=start.x + now.x * along - now.y * side, y=start.y + now.y * along + now.x * side) }
 fn withNextLap(work: Tatting) -> Tatting = lapAt(work, outerLap(work)).parts.isEmpty() ? work : work with { laps: work.laps.concat([Lap(fold=work.fold, parts=[])]) }
 
 // === 動かす ===
@@ -220,8 +227,9 @@ fn endsMoved(before: Tatting, after: Tatting, lap: number, ids: number[]) -> Mov
   let was = lapAt(before, lap)
   let now = lapAt(after, lap)
   let moves = was.parts.map((p, i) => ids.includes(p.id) ? endsOf(p, now.parts.at(i) ?? p) : []).flat()
-  [-1, 0, 1].map(c => movedCopies(moves, shiftOf(before, was, c), shiftOf(after, now, c))).flat()
-fn movedCopies(moves: Moved[], was: Shift, now: Shift) -> Moved[] = moves.map(m => Moved(from=shifted(was, m.from), to=shifted(now, m.to)))
+  [-1, 0, 1].map(c => movedCopies(moves, shiftOf(before, was, c))).flat()
+// 平らな図の模様の間は、動かす前のまま。端が付いてくるので、動かした後も同じになる
+fn movedCopies(moves: Moved[], s: Shift) -> Moved[] = moves.map(m => Moved(from=shifted(s, m.from), to=shifted(s, m.to)))
 fn endsOf(was: Part, now: Part) -> Moved[] = [Moved(from=was.start, to=now.start), Moved(from=was.end, to=now.end)]
 fn followedChain(part: Part, ends: Moved[]) -> Part:
   let start = ends.find(m => apart(m.from, part.start) < 0.3)?.to ?? part.start

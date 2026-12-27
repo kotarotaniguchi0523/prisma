@@ -155,7 +155,9 @@ fn isClosed(work: Tatting, lap: Lap) -> bool = wayRound(work, lap) != 0
 // 1周を閉じた向き。左回りなら1、右回りなら -1、まだ閉じていなければ0
 fn wayRound(work: Tatting, lap: Lap) -> number = match lap.parts.at(0) {
   case none => 0,
-  case some(first) => first.isMiddle ? 1 : lap.parts.slice(-1).map(last => last.isRing || !work.isRound ? 0 : [1, -1].find(way => apart(last.end, shifted(shiftOf(work, lap, way), first.start)) < 0.4) ?? 0).at(0) ?? 0,
+  case some(first) => first.isMiddle ? 1 : !work.isRound ? 0 : [1, -1].find(way => reaches(lap, shifted(shiftOf(work, lap, way), first.start))) ?? 0,
 }
+// どれかのチェインが、p まで届いているか。作る順を替えた後は、最後の物とは限らない
+fn reaches(lap: Lap, p: Point) -> bool = lap.parts.some(q => !q.isRing && apart(q.end, p) < 0.4)
 // 周の模様の数。真ん中のリングは1つだけなので、次に始める周の数を答える
 fn foldIn(work: Tatting, lap: number) -> number = lapAt(work, lap).parts.some(p => p.isMiddle) ? work.fold : lapAt(work, lap).fold

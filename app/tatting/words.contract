@@ -1,7 +1,7 @@
 use { LaceMark } from "./draw.contract"
 use { Lap, Part, PicotSize, Tatting, lapAt, lapOf, partsOf, Link, ending } from "./lace.contract"
 use { LacePlan } from "./preview.contract"
-use { landing } from "./touch.contract"
+use { landing, hasLonely } from "./touch.contract"
 
 // タティングの言葉。読み上げ、書き出す文章、注意に使う
 
@@ -46,7 +46,7 @@ fn misses(work: Tatting, link: Link) -> bool:
   let lap = lapOf(work, link.part)
   let fold = lapAt(work, lap).fold
   let isSame = lapOf(work, link.to) == lap
-  isSame && work.isRound ? false : isSame ? max(link.turn, -1 * link.turn) >= fold : work.isRound ? range(fold).some(c => landing(work, link, c).isEmpty()) : range(fold).every(c => landing(work, link, c).isEmpty())
+  isSame && work.isRound ? false : isSame ? max(link.turn, -1 * link.turn) >= fold : work.isRound ? hasLonely(work, link) : range(fold).every(c => landing(work, link, c).isEmpty())
 fn laceNoticeWords(notice: LaceNotice) -> string = match notice { case Unmet => "つなぐ相手のない模様があります。", case Forgotten => "つなぐピコが、どこにもつながっていません。" }
 fn undecided(work: Tatting) -> number = sum(partsOf(work).map(p => p.counts.filter(c => c <= 0).length))
 

@@ -1,8 +1,8 @@
 use { Point, Ghost, Plane } from "../chart/line.contract"
-use { Knot, knotsOf, laceBodies, landing, partNear, partsWithin, copyOf } from "./touch.contract"
+use { Knot, knotsOf, laceBodies, landing, partNear, partsWithin, copyOf, OnLine } from "./touch.contract"
 use { counted, drawnFrom, linkOf, linkedAll, reordered, slidParts, withDrawing, withPicot, withoutParts, withoutPicot, swappedKind, facing, homed, linkFrom, withFold } from "./edit.contract"
 use { PicotSize, Tatting, isClosed, lapAt, partOf, partsOf, tattingOf, tipOf, pitchOf, Link, foldIn, wayRound } from "./lace.contract"
-use { LacePlan, Reach, lacePlanOf } from "./preview.contract"
+use { LacePlan, Reach, lacePlanOf, withPicotOn } from "./preview.contract"
 use { laceSheetOf, onPaper, laceInk } from "./draw.contract"
 use { laceIn, laceText } from "./saved.contract"
 use { laceNotices, laceSentences } from "./words.contract"
@@ -170,3 +170,17 @@ assert facing(toNext(0), [1, 2], 1) == toNext(0)
 
 // 根元や端でつないだ所も、文章に出る
 assert laceSentences(readSample("tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 9,9 n f 1\nlap 4\nring 0,12 0,18 0,12 4 9 - f 1\nlink 2 0 1 1 0")).slice(-1) == ["リング：つなぐ、9目。"]
+
+// === 選んで直す時 ===
+
+// 平らな図でリングを動かしても、模様の間は変わらない
+fn liftedEdge() -> Tatting = slidParts(sampleEdge(), [1], p(0, 1))
+assert pitchOf(lapAt(liftedEdge(), 0)) == p(6, 0)
+assert partsOf(liftedEdge()).map(q => [tenths(q.start), tenths(q.end)]) == [[[0, 1], [0, 1]], [[0, 1], [6, 1]]]
+// 作る順を替えても、1周は閉じたまま
+assert isClosed(reordered(sampleFlower(), 1, 1), lapAt(reordered(sampleFlower(), 1, 1), 0))
+// 内の周に付けたピコが外の周のピコに触れると、見本のとおりにつながる。後に作る外の周から向ける
+fn nested() -> Tatting = readSample("tatting\tround\t4\t\nlap 4\nring 0,2 0,6 0,2 3 9 - f 1\nlap 4\nring 0,14 0,8.6 0,14 3 9,9 n f 1")
+fn innerPicot() -> OnLine = OnLine(part=1, copy=0, run=0, share=0.5, away=0)
+assert planName(planFor(nested(), [p(0, 6)])) == "picot 1 0"
+assert withPicotOn(nested(), innerPicot(), knotsOf(nested()).filter(k => k.part == 2 && k.place == 1 && k.copy == 0), PicotSize.Normal).links.map(l => [l.part, l.place, l.to, l.toPlace, l.turn]) == [[2, 1, 1, 1, 0]]

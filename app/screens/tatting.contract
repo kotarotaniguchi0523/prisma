@@ -1,4 +1,4 @@
-use { Plane, Point, pointsIn } from "../chart/line.contract"
+use { Plane, Point, pointsIn, isTap } from "../chart/line.contract"
 use { Work, nextYarn } from "../chart/work.contract"
 use { Page } from "../chart/board.contract"
 use { Figure } from "../chart/figure.contract"
@@ -138,7 +138,7 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
         passLine(line)
   action passLine(line: Point[]):
     if isBoxing:
-      enclose((line.length < 4 ? partNear(lace, reach.bodies, offPaper(sheet, line.at(0) ?? Point(x=0, y=0))) : partsWithin(lace, reach.bodies, line.map(p => offPaper(sheet, p)))).at(0))
+      enclose((isTap(line) ? partNear(lace, reach.bodies, offPaper(sheet, line.at(0) ?? Point(x=0, y=0))) : partsWithin(lace, reach.bodies, line.map(p => offPaper(sheet, p)))).at(0))
     else:
       match doing:
         case LaceRubbing

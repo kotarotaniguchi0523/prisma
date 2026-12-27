@@ -61,7 +61,7 @@
 
 `app/crochet/` も同じように積み重なっています。`symbol`（記号とすくう所）、`fabric`（目と段、位置）、`settle`（直した段から上を求め直す）、`draw`（線）、`edit`（直し）、`touch`（ペン先が指す所）、`preview`（なぞった線が何をするか、置く前の見本）、`words`（文章と注意）、`saved`（保存の書き方）、`print`（紙）、`gallery`（見本の作品）の順です。
 
-`app/tatting/` は、`lace`（リングとチェイン、周、曲線）、`touch`（ペン先が指す所）、`edit`（直し）、`preview`（なぞった線が何をするか）、`draw`（線と紙）、`words`（文章と注意）、`saved`（保存の書き方）、`print`（紙）、`gallery`（見本の作品）の順です。目も段も持たないので、`app/chart/` から使うのは、点と線の計算（`line`）、紙、作品の持ち方だけです。
+`app/tatting/` は、`lace`（リングとチェイン、周、曲線）、`touch`（ペン先が指す所）、`edit`（直し）、`draw`（線と紙）、`preview`（なぞった線が何をするか）、`words`（文章と注意）、`saved`（保存の書き方）、`print`（紙）、`gallery`（見本の作品）の順です。`samples` は、計算の `assert` です。目も段も持たないので、`app/chart/` から使うのは、点と線の計算（`line`）、紙、作品の持ち方だけです。
 
 マス目のない図は、`app/chart/board.contract` の `Board` が、開いている間の形と取り消しを持ちます。棒針の図は `work.contract` の `Canvas` です。
 

@@ -80,9 +80,20 @@ fn landing(work: Tatting, link: Link, copy: number) -> Point[]:
   let isEven = from == to || work.isRound && lap.fold == fold
   let at = link.turn + (isEven ? copy : 0)
   let tips = isEven && !work.isRound && (at < 0 || at >= lap.fold) ? [] : partOf(work, link.to).map(p => shifted(shiftOf(work, lap, at), tipOf(p, link.toPlace)))
-  isEven || copy == 0 ? tips : tips.map(t => meeting(work, lap, shifted(shiftOf(work, lapAt(work, from), copy), t))).flat()
-// 模様の数が違う周では、回した所にある点を探す
-fn meeting(work: Tatting, lap: Lap, p: Point) -> Point[] = sortBy(lap.parts.map(part => placesOf(part).map(n => tipOf(part, n))).flat().map(t => shifted(shiftOf(work, lap, copyToward(work, lap, t, p)), t)).filter(t => apart(t, p) < 0.7), t => apart(t, p)).slice(0, 1)
+  isEven || copy == 0 ? tips : tips.map(t => meeting(work, lap, partners(work, lap, t), shifted(shiftOf(work, lapAt(work, from), copy), t))).flat()
+// 模様の数が違う周では、回した所にある点を探す。tips は、1つめの模様の、つながるかもしれない点
+fn meeting(work: Tatting, lap: Lap, tips: Point[], p: Point) -> Point[] = sortBy(tips.map(t => shifted(shiftOf(work, lap, copyToward(work, lap, t, p)), t)).filter(t => apart(t, p) < 0.7), t => apart(t, p)).slice(0, 1)
+// 回しても、中心からの離れは変わらない。同じくらい離れた点だけを残す
+fn partners(work: Tatting, lap: Lap, p: Point) -> Point[]:
+  let far = apart(Point(x=0, y=0), p)
+  lap.parts.map(part => placesOf(part).map(n => tipOf(part, n))).flat().filter(t => !work.isRound || max(apart(Point(x=0, y=0), t) - far, far - apart(Point(x=0, y=0), t)) < 0.7)
+// 相手のない模様があるか。円の図の、模様の数が違う周へのつなぎに使う
+fn hasLonely(work: Tatting, link: Link) -> bool:
+  let from = lapAt(work, lapOf(work, link.part))
+  let lap = lapAt(work, lapOf(work, link.to))
+  let first = landing(work, link, 0)
+  let tips = first.map(p => partners(work, lap, p)).flat()
+  from.fold != lap.fold && first.some(p => range(from.fold).some(c => meeting(work, lap, tips, shifted(shiftOf(work, from, c), p)).isEmpty()))
 // 1つめの模様の点 t は、何番めの模様で p にいちばん近づくか。1つずつ試さずに、角度か間隔から求める
 fn copyToward(work: Tatting, lap: Lap, t: Point, p: Point) -> number:
   let pitch = pitchOf(lap)
