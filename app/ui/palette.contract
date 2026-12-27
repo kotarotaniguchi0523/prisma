@@ -222,8 +222,8 @@ component ShapeRow(side: Side, stages: Stage[], drops: Drop[], keep: number, pic
         )
       if problem != "":
         text problem font-size=13 color="alert" text-align="center" role="status" testId="problem"
-      // 減らす段は図に見えているので、読み上げにだけ使う
-      box position="absolute" width=1 height=1 overflow="hidden" opacity=0:
+      // 減らす段は図に見えているので、読み上げにだけ使う。すっかり透明にすると、iPad は読み上げない
+      box position="absolute" width=1 height=1 overflow="hidden" opacity=0.02:
         text dropWords(drops) testId="drops" font-size=10
 
 fn dropWords(drops: Drop[]) -> string = drops.length <= 12 ? `${drops.map(d => `${d.row}`).join("、")}段めで減らします。` : `${drops.at(0)?.row ?? 0}段めから${drops.at(-1)?.row ?? 0}段めまでに、${drops.length}回減らします。`

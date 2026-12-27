@@ -464,3 +464,63 @@ test "白紙の図に最初の線を引くと、見本は消える":
   expect tree missing "first-stroke"
   tap "row-3"
   expect text "sentence" == "3段め（表を見て）: 裏目×2、表目×2"
+
+test "丸を少しだけ引いて離しても、図は変わらない":
+  clock +200
+  tap "tool-range"
+  emit "pen" traced with "159.5,88 115.5,88"
+  emit "pen" traced with "71.5,55 115.5,55"
+  clock +1000
+  expect disabled "undo"
+  expect name "block-close" == "2 × 1を選ぶのをやめる"
+
+test "左の端まで囲んでも、上へくり返せる":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" traced with "159.5,55"
+  clock +1000
+  tap "tool-range"
+  emit "pen" traced with "159.5,55 27.5,55"
+  // 図の外にはペンが届かないので、丸は内側にある
+  emit "pen" traced with "27.5,22 71.5,22"
+  clock +1000
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 裏目、表目×3"
+
+test "直している間に丸を引いたら、待つように知らせて、くり返さない":
+  clock +200
+  tap "tool-range"
+  emit "pen" traced with "159.5,55 115.5,55"
+  emit "pen" traced with "159.5,55 115.5,55"
+  emit "pen" traced with "27.5,22 71.5,22"
+  expect text "problem" == "前の直しが終わるまで、少し待ってください。"
+
+test "囲みを1つ作った後も、待ってから引けば、もう1つ囲める":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" tracing with "159.5,88"
+  clock +600
+  emit "pen" traced with "159.5,88 115.5,88"
+  emit "pen" tracing with "159.5,22"
+  clock +600
+  emit "pen" traced with "159.5,22 71.5,22"
+  expect name "block-close" == "3 × 1を選ぶのをやめる"
+  expect disabled "undo"
+  tap "block-close"
+  expect name "symbols-more" == "ほかの記号と道具。いまは裏目"
+  emit "pen" traced with "159.5,22"
+  clock +1000
+  expect enabled "undo"
+
+test "1マスだけの囲みは、ボタンで動かせる":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" traced with "159.5,22"
+  clock +1000
+  tap "tool-range"
+  emit "pen" traced with "159.5,22"
+  tap "block-move"
+  emit "pen" traced with "71.5,22"
+  clock +1000
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 表目×2、裏目、表目"

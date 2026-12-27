@@ -1,7 +1,7 @@
 use { Symbol, nameOf } from "../chart/symbol.contract"
 use { Row, Notice, sentenceOf } from "../chart/fabric.contract"
 use { Block, Fabric, At } from "../chart/shape.contract"
-use { Sheet, topOf, leftOf, sheetWide } from "../chart/draw.contract"
+use { Sheet, topOf, leftOf, sheetTall, sheetWide } from "../chart/draw.contract"
 use { Remedy, noticeWords } from "../chart/remedy.contract"
 use { Doing } from "./doing.contract"
 use { Glyph } from "./palette.contract"
@@ -22,7 +22,21 @@ component Bubble(sheet: Sheet, block: Block, wide: number, away: number = 12):
   derive middle = leftOf(sheet, block.column, block.columns) + block.columns * sheet.wide / 2
   derive left = max(-56, min(middle - wide / 2, sheetWide(sheet) + 56 - wide))
   view:
-    box id="picked" testId="bubble" z-index=2 position="absolute" left=left top=(isAbove ? -120 : topOf(sheet, block.row) + sheet.tall + 12) width=wide height=(isAbove ? top + 120 - away : 200) display="flex" flex-direction="column" align-items="center" justify-content=(isAbove ? "flex-end" : "flex-start") pointer-events="none":
+    // 台と、選んだ所の端の1段までが見えるように、図を動かす。その段の分は、すき間で取る
+    box id="picked"
+      testId="bubble"
+      z-index=2
+      position="absolute"
+      left=left
+      top=(isAbove ? "auto" : `${topOf(sheet, block.row)}px`)
+      bottom=(isAbove ? `${sheetTall(sheet) - top - sheet.tall}px` : "auto")
+      width=wide
+      padding-bottom=(isAbove ? sheet.tall + away : 0)
+      padding-top=(isAbove ? 0 : sheet.tall + 12)
+      display="flex"
+      flex-direction="column"
+      align-items="center"
+      pointer-events="none"
       column style=Floating max-width=wide padding=5 gap=6 pointer-events="auto":
         children
 
@@ -42,6 +56,7 @@ component BlockBubble(sheet: Sheet, fabric: Fabric, block: Block, unplaced: stri
     isRepeating = !isRepeating
   derive hasWaiting = fabric.rows.slice(block.row - 1, block.row - 1 + block.rows).some(r => waitingCells(r).some(c => c >= block.column && c < block.column + block.columns))
   derive tooMany = refusalOf(fabric, Edit.RepeatBlock(block, across, up))
+  derive unflippable = refusalOf(fabric, Edit.FlipBlock(block))
   action flip:
     apply(Edit.FlipBlock(block), Doing.Enclosed(block))
   action restCells:
@@ -55,6 +70,9 @@ component BlockBubble(sheet: Sheet, fabric: Fabric, block: Block, unplaced: stri
   view:
     Bubble(sheet=sheet, block=block, wide=360, away=28):
       row gap=2 align-items="center" justify-content="center":
+        // 1マスだけの囲みは、引いて動かせない
+        if block.rows * block.columns == 1:
+          IconKey(name="動かす", say="動かす", on=go(Doing.Placing(block, false)), id="block-move")
         IconKey(name="写す", say="写す", on=go(Doing.Placing(block, true)), id="block-copy")
         IconKey(
           name="くり返す",
@@ -65,10 +83,10 @@ component BlockBubble(sheet: Sheet, fabric: Fabric, block: Block, unplaced: stri
         )
         IconKey(
           name="反転",
-          say="左右を反転する",
+          say=`左右を反転する。${unflippable}`,
           on=flip,
           id="block-flip",
-          off=(refusalOf(fabric, Edit.FlipBlock(block)) != "")
+          off=(unflippable != "")
         )
         IconKey(
           name="残す",
@@ -118,12 +136,12 @@ component Reason(words: string):
       testId="problem"
 
 // 写す先を選んでいる間
-component PlaceBubble(sheet: Sheet, block: Block, cancel: action(), problem: string):
+component PlaceBubble(sheet: Sheet, block: Block, copying: bool, cancel: action(), problem: string):
   view:
     Bubble(sheet=sheet, block=block, wide=300):
       row gap=6 align-items="center" justify-content="center" testId="placing":
-        Icon(name="写す", color="chosen")
-        IconKey(name="閉じる", say="写すのをやめる", on=cancel, id="place-cancel")
+        Icon(name=(copying ? "写す" : "動かす"), color="chosen")
+        IconKey(name="閉じる", say=(copying ? "写すのをやめる" : "動かすのをやめる"), on=cancel, id="place-cancel")
       if problem != "":
         Reason(words=problem)
 

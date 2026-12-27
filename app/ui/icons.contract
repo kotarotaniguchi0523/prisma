@@ -19,6 +19,7 @@ fn icon(name: string) -> string = match name {
   case "しまう" => "M6 10L12 16L18 10",
   case "閉じる" => "M7 7L17 17M17 7L7 17",
   case "決める" => "M5 13L10 18L19 7",
+  case "動かす" => "M12 3V21M3 12H21M9 6L12 3L15 6M9 18L12 21L15 18M6 9L3 12L6 15M18 9L21 12L18 15",
   case "写す" => "M9 9H20V20H9ZM15 9V4H4V15H9",
   case "反転" => "M12 3V21M9 7L3 17H9ZM15 7L21 17H15Z",
   case "くり返す" => "M12 12H20V20H12ZM8 16H3M6 13L3 16L6 19M16 8V3M13 6L16 3L19 6",

@@ -7,7 +7,7 @@ use { Form, endingOf, Included, Printed, Printing, hasPrinted, printedOn, printi
 use { workText } from "./chart/saved.contract"
 use { Reading, Writing, allSaved, asked, canvasRead, filesIn, hasRead, hasWritten, isBroken, isWritable, isWritten, isReadable, notSent, readOn, readingOf, sending, sent, unread, unwritten, withWritten, withoutExpired, withoutRemovals, workFile, worksIn, writingOf, wroteOn } from "./chart/library.contract"
 use { Shelf } from "./ui/shelf.contract"
-use { Doing, Viewing, firstViewing, canHold, pickedKey, withViewing, withoutRow, released } from "./ui/doing.contract"
+use { Doing, Viewing, firstViewing, canHold, pickedKey, withViewing, withoutRow, letGo } from "./ui/doing.contract"
 use { loadFiles, saveFile, removeFile } from "local/store"
 use { sharePaper } from "local/paper"
 use { WorkList } from "./screens/list.contract"
@@ -192,8 +192,7 @@ component App:
     tries = untried()
     working = none
     waiting = []
-    // 移したつもりの所を、囲んだままにしない
-    views = views.map(v => v with { doing: released(v.doing), held: released(v.held) })
+    views = views.map(v => letGo(v))
     stopStroke()
   action stopStroke:
     follow([])
@@ -430,7 +429,7 @@ component App:
     after(1, showTurned)
   task dimSoon when isChartInFront && !turnedBack.isEmpty() key=turnedBack.at(0)?.nth ?? 0:
     after(600, forgetTurned)
-  task holdSoon when isTracing && trail.length == 1 && canHold(viewing.doing) key=trail.map(at => `${at.row} ${at.column}`).join(""):
+  task holdSoon when isTracing && trail.length == 1 && canHold(viewing) key=trail.map(at => `${at.row} ${at.column}`).join(""):
     after(450, hold)
   task hushSoon when told != "" key=told:
     after(1800, hush)

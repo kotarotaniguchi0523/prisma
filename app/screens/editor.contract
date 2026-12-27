@@ -2,10 +2,10 @@ use { Icon } from "../ui/icons.contract"
 use { Symbol, nameOf } from "../chart/symbol.contract"
 use { Row, noticedRows, noticesAt, noticesOf, numberOf, rowAt } from "../chart/fabric.contract"
 use { At, Block, Edge, Fabric, Side, Step, Stage, withStep } from "../chart/shape.contract"
-use { Edit, Shaping, blockOf, insertAbove, removeAt, refusalOf, shapeRefusal } from "../chart/edit.contract"
+use { Edit, Shaping, blockOf, insertAbove, removeAt, refusalOf, shapeRefusal, keepsCells } from "../chart/edit.contract"
 use { Band, Canvas, Chart, Work, nextYarn, edited, keptCharts, baseYarn, usedSymbols } from "../chart/work.contract"
 use { Sheet, blockBox, cellsAlong, rowBox, sheetOf, sheetTall, sheetWide, topOf, leftOf, cutRight, cutLeft, zoomToFit } from "../chart/draw.contract"
-use { Doing, Draft, Tool, Viewing, heldIn, turnedTo, released, isTorn, landingOf, Landing, Recent, draftStages, drafted, draggedDraft, emptyDrafts, redrafted, undrafted, firstRecent, withRecent, toolOf, heldYarn, pickedRow, withStages, cutOf, draggedCut } from "../ui/doing.contract"
+use { Doing, Draft, Tool, Viewing, hasHandle, heldIn, turnedTo, released, isTorn, landingOf, Landing, Recent, draftStages, drafted, draggedDraft, emptyDrafts, redrafted, undrafted, firstRecent, withRecent, toolOf, heldYarn, pickedRow, withStages, cutOf, draggedCut } from "../ui/doing.contract"
 use { Remedy, noticeWords, remedies } from "../chart/remedy.contract"
 use { Preview, blockPreview, cellsPreview, dyePreview, landingPreview, symbolPreview } from "../chart/preview.contract"
 use { stitchAt } from "../chart/placement.contract"
@@ -25,8 +25,6 @@ fn aroundWide() -> number = 128
 fn aroundTop() -> number = 80
 fn aroundBottom() -> number = 116
 fn wholeZoom(fabric: Fabric, ratio: number, screen: Screen) -> number = max(0.03, min(1, floor(100 * zoomToFit(fabric, ratio, screen.width - aroundWide() - 24, screen.height - aroundTop() - aroundBottom() - 8)) / 100))
-// 囲みの左上の丸。小さく見ている時も、触れやすい大きさにする
-fn handleReach(sheet: Sheet) -> At = At(row=ceil(24 / sheet.tall), column=ceil(24 / sheet.wide))
 
 // 選んだ記号と糸は、図を切り替えても変えない。していること、入れかけの端の数字、倍率は、図ごとに覚えておく
 component Editor(id: string):
@@ -117,20 +115,20 @@ component ChartEditor:
   derive drafts = viewing.drafts
   derive yarn = heldYarn(held, lastYarn)
   derive noticed = noticedRows(fabric.rows)
+  derive blank = isBlank(fabric)
   derive whole = wholeZoom(fabric, work.ratio, screen)
   // 開いた時は、記号が読める大きさまでで止める
   derive zoom = viewing.zoom ?? max(0.4, whole)
   derive sheet = sheetOf(fabric, work.ratio, zoom)
-  derive tool = toolOf(held)
-  // いちど切った編み地は、もう一度は切れない
+  // いちど切った編み地は、もう一度は切れない。切った所までやり直した時も、端の道具は手放す
   derive locked = !(fabric.right.drops.isEmpty() && fabric.left.drops.isEmpty())
+  derive tool = locked && toolOf(held) == Tool.EdgeShape ? Tool.Symbols : toolOf(held)
   derive hasDraft = !locked && !(drafts.now.right.isEmpty() && drafts.now.left.isEmpty())
   derive isDrafting = tool == Tool.EdgeShape && !locked
   derive lastDraft = isDrafting ? drafts.past.at(-1) : none
   derive nextDraft = isDrafting ? drafts.future.at(0) : none
   derive dye = work.yarns.find(y => y.id == yarn) ?? baseYarn()
   derive cut = cutOf(fabric, drafts.now)
-  derive reach = handleReach(sheet)
   // 囲んでいる途中。囲む道具を持っている時と、ペンを置いたまま少し待ってから引いた時
   derive isBoxing = isHolding || tool == Tool.Range
   derive selected = match doing {
@@ -252,7 +250,7 @@ component ChartEditor:
     // 描く時と塗る時は、直し終わるまで、なぞった所を見せておく
     follow([])
     if !cells.isEmpty():
-      match landingOf(doing, cells, reach).at(0):
+      match landingOf(doing, cells, sheet).at(0):
         case some(landing)
           land(landing)
         case none
@@ -308,12 +306,17 @@ component ChartEditor:
     putCanvas(edited(canvas, canvas.now with { sketch: drawing }))
   // 囲んだ所を動かすか、写すか、くり返す。囲んだままにして、続けてもう1つ写したり、ずらしたりできるようにする
   action land(landing: Landing):
-    let refusal = refusalOf(fabric, landing.edit)
-    let problem = refusal == "" && !canMove ? "前の直しが終わるまで、少し待ってください。" : refusal
-    placeProblem = problem
-    if problem == "":
-      turn(Doing.Enclosed(landing.block))
-      editFabric(landing.edit)
+    match landing.edit:
+      case some(edit)
+        let refusal = refusalOf(fabric, edit)
+        // 目の並びが変わる直しは、前の直しに続けられない
+        let problem = refusal == "" && (!canMove || busy && !keepsCells(edit)) ? "前の直しが終わるまで、少し待ってください。" : refusal
+        placeProblem = problem
+        if problem == "":
+          turn(Doing.Enclosed(landing.block))
+          editFabric(edit)
+      case none
+        turn(Doing.Enclosed(landing.block))
 
   view:
     box position="relative" width="100%" height="100%":
@@ -341,7 +344,7 @@ component ChartEditor:
                         animation="fade-out 500ms ease-out"
                   // ペンが動くたびに変わる。部品にしたり、ほかの物と並べたりすると、編み図も全部描き直しになる
                   box style=Over(sheet):
-                    for preview in [previewOf(sheet, fabric, doing, held, isBoxing, symbol, yarn, trail, reach)] key=0:
+                    for preview in [previewOf(sheet, fabric, doing, held, isBoxing, symbol, yarn, trail)] key=0:
                       svg style=Over(sheet):
                         path d=(tool == Tool.Yarns ? "" : preview.changed)
                           fill="paper"
@@ -369,8 +372,12 @@ component ChartEditor:
                     box style=Over(sheet):
                       for shape in [draggedCut(fabric, drafts.now, cut, trail)] key=0:
                         CutCover(sheet=sheet, right=shape.right, left=shape.left)
-                  if tool == Tool.Symbols && trail.isEmpty() && isBlank(fabric):
-                    FirstStroke(sheet=sheet, fabric=fabric)
+                  if tool == Tool.Symbols && blank:
+                    // ペンの線を読むので、上の見本と同じように、ほかの物と並べない
+                    box style=Over(sheet) pointer-events="none":
+                      for isDrawing in [!trail.isEmpty()] key=0:
+                        if !isDrawing:
+                          FirstStroke(sheet=sheet, fabric=fabric)
                   RowNumbers(sheet=sheet, rows=fabric.rows, picked=pickedRow(doing), on=pickRow)
                   StitchNumbers(sheet=sheet)
                   box id="chart-start"
@@ -420,10 +427,11 @@ component ChartEditor:
                       )
                   match doing:
                     case Enclosed(block)
-                      Handle(
-                        x=leftOf(sheet, block.column, block.columns),
-                        y=topOf(sheet, block.row + block.rows - 1)
-                      )
+                      if hasHandle(block, sheet):
+                        Handle(
+                          x=max(20, leftOf(sheet, block.column, block.columns)),
+                          y=max(20, topOf(sheet, block.row + block.rows - 1))
+                        )
                       BlockBubble(
                         sheet=sheet,
                         fabric=fabric,
@@ -438,6 +446,7 @@ component ChartEditor:
                       PlaceBubble(
                         sheet=sheet,
                         block=block,
+                        copying=copying,
                         cancel=start(Doing.Enclosed(block)),
                         problem=placeProblem
                       )
@@ -482,7 +491,7 @@ component ChartEditor:
             box position="absolute" left=16 top=76 pointer-events="none":
               for at in trail.slice(-1) key=0:
                 box height=30 padding="0 12px" border-radius=15 background-color="panel" border-style="solid" border-width=1 border-color="rule" display="flex" align-items="center":
-                  text penWords(fabric, doing, isBoxing, trail, at, reach) testId="pen-place"
+                  text penWords(sheet, fabric, doing, isBoxing, trail, at) testId="pen-place"
                     font-size=15
                     color="ink"
                     white-space="nowrap"
@@ -577,8 +586,8 @@ component ChartEditor:
       box position="absolute" left=0 right=0 top=72 z-index=4:
         Troubles()
 
-fn previewOf(sheet: Sheet, fabric: Fabric, doing: Doing, held: Doing, boxing: bool, symbol: Symbol, yarn: number, cells: At[], reach: At) -> Preview:
-  let landing = landingOf(doing, cells, reach)
+fn previewOf(sheet: Sheet, fabric: Fabric, doing: Doing, held: Doing, boxing: bool, symbol: Symbol, yarn: number, cells: At[]) -> Preview:
+  let landing = landingOf(doing, cells, sheet)
   !landing.isEmpty() ? landingPreview(sheet, landing.map(l => l.shown)) : boxing ? blockPreview(sheet, cells) : toolPreview(sheet, fabric, held, symbol, yarn, cells)
 fn toolPreview(sheet: Sheet, fabric: Fabric, held: Doing, symbol: Symbol, yarn: number, cells: At[]) -> Preview = match toolOf(held) {
   case Symbols => symbolPreview(sheet, fabric, cells, symbol),
@@ -587,9 +596,9 @@ fn toolPreview(sheet: Sheet, fabric: Fabric, held: Doing, symbol: Symbol, yarn: 
 }
 
 // ペン先のいる所。囲んでいる間とくり返す間は大きさ、置けない所では、その理由を出す
-fn penWords(fabric: Fabric, doing: Doing, boxing: bool, cells: At[], at: At, reach: At) -> string:
-  let landing = landingOf(doing, cells, reach)
-  let problem = landing.map(l => refusalOf(fabric, l.edit)).join("")
+fn penWords(sheet: Sheet, fabric: Fabric, doing: Doing, boxing: bool, cells: At[], at: At) -> string:
+  let landing = landingOf(doing, cells, sheet)
+  let problem = landing.map(l => refusalOf(fabric, l.edit ?? Edit.Draw([], Symbol.Knit))).join("")
   problem != "" ? problem : !landing.isEmpty() ? landing.map(l => sizeOf(l.shown)).join("") : boxing && cells.length > 1 ? sizeOf(blockOf(cells)) : `${at.row}段 ${at.column}目`
 
 fn rowBlock(row: Row, number: number) -> Block = Block(row=number, column=row.start, rows=1, columns=max(1, row.width))
@@ -658,7 +667,7 @@ component EdgeKey(on: action(), waits: bool, chosen: bool):
 
 // 囲みの左上の丸。ここから引くと、囲んだ模様がくり返す
 // まだ何も描いていない図か。描き始めたら、描き方の見本はもう出さない
-fn isBlank(fabric: Fabric) -> bool = usedSymbols(fabric).every(s => s == Symbol.Knit || s == Symbol.CastOn)
+fn isBlank(fabric: Fabric) -> bool = !fabric.rows.isEmpty() && usedSymbols(fabric).every(s => s == Symbol.Knit || s == Symbol.CastOn)
 
 // 白紙の図に、ペンでなぞった跡の見本を薄く置く。言葉がなくても、どこに何をするかが分かるように。
 // 編む向きと同じに、右から左へ濃くなり、先にペンがある
@@ -759,8 +768,8 @@ component ZoomKeys(zoom: number, on: action(number), whole: action()):
         id="zoom-whole",
         keys="Mod+0"
       )
-      // キーボードと読み上げのためだけに置く
-      box position="absolute" width=1 height=1 overflow="hidden" opacity=0:
+      // キーボードと読み上げのためだけに置く。すっかり透明にすると、iPad は読み上げない
+      box position="absolute" width=1 height=1 overflow="hidden" opacity=0.02:
         IconKey(
           name="足す",
           say="広げる",
