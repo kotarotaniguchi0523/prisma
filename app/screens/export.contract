@@ -28,7 +28,7 @@ component Export:
   derive charts = all ? keptCharts(work) : [chart]
   derive ready = charts.map(c => canvases.filter(o => o.work == work.id && o.chart == c.id).map(o => Printed(name=c.name, fabric=o.now.fabric))).flat()
   derive unreadable = charts.filter(c => broken.some(b => b.work == work.id && b.chart == c.id))
-  // 注意のある段は、書き出す前に知らせる（仮決め40）
+  // 注意のある段は、書き出す前に知らせる
   derive wrong = ready.map(p => noticedRows(p.fabric.rows).length)
   action setAll(on: bool):
     all = on

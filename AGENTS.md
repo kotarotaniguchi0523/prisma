@@ -13,7 +13,7 @@
 - 棒針の図を描く、直す、保存する、書き出すまでが、Linux 版で動きます。
 - **iPad 版は、まだ一度もビルドしていません。** `app/modules/*/ios/*.swift` は構文だけを確かめました。
 
-次にすることは、Mac で iPad 版をビルドして動かすことです。詳しくは [docs/handover.md](docs/handover.md) にあります。
+次にすることは、Mac で iPad 版をビルドして動かすことです。
 
 ## 変えてはいけない決まり
 
@@ -23,7 +23,7 @@
 2. **Swift を書くのは、Contract でできない所だけ。** ペン（PencilKit）、ファイルの保存、PDF などのファイル作りと、Contract では重すぎる描画です。
 3. **設計の元は、[Souther](https://github.com/souther-lang/souther) で書いてコンパイルを通したモデル（`docs/model/`）。** 仕様を変える時は、先にモデルを直します。Souther は設計の道具で、アプリには入れず、アプリの中でも動かしません。
 4. **決まっていないことは、決まっていないと書く。** 推測で埋めません。全部の一覧は `docs/model/app-state/figures/decisions.mjs` にあり、モデルのどのファイルの未定かも書いてあります。
-   **アプリは、未定の所を [docs/design-doc.md](docs/design-doc.md) の仮の答えで作っています。** その所だけは、モデルとアプリの動きが違っていて正しいので、直さないでください。
+   **アプリは、未定の所を [docs/design-doc.md](docs/design-doc.md) の仮の答えで作っています。** その所だけは、モデルとアプリの動きが違っていて正しいので、直さないでください。コードには `仮決め50` のように番号が書いてあります。
 5. **ペンで描き、指で図を動かす。** 指では図に描けません。図の外のボタンは、指でも押せます。
 6. **編み図はマス目の表ではない。** 目と、下の段へのつながりを持ちます。マスの位置は、そこから計算します。
 7. **棒針、かぎ針の「目」と、タティングの「リングとチェイン」は、別のデータ。** 共通にするのは、ペンと指、取り消し、保存、書き出しだけです。
@@ -37,20 +37,24 @@
 | 場所 | 役目 |
 | --- | --- |
 | `app/app.contract` | 入口。画面の行き来、作品の状態、保存と計算を進める拍 |
-| `app/chart/` | 編み地の計算。画面を知らない。下の3つの層に分かれる |
+| `app/chart/` | 編み地の計算。画面を知らない。順番は表の下 |
 | `app/screens/` | 一覧、編集、新しい作品と図、設定、書き出し |
 | `app/ui/` | 編み図の紙、記号の一覧、下の欄などの部品 |
 | `app/modules/` | Swift で書く所。`pen`、`store`、`paper` の3つ。`ios` が本物、`linux` は確認用の代わり |
 | `app/*.test.contract` | 操作のテスト |
-| `tools/` | Linux で確かめる道具。アプリには入らない |
+| `tools/` | 確かめる道具。アプリには入らない |
 | `docs/model/` | 設計の元（Souther）。`domain` が編み図、`app-state` が画面と操作 |
 | `docs/` | 規則、仕様書、デザインドック、引き継ぎ |
 
-`app/chart/` の層は、次の向きにだけ頼ります。
+`app/chart/` の中は、次の順に積み重なっています。上の段のファイルは、下の段のファイルを使いません。
 
 1. **つながり：** `symbol`（記号辞書）、`fabric`（目と段）、`shape`（段の幅と端の形）
-2. **直しと配置：** `edit`（1段ずつ直す）、`mirror`（左右反転）、`remedy`（注意の直し方）、`placement`（マスの位置）、`work`（作品と取り消し）、`saved` と `library`（保存の書き方と手順）
-3. **描く：** `draw`（線）、`preview`（置く前の見本）、`print`（紙の割り付け）
+2. **配置と反転：** `placement`（マスの位置）、`mirror`（左右反転）
+3. **線と直し：** `draw`（線）、`edit`（1段ずつ直す）
+4. **作品：** `work`（図と取り消し）、`remedy`（注意の直し方）、`preview`（置く前の見本）
+5. **外へ出す：** `saved`（保存の書き方）、`library`（読み書きの手順）、`print`（紙の割り付け）
+
+`samples` は見本と、計算の `assert` です。
 
 Souther の名前（日本語）と Contract の名前（英語）の対応は、`app/chart/symbol.contract` の表と、各ファイルの初めのコメントにあります。
 
@@ -58,7 +62,7 @@ Souther の名前（日本語）と Contract の名前（英語）の対応は�
 
 Exact は毎日変わるので、版を固定しています。**固定した版は、この下のコミットだけです。** ほかの文書には書きません。
 
-要る物は、Git、[rustup](https://rustup.rs)、[Bun](https://bun.sh) 1.4.5 以上、C のコンパイラです。下の確かめには、Python 3 と Node も使います。Rust の版は、Exact の `rust-toolchain.toml` が選びます。
+要る物は、Git、[rustup](https://rustup.rs)、[Bun](https://bun.sh) 1.4.5 以上、C のコンパイラです。確かめる道具は、Python 3 も使います。Rust の版は、Exact の `rust-toolchain.toml` が選びます。
 
 ```sh
 git clone https://github.com/kotarotaniguchi0523/prisma.git
@@ -74,39 +78,39 @@ exact setup --check
 
 ## 確かめる
 
-`prisma/app` で実行します。どれも Mac と Linux の両方で動きます。
+直すたびに、リポジトリの一番上で実行します。Mac でも Linux でも動きます。
 
-| コマンド | 期待する結果 |
-| --- | --- |
-| `exact check ios` | `pass`。`lower-termination-bound` の注意は残ってよい |
-| `exact test` | `35 tests, 0 failed` |
-| `exact test pen.test.contract` | `27 tests, 0 failed` |
+```sh
+tools/check.sh
+```
 
-`exact verify` は、画面を全部たどって行き止まりを探します。7分ほどかかります。`false` の行がなければ大丈夫です。自作の部品と、長さの上限がないリストは調べきれないので、`unknown` の行が5つほど残り、終了コードは1になります。
+書き方、使っていない名前、`exact check ios`（iPad で使えない書き方と、編み地の計算の `assert`）、操作のテスト2つを確かめます。`exact check ios` の `lower-termination-bound` の注意は、残っていてかまいません。
 
-次は、リポジトリの一番上で実行します。
+編み地の計算（`app/chart/`）を直した時は、次も実行します。
 
 | コマンド | 確かめること |
 | --- | --- |
-| `tools/fmt.sh --check` | 書き方がそろっている。直す時は `--check` を外す |
-| `python3 tools/unused-uses.py` | 使っていない名前がない |
-| `node tools/swift-syntax.mjs app/modules/*/ios/*.swift` | Swift の構文だけ。型は見ない。先に `npm install --prefix /tmp/swift-parsers tree-sitter tree-sitter-swift` で部品を入れる。Mac でビルドできるなら要らない |
 | `tools/steps.sh` | 段の途中の増減と、引き返し編みを続けて直す |
 | `python3 tools/steps-random.py 1 40` | でたらめに直しても、注意の案で必ず片づく |
 | `python3 tools/steps-undo.py 1 35` | 減らした所を戻すと、元の図に戻る |
-| `tools/big.sh 100 100 Edit.FlipAll` | 大きい図で、Exact の上限と時間を見る |
+| `KINDS=plain tools/big.sh 100 100 Edit.FlipAll` | 大きい図で、Exact の上限と時間を見る |
+
+ほかにも、時々使う物があります。
+
+- **`exact verify`（`app` で実行）：** 画面を全部たどって行き止まりを探します。7分ほどかかります。`false` の行がなければ大丈夫です。自作の部品と、長さの上限がないリストは調べきれないので、`unknown` の行が5つほど残り、終了コードは1になります。
+- **`tools/model.sh`：** 設計のモデルをコンパイルします。Java 25 と Souther が要ります。[docs/model/README.md](docs/model/README.md) を見てください。
+- **`node tools/swift-syntax.mjs app/modules/*/ios/*.swift`：** Mac がない時に、Swift の構文だけを見ます。先に `npm install --prefix /tmp/swift-parsers tree-sitter tree-sitter-swift` で部品を入れます。
 
 画面を Linux で撮る方法は [docs/linux-preview.md](docs/linux-preview.md) にあります。
 
 ## 直す時の決まり
 
-- 不具合は、先に失敗するテストを書いてから直します。
+- 不具合は、先に失敗するテストを書いてから直します。計算なら `app/chart/samples.contract` などの `assert`、操作なら `app/app.test.contract`、ペンなら `app/pen.test.contract` に書きます。
 - クラスより関数で書きます。Swift のクラスは、Exact と UIKit が求める所だけに置き、計算はその下の関数に分けます。
 - 点検の規則（SwiftLint、swift-format、`exact check`）はゆるめません。コードを直して指摘を無くします。
 - 直した後は、レビューと整理を、軽微な指摘だけになるまでくり返します。
 - コメントと画面の文は日本語です。コメントには、理由だけを短く書きます。
 - `main` は、いつもこの文書どおりに動く状態にします。作りかけは入れません。
-- テストの本数や Exact の版が変わったら、同じコミットでこの文書を直します。
 
 ### 直したら、一緒に合わせる文書
 
@@ -116,7 +120,9 @@ exact setup --check
 | 画面の置き方、色、ペンの反応 | `docs/design-doc.md`、`docs/screenshots/` |
 | 仮の答えが本当に決まった | `docs/model/app-state/figures/decisions.mjs` にあるモデルのファイルを直し、その一覧、`docs/spec.md`、`docs/design-doc.md` からも外す |
 | Swift、Mac の手順、残っている不具合 | `MAC.md`、`docs/handover.md` |
-| Exact の版、テストの本数 | この文書の「用意する」と「確かめる」 |
+| 規則 | `docs/rules.md`。変えるのは作者だけ |
+| 設計のモデル | `docs/figures/`（作り方は `docs/model/app-state/README.md`） |
+| Exact の版 | この文書の「用意する」、`docs/handover.md` の Exact の不具合、`tools/linux-preview.patch` |
 
 ## Contract で書く時の落とし穴
 

@@ -4,7 +4,7 @@ iPad と Apple Pencil で、棒針の編み図を描くアプリです。iPad �
 
 ![編集画面](docs/screenshots/編集画面.png)
 
-まだ作っている途中です。iPad 版は、まだビルドしていません。上の画面は、Exact の Linux 版で撮りました。
+まだ作っている途中です。上の画面は、Exact の Linux 版で撮りました。
 
 | 知りたいこと | 読む文書 |
 | --- | --- |

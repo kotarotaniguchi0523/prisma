@@ -11,20 +11,12 @@
 
 ## コンパイルする
 
-Java 25 と、Souther 0.5.1 の `souther.jar` が要ります。手に入れ方は、Souther のリポジトリの README を見てください。文字の設定が UTF-8 でないと、日本語のファイルを読めません。
+Java 25 と、Souther 0.5.1 の `souther.jar` が要ります。手に入れ方は、Souther のリポジトリの README を見てください。
 
-どのフォルダーでも、出力先はまだない場所にします。
+`souther.jar` の場所を渡して、全部を実例ごとコンパイルします。数分かかります。
 
 ```sh
-export LC_ALL=C.UTF-8
-souther() { java -Xss16m -jar /どこか/souther.jar "$@"; }
-(cd domain && souther compile --lang ja *.sou -d /tmp/model-knitting)
-(cd domain/crochet && souther compile --lang ja *.sou -d /tmp/model-crochet)
-(cd domain/tatting && souther compile --lang ja *.sou -d /tmp/model-tatting)
+SOUTHER=/どこか/souther.jar tools/model.sh
 ```
 
-`app-state` は、ほかのモデルの型を借りるので、[そのフォルダーの説明](app-state/README.md)のとおりに一緒に渡します。
-
-終了コードが0なら通っています。使っていない import の警告は残ってかまいません。
-
-モデルの初めの日付は2026年12月24日です。ほかの人の図案を元にした実例は、公開する前に、自分で考えた図案に替えました。
+4つとも `通った` と出れば大丈夫です。どれかのモデルを直したら、[図](app-state/README.md)も作り直します。

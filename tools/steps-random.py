@@ -1,16 +1,11 @@
 # 記号をでたらめに置き、注意の案（ここから何目減らす、増やす）を順に押して、注意がなくなるかを見る。
 #   python3 tools/steps-random.py 種 本数 [何本めか]    3つめを書くと、その1本を1手ずつ見せる
 # 開き直した後と、左右を2回反転した後が、元と同じかも見る
-import atexit,random,sys,subprocess,tempfile,shutil,re,os
+import random,sys,re
+from steps_app import folder,exact_test
 seed=int(sys.argv[1]); n=int(sys.argv[2]); random.seed(seed)
 W,H=16,8
-d=tempfile.mkdtemp()
-# 残った exact を止めてから、写しを消す
-@atexit.register
-def done(): subprocess.run('exact close',shell=True,cwd=d,capture_output=True); shutil.rmtree(d)
-src=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-for x in ('chart','modules'): shutil.copytree(f'{src}/app/{x}',f'{d}/{x}')
-for x in ('app.json','app.forma'): shutil.copy(f'{src}/app/{x}',d)
+d=folder()
 used={}
 def draw(r,c,s):
     k=f'{r}段{c}目に{s}'; used[k]=(r,c,s); return k
@@ -89,13 +84,13 @@ if len(sys.argv)>3:
         out.append(l)
         if 'tap' in l: out.append(f'  expect text "dump" == "{k}"'); k+=1
     open(d+'/app.test.contract','w').write('\n'.join(l for l in out if 'stuck' not in l)+'\n')
-    o=subprocess.run(['exact','test'],cwd=d,capture_output=True,text=True,timeout=100); o=o.stdout+o.stderr
+    o=exact_test(d)
     taps=[l.strip() for l in t.split('\n') if 'tap' in l]; last=''
     for i,m in enumerate(re.findall(r'expected text "dump" to be "\d+", got Some\("(.*?)"\)',o)):
         if m!=last: print(taps[i],'\n    ',m)
         last=m
     sys.exit()
-o=subprocess.run(['exact','test'],cwd=d,capture_output=True,text=True,timeout=100); o=o.stdout+o.stderr
+o=exact_test(d)
 print(re.findall(r'\d+ tests.*',o)[:1]); 
 if 'refused' in o: print(o[:1500])
 seen=set()

@@ -140,15 +140,3 @@ export const unmatched = (undecided) => {
     ...undecided.filter((u) => listed.filter((d) => fits(d, u)).length !== 1).map((u) => `決めることの一覧に1つだけ載っていない: ${u.file} ${words(u).slice(0, 30)}`),
   ];
 };
-
-// 仕様書に貼る文章
-export const decisionsInWords = (undecided) => {
-  const behaviors = new Set(undecided.map((u) => u.behavior));
-  const place = (d) => `${d.at}${behaviors.has(d.key) ? `「${d.key}」` : ' の「未定」のコメント'}`;
-  return decisions.map(({ title, lead, items }) => {
-    const body = items.some((d) => d.choices)
-      ? items.map((d) => `**${d.no}. ${d.question}**\n\n- 選び方：${d.choices}\n- おすすめ：${d.pick}\n- モデル：${place(d)}`).join('\n\n')
-      : ['| 番号 | 決めること | 今の案 |', '| --- | --- | --- |', ...items.map((d) => `| ${d.no} | ${d.question} | ${d.pick} |`)].join('\n');
-    return { title, markdown: `### ${title}\n\n${lead}\n\n${body}` };
-  });
-};

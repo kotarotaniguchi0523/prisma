@@ -31,39 +31,36 @@ brew install swiftlint cameroncooke/axe/axe
 
 `swift format` は、Xcode 16 からの Xcode に入っています。
 
-`tools/linux-preview.patch` は Linux で画面を撮るための物です。Mac では当てません。
-
 ## 2. Linux と同じ確認をする
 
-`prisma/app` で、AGENTS.md の「確かめる」の1つめの表を実行します。本数まで同じか見ます。
-
-ここで落ちたら、先に Exact の版を疑います。
+リポジトリの一番上で、`tools/check.sh` を実行します。ここで落ちたら、先に Exact の版を疑います。
 
 ## 3. ビルドする
 
-`prisma/app` で実行します。このアプリは iPad 専用なので、iPad のシミュレータを名前で選びます。選ばないと、iPhone が使われることがあります。
+まず、アプリを載せる土台を Exact のフォルダーで作ります。何分もかかりますが、作るのは1回だけです。Exact の版を変えたら、作り直します。
 
 ```sh
-exact dev ios --once --sim "iPad Pro 13-inch (M4)"   # 名前は simctl の一覧にある物にする
+cd exact
+cargo run --locked --release -p exact-apple-tool -- pack-dev-sim ../ios-host-simulator
 ```
 
-これで、画面を開かずに Swift までコンパイルします。初めは、Exact の部品を作るので何分もかかります。
-
-Swift の3つのファイルは、まだ一度もコンパイルしていません。エラーがなくなるまで直します。つまずきそうな所は [docs/handover.md](docs/handover.md) にあります。
-
-通ったら、動かします。直すたびに作り直して、開き直してくれます。`l` で記録、`q` で終わりです。
+次に、`prisma/app` でアプリをビルドします。Swift の3つのファイルは、まだ一度もコンパイルしていません。エラーがなくなるまで、直してはこれをくり返します。つまずきそうな所は [docs/handover.md](docs/handover.md) にあります。
 
 ```sh
-exact dev ios --sim "iPad Pro 13-inch (M4)"
-```
-
-### Exact から切り離したアプリを作る
-
-`exact dev` を止めても動くアプリは、`exact build ios` で作ります。先に、Exact のフォルダーで土台を固めます。Exact の版を変えたら、作り直します。
-
-```sh
-(cd ../../exact && cargo run --locked --release -p exact-apple-tool -- pack-dev-sim ../ios-host-simulator)
 exact build ios --sdk simulator --host-pack ../../ios-host-simulator
+```
+
+通ったら、iPad のシミュレータで開きます。このアプリは iPad 専用なので、iPad を名前で選びます。選ばないと、iPhone が使われることがあります。
+
+```sh
+exact dev ios --sim "iPad Pro 13-inch (M4)"   # 名前は simctl の一覧にある物にする
+```
+
+直すたびに作り直して、開き直してくれます。`l` で記録、`q` で終わりです。
+
+`exact dev` を使わずに開く時は、上でビルドした物を入れます。
+
+```sh
 xcrun simctl install <UDID> .exact/build/ios/simulator/<出てきた名前>.app
 xcrun simctl launch <UDID> jp.tamat.tsukurime
 ```
@@ -119,8 +116,9 @@ exact build ios --sdk device --host-pack ../../ios-host-device --sign-identity <
 できたアプリは、Xcode の Devices and Simulators の画面から iPad に入れます。Exact の説明では、この入れ方はまだ実機で確かめられていません。
 
 - 指では描けず、ペンだけで描けるか
-- 2本指のタップで取り消し、3本指のタップでやり直せるか
-- 書き味と遅れ
+- 2本指のタップで取り消し、3本指のタップでやり直せるか（シミュレータでは、指を2本までしか出せない）
+- 書き味と遅れ。100目100段の図でも引っかからないか
+- 下書きの線に、筆圧と傾きが出るか
 - 手のひらを置いた時の誤動作
 - ペンを近づけた時に、置かれる記号の見本が出るか
 - ペンの軸を2回たたいた時と握った時に、ペン先のまわりに記号が出て、押せるか。画面の端でもはみ出さないか

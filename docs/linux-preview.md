@@ -17,7 +17,7 @@ tools/linux-host.sh ../exact   # 何分もかかる。../exact は、固定し�
 export EXACT_LINUX=$(cd ../exact && pwd)/target/host-dev/exact
 ```
 
-`tools/linux-host.sh` は、`../exact` のソースを書き換えます。iPad 版を作る時は、`git -C ../exact checkout .` で戻します。
+`tools/linux-host.sh` は、`../exact` のソースを書き換えます。Mac でも使う場所なら、別に clone した物を渡してください。
 
 パッチは Exact のコードを直すもので、Exact は MIT ライセンスです。文面は `tools/linux-preview.LICENSE` にあります。
 

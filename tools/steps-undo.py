@@ -1,7 +1,8 @@
 # 減らし目を描いて、案で列を空け、また元の記号に戻した時に、図が元と同じになるかを見る。
 #   python3 tools/steps-undo.py 種 本数
 # 編み地は、表目、裏目、ガーター、2目ゴム、ねじりゴム、ゴムの上の表目、交差のある図
-import atexit,os,random,sys,subprocess,tempfile,shutil,re
+import random,sys,re
+from steps_app import folder,exact_test
 seed=int(sys.argv[1]); n=int(sys.argv[2]); random.seed(seed); W=20;H=7
 def pat(name,r,c):
     k,p='Knit','Purl'
@@ -13,13 +14,7 @@ def pat(name,r,c):
     if name=='twist': return 'TwistedKnit' if rib==k and r%2==1 else rib
     if name=='hem': return rib if r<=3 else k
     if name=='gutter': return p if c in(1,2,7,8,13,14,19,20) else k
-d=tempfile.mkdtemp()
-# 残った exact を止めてから、写しを消す
-@atexit.register
-def done(): subprocess.run('exact close',shell=True,cwd=d,capture_output=True); shutil.rmtree(d)
-src=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-for x in ('chart','modules'): shutil.copytree(f'{src}/app/{x}',f'{d}/{x}')
-for x in ('app.json','app.forma'): shutil.copy(f'{src}/app/{x}',d)
+d=folder()
 names=['plain','purl','garter','rib','twist','hem','gutter']
 tests=[]
 for t in range(n):
@@ -94,7 +89,7 @@ for t,nm,r,dec,cr in tests:
     L+=[f'  tap "{r}-{c}-{b}"' for c,a,b in dec]+['  tap "fix"']*4+['  expect text "notices" == "0"','  expect text "bad" == ""']
     out.append('\n'.join(L))
 open(d+'/app.test.contract','w').write('\n\n'.join(out)+'\n')
-o=subprocess.run(['exact','test'],cwd=d,capture_output=True,text=True,timeout=100); o=o.stdout+o.stderr
+o=exact_test(d)
 print(re.findall(r'\d+ tests.*',o)[:1]); 
 if 'refused' in o: print(o[:1200])
 for m in re.finditer(r'  (\d+-\d+-\S+): expected text "(\w+)" to be "[^"]*", got Some\("(.*?)"\)',o): print(m[1],m[2],m[3])
