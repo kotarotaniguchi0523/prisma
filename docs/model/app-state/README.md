@@ -64,7 +64,7 @@ export LC_ALL=C.UTF-8
 exec java -Xss16m -jar /どこか/souther.jar "$@"
 SH
 chmod +x /tmp/souther
-cp -r docs/model/app-state/figures /tmp/figures
+rm -rf /tmp/figures; cp -r docs/model/app-state/figures /tmp/figures
 (cd /tmp/figures && npm install)
 node /tmp/figures/main.mjs /tmp/souther "$PWD/docs/model" "$PWD/docs/figures"
 rm docs/figures/*.svg   # 文書で使うのは PNG だけ
