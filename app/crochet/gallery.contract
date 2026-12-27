@@ -1,0 +1,30 @@
+use { Work, chartOf, newWork } from "../chart/work.contract"
+use { Board, Page, boardOf } from "../chart/board.contract"
+use { crochetIn } from "./saved.contract"
+
+// かぎ針の見本の作品。初めて開いた時だけ、棒針の見本の後ろに置く。保存の書き方（saved.contract）で書く
+
+// 12の花びらの円。長編みの円の上に、玉編み、鎖の輪、松編みを重ねる
+fn motif() -> string = [
+  "crochet\tround\t12\t",
+  "fljh 1 ring-0",
+  `fljh 1 ${range(12).map(n => "dc/r/0").join(" ")}`,
+  `fljh 1 ${range(12).map(n => `dc/t/${n} ch`).join(" ")}`,
+  `fljh 1 ${range(12).map(n => `dc-3cl/s/${2 * n + 1} ch-3`).join(" ")}`,
+  `fljh 1 ${range(12).map(n => `sc/s/${4 * n + 2} ch-5`).join(" ")}`,
+  `fljh 1 ${range(12).map(n => ["sc", "hdc", "dc", "dc", "dc", "hdc", "sc"].map(s => `${s}/s/${6 * n + 3}`).join(" ")).join(" ")}`,
+].join("\n")
+// 松編みを2段、互い違いに重ねた縁
+fn shells() -> string = [
+  "crochet\tflat\t1\t",
+  "brth 1 ch-31",
+  `flth 1 ${range(31).map(n => `sc/t/${n}`).join(" ")}`,
+  `brth 1 sc/t/0 ${range(5).map(n => `${fan(6 * n + 3, 5)} sc/t/${6 * n + 6}`).join(" ")}`,
+  `flth 1 ${fan(0, 3)} ${range(5).map(n => `sc/t/${6 * n + 3} ${fan(6 * n + 6, n < 4 ? 5 : 3)}`).join(" ")}`,
+].join("\n")
+fn fan(loop: number, count: number) -> string = range(count).map(n => `dc/t/${loop}`).join(" ")
+
+fn hookGallery(id: number) -> Work = newWork(id, "丸いモチーフ") with { charts: [chartOf(1, "モチーフ"), chartOf(2, "縁")], sample: true }
+fn galleryBoards(work: Work) -> Board[] = [motif(), shells()].map((text, i) => crochetIn(text).map(c => boardOf(work.id, i + 1, Page(work=c, sketch="")) with { isSaved: false })).flat()
+
+assert galleryBoards(hookGallery(3)).map(b => b.now.work.rows.length) == [6, 4]

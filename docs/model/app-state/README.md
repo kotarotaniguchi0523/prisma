@@ -12,7 +12,7 @@
 | 2 | `input.sou` | ペンと指の触れ方。編集へ渡す合図は、線、取り消し、やり直しの3つだけ |
 | 3 | `foundation.sou` | 取り消し、やり直し、自動保存、閉じる前の確かめ |
 | 4 | `tools-knitting.sou` | 棒針の道具。直しごとに、棒針のモデルのどの処理が受け持つか |
-| 5 | `tools-crochet.sou` | かぎ針の道具（Phase 2 で見直す） |
+| 5 | `tools-crochet.sou` | かぎ針の道具 |
 | 6 | `tools-tatting.sou` | タティングの道具（Phase 3 で見直す） |
 | 7 | `exporting.sou` | 書き出し |
 

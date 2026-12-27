@@ -10,6 +10,8 @@ const mid = (x, y, words, look = {}) => say(x, y, words, { anchor: 'middle', ...
 const button = (x, y, w, words, look = {}) => rect(x, y, w, 24, { fill: look.on ? color.accentSoft : color.paper, stroke: look.on ? color.accent : color.line }) + mid(x + w / 2, y + 16, words, look.on ? { weight: 700 } : {});
 const badge = (x, y, n) => `<circle cx="${x}" cy="${y}" r="8.5" fill="${color.accent}"/>${mid(x, y + 4, n, { fill: '#ffffff', weight: 700 })}`;
 const device = (inside) => `<rect x="0" y="0" width="${W}" height="${H}" rx="14" fill="${color.soft}" stroke="${color.ink}" stroke-width="1.5"/>${rect(8, 8, W - 16, H - 16, { r: 6, stroke: color.line })}${inside}`;
+const polar = (cx, cy, r, turn) => ({ x: cx + r * Math.cos(turn * 2 * Math.PI), y: cy - r * Math.sin(turn * 2 * Math.PI) });
+const round = (x) => Math.round(x * 10) / 10;
 const each = (n, draw) => Array.from({ length: n }, (_, i) => draw(i)).join('');
 
 // アプリと同じ絵のボタン。pad は、浮かべた台。keys は [絵の名前, 印] の並びで、'|' は区切り
@@ -70,6 +72,11 @@ const oldTop = (work, chart) => line(8, 40, W - 8, 40, { stroke: color.line }) +
 const palette = (marks) => rect(74, 48, 62, 146, { stroke: color.line }) + mid(105, 62, '記号', { size: 10, fill: color.quiet })
   + marks.map((s, i) => rect(79 + (i % 2) * 27, 68 + Math.floor(i / 2) * 24, 24, 21) + mid(91 + (i % 2) * 27, 83 + Math.floor(i / 2) * 24, s, { size: 13 })).join('');
 
+const crafts = (held) => each(3, (i) => rect(152 + i * 50, 42, 44, 34, { r: 7, stroke: i === held ? color.accent : color.line, w: i === held ? 2 : 1 }))
+  + each(3, (i) => line(160 + i * 12, 48, 160 + i * 12, 70)) + each(3, (i) => line(158, 50 + i * 9, 190, 50 + i * 9))
+  + each(12, (i) => { const a = polar(224, 59, 4, i / 12), b = polar(224, 59, 13, i / 12); return line(round(a.x), round(a.y), round(b.x), round(b.y), { stroke: color.ink }); })
+  + each(5, (i) => line(274, 69, 262 + i * 6, 52, { stroke: color.ink }));
+
 const sketches = {
   list: {
     title: '作品一覧',
@@ -82,19 +89,19 @@ const sketches = {
   start: {
     title: '新しい作品',
     draw: ({ keys }) => desk(keys.pad(12, 10, [key('閉じる')]) + badge(52, 10, 1) + keys.pad(406, 10, [key('決める', { on: true, main: true })]) + badge(400, 10, 2)
-      + rect(144, 50, 160, 26, { stroke: color.line, r: 8 }) + mid(224, 67, '名前のない作品', { fill: color.quiet })
-      + keys.pad(120, 88, [key('幅'), ...number(40)]) + keys.pad(234, 88, [key('高さ'), ...number(30)])
-      + each(13, (i) => line(144 + i * 13.3, 140, 144 + i * 13.3, 260)) + each(13, (i) => line(144, 140 + i * 10, 304, 140 + i * 10)) + rect(144, 140, 160, 120, { r: 0, fill: 'none', stroke: color.ink, w: 1.5 }) + mid(224, 280, '選んだ大きさの見本', { fill: color.quiet, size: 10 })),
-    parts: [['1', 'やめる', ['閉じる']], ['2', '作り始める', ['作り始める']]],
+      + crafts(0) + badge(152, 42, 3) + rect(144, 86, 160, 24, { stroke: color.line, r: 8 }) + mid(224, 102, '名前のない作品', { fill: color.quiet })
+      + keys.pad(120, 118, [key('幅'), ...number(40)]) + keys.pad(234, 118, [key('高さ'), ...number(30)])
+      + each(13, (i) => line(144 + i * 13.3, 158, 144 + i * 13.3, 270)) + each(13, (i) => line(144, 158 + i * 9.33, 304, 158 + i * 9.33)) + rect(144, 158, 160, 112, { r: 0, fill: 'none', stroke: color.ink, w: 1.5 }) + mid(224, 280, '選んだ大きさの見本', { fill: color.quiet, size: 10 })),
+    parts: [['1', 'やめる', ['閉じる']], ['2', '作り始める', ['作り始める']], ['3', '編み方。棒針、かぎ針の円、かぎ針の平ら', []]],
     model: ['screens'],
   },
   another: {
     title: '新しい図（同じ作品に足す時）',
     draw: ({ keys }) => desk(keys.pad(12, 10, [key('閉じる')]) + badge(52, 10, 1) + keys.pad(406, 10, [key('決める', { on: true, main: true })]) + badge(400, 10, 2)
-      + rect(144, 50, 160, 26, { stroke: color.line, r: 8 }) + mid(224, 67, 'えりぐり')
-      + keys.pad(120, 88, [key('幅'), ...number(40)]) + keys.pad(234, 88, [key('高さ'), ...number(30)])
-      + rect(144, 140, 160, 120, { r: 0, stroke: color.ink, w: 1.5 }) + mid(224, 204, '選んだ大きさの見本', { fill: color.quiet, size: 10 }) + keys.pad(208, 292, [key('反転')]) + mid(224, 284, 'いまの図を反転して足す', { fill: color.quiet, size: 10 })),
-    parts: [['1', 'やめる', ['閉じる']], ['2', '図を作る', ['図を作る']]],
+      + crafts(0) + badge(152, 42, 3) + rect(144, 86, 160, 24, { stroke: color.line, r: 8 }) + mid(224, 102, 'えりぐり')
+      + keys.pad(120, 118, [key('幅'), ...number(40)]) + keys.pad(234, 118, [key('高さ'), ...number(30)])
+      + rect(144, 158, 160, 112, { r: 0, stroke: color.ink, w: 1.5 }) + mid(224, 216, '選んだ大きさの見本', { fill: color.quiet, size: 10 }) + keys.pad(208, 292, [key('反転')]) + mid(224, 284, 'いまの図を反転して足す', { fill: color.quiet, size: 10 })),
+    parts: [['1', 'やめる', ['閉じる']], ['2', '図を作る', ['図を作る']], ['3', '編み方。棒針、かぎ針の円、かぎ針の平ら', []]],
     model: ['screens'],
   },
   fresh: {
@@ -141,18 +148,21 @@ const sketches = {
 
 // === かぎ針 ===
 
-const polar = (cx, cy, r, turn) => ({ x: cx + r * Math.cos(turn * 2 * Math.PI), y: cy - r * Math.sin(turn * 2 * Math.PI) });
-const round = (x) => Math.round(x * 10) / 10;
 const rounds = (cx, cy) => [[6, 24], [12, 50], [18, 78]].map(([n, r]) => `<circle cx="${cx}" cy="${cy}" r="${r + 10}" fill="none" stroke="${color.grid}"/>` + each(n, (i) => { const p = polar(cx, cy, r, (i + 0.5) / n); return mid(round(p.x), round(p.y) + 4, '×', { size: 13 }); })).join('');
 
+// 台に並ぶのは、棒針と同じ、囲む、消しゴム、よく使う記号、記号の全部
+const hookDock = ({ middle }) => middle(294, [key('囲む'), key('消しゴム'), '|', ...['○', '●', '×', 'T', '下', '長'].map((words) => ({ words, wide: 26, size: 14, on: words === '×' })), key('全部')]) + badge(108, 294, 3);
+const hookTop = ({ pad }) => pad(12, 10, [key('一覧'), word('コースター')]) + pad(120, 10, [key('足す')]) + pad(268, 10, [key('一周')]) + pad(302, 10, [key('全体')]) + pad(336, 10, [key('取り消し'), key('やり直し'), '|', key('設定'), key('渡す')])
+  + badge(12, 10, 1) + badge(120, 10, 8) + badge(268, 10, 5) + badge(302, 10, 9) + badge(436, 10, 2);
 const crochet = {
-  title: 'かぎ針の編集画面（Phase 2）',
-  draw: () => device(oldTop('コースター', '1枚め') + ['記号', '下書き'].map((t, i) => button(14, 48 + i * 30, 52, t, { on: i === 0 })).join('') + palette(['×', 'T', '下', '○', '●', 'V', 'A', '〇'])
-    + rounds(268, 140) + mid(268, 145, 'わ', { size: 12 }) + badge(66, 48, 3) + badge(136, 48, 4) + badge(184, 90, 5)
-    + panel(240, 80, say(24, 258, 'すくう所', { weight: 700, size: 12 }) + ['頭', '向こう半目', '手前半目', '足', '束', 'わ'].map((t, i) => button([24, 72, 150, 218, 266, 314][i], 268, [42, 72, 62, 42, 42, 42][i], t, { on: i === 0 })).join('') + say(24, 310, '3段め：18目。引き抜いて閉じるか、らせんで続けるかは、まだ決めていない', { fill: color.quiet }) + badge(424, 240, 6))),
-  parts: [['3', '道具', ['記号を選ぶ', '下書きを選ぶ']], ['4', '記号パレット', ['記号を選ぶ']],
-    ['5', '編み地。ペンで', ['根元から引く', 'ガイドをなぞる', '線を描く', '目に触れる', '段に触れる']],
-    ['6', '選んだものの欄', ['すくい方を選ぶ', '根元をつなぎ直す', '少しずらす', '目を消す', '閉じ方を選ぶ', 'やめる']]],
+  title: 'かぎ針の編集画面',
+  draw: ({ keys }) => desk(`<circle cx="224" cy="172" r="106" fill="${color.paper}" stroke="${color.line}"/>` + rounds(224, 172) + mid(224, 177, '○', { size: 14 }) + badge(300, 240, 4)
+    + `<circle cx="224" cy="172" r="88" fill="none" stroke="${color.accent}" stroke-opacity="0.16" stroke-width="20"/>` + mid(352, 90, '3', { size: 10, fill: color.accent }) + mid(352, 118, '2', { size: 10, fill: color.quiet }) + mid(352, 146, '1', { size: 10, fill: color.quiet }) + badge(368, 86, 6)
+    + keys.pad(196, 52, [key('下へ'), key('上へ'), '|', key('段を足す'), key('段を消す'), key('らせん'), key('立ち上がり'), '|', key('閉じる')]) + badge(196, 52, 7)
+    + hookTop(keys) + hookDock(keys)),
+  parts: [chartPart, ['3', '台。囲む、消す、よく使う記号、記号の全部', ['記号を選ぶ', '囲むを選ぶ', '消しゴムを選ぶ', '糸を選ぶ', '下書きを選ぶ']],
+    ['4', '編み図。ペンで', ['目の頭をなぞる', '目を囲む', '目をこする', '線を描く']], ['5', '1周に入る同じ模様の数（円だけ）', ['模様の数を選ぶ']], ['6', '段の番号', ['段に触れる']],
+    ['7', '選んだ目か段のそばに出る台', ['すくい方を替える', '鎖の数を決める', 'くり返す', '足元を引く', '目を消す', '段を差し込む', '段を消す', '閉じ方を選ぶ', '数え方を選ぶ', 'やめる']]],
   model: ['crochet'],
 };
 

@@ -1,3 +1,4 @@
+use { galleryBoards, hookGallery } from "./crochet/gallery.contract"
 use { Symbol } from "./chart/symbol.contract"
 use { Edit, Job, started, advanced, finished, keepsCells, strokeOf, result } from "./chart/edit.contract"
 use { craftOf, Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCanvas, isSame, stepped, newWork, nextChartId, nextWorkId, ownerOf, changedRows, Band, shownChart, withCanvas, withChart, withNewChart, withWork, workOf } from "./chart/work.contract"
@@ -66,6 +67,8 @@ component App:
   state lostBoards: string[] = []
   state working: Working? = none
   // 直しを途中でやめたか
+  // かぎ針の見本を、これから置くか
+  state lacksGallery = false
   state gaveUp = false
   state saving = allSaved()
   state tries = untried()
@@ -324,6 +327,14 @@ component App:
     works = first.works
     canvases = first.canvases
     saving = asked(saving, first.works.map(w => w.id)) with { pace: "now" }
+    lacksGallery = true
+  // 棒針の見本と一緒に作ると、1回の計算の上限を超える
+  action placeGallery:
+    let next = hookGallery(works.length + 1)
+    lacksGallery = false
+    works = works.concat([next])
+    boards = boards.concat(galleryBoards(next))
+    saving = asked(saving, [next.id])
   action placeWorks(all: Work[]):
     let kept = withoutExpired(all, clock.epochAtZero + performanceNow())
     library = "open"
@@ -555,6 +566,8 @@ component App:
 
   task beginReading mount:
     after(1, readAgain)
+  task gallerySoon when lacksGallery:
+    after(1, placeGallery)
   // 大きい編み地の仕事は、拍ごとに少しずつ進める。画面のこまに合わせると、アプリを離れた直後に書き終えられない。
   // 進めるのは拍の1ミリ秒後、次の拍は8ミリ秒後なので、どんなに遅れても、数えるのと進めるのは必ず交互になる
   task beats when hasSteps key=beat:

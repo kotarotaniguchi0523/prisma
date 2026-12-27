@@ -64,7 +64,7 @@ export const openModels = async (souther, app) => {
   const borrowed = (files, names) => files.filter((f) => names.some((n) => f.endsWith(`/${n}.sou`)));
   return openModel(souther, app, [
     ...[...p.appState, ...p.knitting].filter(isModel),
-    ...borrowed(p.crochet, ['symbols', 'fabric']), ...borrowed(p.tatting, ['motif']),
+    ...borrowed(p.crochet, ['symbols', 'fabric', 'edit', 'circle']), ...borrowed(p.tatting, ['motif']),
   ]);
 };
 
