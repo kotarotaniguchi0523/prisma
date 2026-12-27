@@ -5,11 +5,9 @@
 # 作り直す時の DARK=1 は暗い画面、SIZE=820x1180 は縦向き。撮る時も同じ SIZE を渡す。
 # DATA=フォルダー を渡すと、作品のファイルをそこに残す。同じフォルダーでもう一度撮れば、開き直した時を確かめられる。
 # 操作は xdotool の引数を1つの文字列で渡す。例: "mousemove 600 400 click 1"（座標は、枠のぶん右へ4、下へ51 ずれる）
-# Linux 版は、状態で変わる線（path の d）と、シートで開く画面を断る。
-# 線は linux-preview.patch を当てた Exact で描き、シートの指定はここで外す。見た目の確認だけに使い、iPad 版とは別に扱う。
+# Linux 版が断る所は、写しを書き換えて避ける。見た目の確認だけに使い、iPad 版とは別に扱う。
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
-exact=${EXACT_LINUX:?tools/linux-host.sh で作った exact の場所を入れる。docs/linux-preview.md を見る}
 work=${WORK:-/tmp/tsukurime-preview}
 size=${SIZE:-1180x820}
 # 写しの1行を置き換える。元の行が変わっていたら、だまって通さずに止める
@@ -23,13 +21,8 @@ case $1 in
     # target は残す。消すと、部品の組み立てに毎回何分もかかる
     mkdir -p "$work/app"; find "$work/app" -mindepth 1 -maxdepth 1 ! -name target -exec rm -rf {} +
     cp -r "$here/app/." "$work/app/"
-    swap ui/controls.contract ' navigationPresentation="modal"' ''
     # ペンの面のような自作の部品と、スイッチは、Linux では一緒に使えない。スイッチは絵だけにする
     swap ui/controls.contract 'input type="checkbox" switch checked=value change=on aria-label=label testId=id' 'box width=51 height=31 border-radius=16 background-color=(value ? "chosen" : "rule.strong")'
-    # Linux 版は、押している間の見た目を断る
-    swap ui/controls.contract '
-  :active:
-    opacity=0.55' ''
     # Linux 版は、キーボードの組み合わせと、自作の部品を一緒に使えない
     swap ui/controls.contract ' aria-keyshortcuts=keys' ''
     swap screens/editor.contract ' aria-keyshortcuts=keys' ''
@@ -37,20 +30,13 @@ case $1 in
     # Linux 版は、動きを付けられない。色を付けたままにする
     swap screens/editor.contract 'opacity=(screen.prefersReducedMotion ? 0.16 : 0)
                         animation="fade-out 500ms ease-out"' 'opacity=0.16'
-    swap screens/editor.contract 'keyframes fade-out:
-  from, 60% opacity=0.16
-  to opacity=0
-' ''
     # Linux 版は、窓の大きさを聞けない。画像と同じ大きさだと答えておく
     swap screens/editor.contract 'resource screen = exactViewport() as shape Screen' "derive screen = Screen(width=${size%x*}, height=${size#*x}, prefersReducedMotion=false)"
     # Linux 版は、時計だけを聞くこともできない。作り直した時刻だと答えておく
     swap app.contract 'resource clock = exactTime() as shape Clock' "derive clock = Clock(epochAtZero=$(date +%s)000)"
-    # Linux 版は、線だけが変わっても描き直さない。見えない文字を一緒に変えて、描き直させる
-    swap screens/editor.contract 'path d=preview.dot fill="chosen"' 'path d=preview.dot fill="chosen"
-                      text `${preview.touched.slice(0, 20)}${preview.line.length}` position="absolute" width=1 height=1 overflow="hidden" font-size=1 color="transparent"'
     # DARK=1 なら、暗い画面の色だけで作る
     if [ -n "${DARK:-}" ]; then sed -i -E 's/light-dark\([^,]+, *([^)]+)\)/light-dark(\1, \1)/' "$work/app/app.forma"; fi
-    cd "$work/app" && CARGO_PROFILE_DEV_OPT_LEVEL=2 "$exact" dev linux --once | sed -n 's/^Run //p' > "$work/program"
+    cd "$work/app" && CARGO_PROFILE_DEV_OPT_LEVEL=2 exact dev linux --once | sed -n 's/^Run //p' > "$work/program"
     cat "$work/program" ;;
   shot)
     url=$2; out=$3; shift 3

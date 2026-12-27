@@ -359,3 +359,29 @@ test "取り消しが待っている間は、囲んだ所を動かさない":
   clock +1000
   tap "row-3"
   expect text "sentence" == "3段め（表を見て）: 裏目、表目×3"
+
+test "図の端をなぞっても、図は動かない。直しが終わっても動かない":
+  clock +200
+  remember layout "row-3" as before
+  emit "pen" hovered with "27.5,22"
+  expect layout "row-3" top == layout before top
+  expect layout "row-3" left == layout before left
+  emit "pen" tracing with "27.5,22"
+  expect layout "row-3" top == layout before top
+  emit "pen" traced with "27.5,22 27.5,55"
+  clock +1000
+  expect layout "row-3" top == layout before top
+  expect layout "row-3" left == layout before left
+
+test "道具を替えても、図は動かない":
+  clock +200
+  remember layout "row-3" as before
+  tap "tool-yarns"
+  expect layout "row-3" left == layout before left
+  tap "tool-sketch"
+  expect layout "row-3" left == layout before left
+  tap "tool-edge"
+  expect layout "row-3" left == layout before left
+  expect layout "row-3" top == layout before top
+  tap "tool-symbols"
+  expect layout "row-3" top == layout before top

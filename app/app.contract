@@ -18,11 +18,11 @@ use { Export } from "./screens/export.contract"
 
 routes nav:
   home "/" WorkList:
-    create "/new" NewWork
+    create "/new" modal sizing="page" NewWork
     work "/work/:id" Editor:
-      chart "/work/:id/chart" NewChart
-      settings "/work/:id/settings" Settings
-      export "/work/:id/export" Export
+      chart "/work/:id/chart" modal sizing="page" NewChart
+      settings "/work/:id/settings" modal sizing="page" Settings
+      export "/work/:id/export" modal sizing="page" Export
   notfound
 
 // 大きい編み地は、画面の1こまごとに何段かずつ直す。直し終わったら、作品 work の図 chart に入れる。
@@ -132,8 +132,8 @@ component App:
       canvases = withCanvas(canvases, next)
       if isShown:
         turnedBack = changedRows(own, by, (turnedBack.at(0)?.nth ?? 0) + 1)
-        // ペンでなぞっている間に図を動かすと、線が飛ぶ
-        if !isTracing:
+        // ペンでなぞっている間に図を動かすと、線が飛ぶ。ほかの画面が重なっている間は、動かせない
+        if !isTracing && top(nav).name == "work":
           scrollIntoView("changed-rows", block="nearest", inline="nearest")
   action forgetTurned:
     turnedBack = []
@@ -218,8 +218,8 @@ component App:
   action readAgain:
     library = "waiting"
     send stored = loadFiles()
-  action startReading:
-    let files = filesIn(stored ?? "")
+  action startReading(text: string):
+    let files = filesIn(text)
     // 読んだ文字は大きいので、手放す
     stored = none
     if files.isEmpty() && !hasBegun:
@@ -449,5 +449,5 @@ component App:
     addChart
 
   view:
-    main navigationKey=`${top(nav).id}` position="relative" width="100%" height="100%" background-color="desk":
+    main navigationKey=`${top(nav).id}` position="relative" width="100%" height="100%" background-color="desk" lang="ja":
       outlet

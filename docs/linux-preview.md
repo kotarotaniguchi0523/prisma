@@ -10,16 +10,11 @@ Mac がなくても、iPad と同じ大きさの画面を撮れます。見た�
 sudo apt install build-essential pkg-config libgtk-4-dev xvfb xdotool x11-utils imagemagick dbus-x11 fonts-noto-cjk
 ```
 
-いまの版の Linux 版 Exact は、状態で変わる線を描けません。`tools/linux-preview.patch` を当てた `exact` を、別に作ります。
+次に、アプリを組み立てる部品を、入れてある `exact` のとなりに置きます。Exact の版を変えたら、やり直します。
 
 ```sh
-tools/linux-host.sh ../exact   # 何分もかかる。../exact は、固定した版の Exact の場所
-export EXACT_LINUX=$(cd ../exact && pwd)/target/host-dev/exact
+tools/linux-sdk.sh ../exact   # ../exact は、固定した版の Exact の場所
 ```
-
-`tools/linux-host.sh` は、`../exact` のソースを書き換えます。Mac でも使う場所なら、別に clone した物を渡してください。
-
-パッチは Exact のコードを直すもので、Exact は MIT ライセンスです。文面は `tools/linux-preview.LICENSE` にあります。
 
 ## 撮る
 
@@ -34,4 +29,4 @@ tools/preview.sh shot /work/1 tapped.png "mousemove 604 451 click 1"
 - `SIZE=820x1180` を作る時と撮る時の両方に付けると、縦向きになります。
 - `DATA=/tmp/a` を撮る時に付けると、作品と書き出した紙が `/tmp/a` に残ります。
 
-Linux 版ができないことは、`tools/preview.sh` がアプリの写しを書き換えて避けます。避けた所は、そのファイルのコメントにあります。
+Linux 版ができないことは、`tools/preview.sh` がアプリの写しを書き換えて避けます。避けた所は、そのファイルのコメントにあります。押せないボタンは、Linux では iPad より薄く見えます。

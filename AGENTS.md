@@ -68,7 +68,7 @@ Exact は毎日変わるので、版を固定しています。**固定した版
 git clone https://github.com/kotarotaniguchi0523/prisma.git
 git clone https://github.com/expo/exact.git
 cd exact
-git checkout f5210e1160879730fafbbaaac0b2017db17eb9ec
+git checkout f01a997ad59bee5933e4c5a09a3d2afb131ad690
 bun install --frozen-lockfile
 cargo install --locked --path cli   # 何分もかかる
 exact setup --check
@@ -93,11 +93,12 @@ tools/check.sh
 | `tools/steps.sh` | 段の途中の増減と、引き返し編みを続けて直す |
 | `python3 tools/steps-random.py 1 40` | でたらめに直しても、注意の案で必ず片づく |
 | `python3 tools/steps-undo.py 1 35` | 減らした所を戻すと、元の図に戻る |
+| `python3 tools/steps-blocks.py 1 25` | 囲む直し、くり返し、段の出し入れをでたらめに続けても、別の計算と同じ図になる。取り消しと開き直しも見る |
 | `KINDS=plain tools/big.sh 100 100 Edit.FlipAll` | 大きい図で、Exact の上限と時間を見る。`refused` で終わった行がなく、やり直しが0回なら大丈夫 |
 
 ほかにも、時々使う物があります。
 
-- **`exact verify`（`app` で実行）：** 画面を全部たどって行き止まりを探します。7分ほどかかります。`false` の行がなければ大丈夫です。自作の部品と、長さの上限がないリストは調べきれないので、`unknown` の行が5つほど残り、終了コードは1になります。
+- **`exact verify`（`app` で実行）：** 画面を全部たどって行き止まりを探します。5分ほどかかります。`false` の行がなければ大丈夫です。自作の部品と、長さの上限がないリストは調べきれないので、`unknown` の行が2つ残り、終了コードは1になります。
 - **`tools/model.sh`：** 設計のモデルをコンパイルします。Java 25 と Souther が要ります。[docs/model/README.md](docs/model/README.md) を見てください。
 - **`node tools/swift-syntax.mjs app/modules/*/ios/*.swift`：** Mac がない時に、Swift の構文だけを見ます。先に `npm install --prefix /tmp/swift-parsers tree-sitter tree-sitter-swift` で部品を入れます。
 
@@ -122,7 +123,7 @@ tools/check.sh
 | Swift、Mac の手順、残っている不具合 | `MAC.md`、`docs/handover.md` |
 | 規則 | `docs/rules.md`。変えるのは作者だけ |
 | 設計のモデル | `docs/figures/`（作り方は `docs/model/app-state/README.md`） |
-| Exact の版 | この文書の「用意する」、`docs/handover.md` の Exact の不具合、`tools/linux-preview.patch` |
+| Exact の版 | この文書の「用意する」、`docs/handover.md` の Exact の不具合、`tools/preview.sh` の書き換え |
 
 ### 仮の答えが決まったら
 

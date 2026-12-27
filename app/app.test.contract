@@ -399,3 +399,39 @@ test "一覧に戻ると、段は選ばれていないが、塗る糸は残る":
   clock +1000
   expect tree has "yarn-2"
   expect text "yarn-name" == "藍"
+
+test "保存している間に直した所も、書き終わってからもう一度保存する":
+  at "/work/2"
+  clock +3000
+  // 見本の作品は、図を1枚写すたびに書く。図は全部で3枚
+  expect sent saveFile times == 3
+  defer call "saveFile"
+  tap "row-4"
+  tap "row-insert"
+  clock +3000
+  expect sent saveFile times == 4
+  // 1つめを書いている間は、次を送らない。後から直した所が、古い中身で上書きされないようにする
+  tap "undo"
+  clock +3000
+  expect sent saveFile times == 4
+  release call "saveFile"
+  clock +3000
+  expect sent saveFile times == 5
+  expect tree missing "shelf-again"
+
+test "共有の画面を出したまま図を直しても、もう1つは作らず、閉じたらまた作れる":
+  answer call "sharePaper" with true
+  at "/work/2/export"
+  clock +500
+  defer call "sharePaper"
+  tap "done"
+  clock +3000
+  tap "close"
+  tap "export"
+  expect name "done" == "作っています"
+  expect disabled "done"
+  release call "sharePaper"
+  expect name "done" == "PDFにする"
+  tap "done"
+  clock +3000
+  expect sent sharePaper times == 2

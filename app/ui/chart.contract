@@ -31,17 +31,17 @@ component ChartSheet(fabric: Fabric, sheet: Sheet, yarns: Yarn[], marks: bool = 
   derive border = outline(sheet, fabric.rows)
   view:
     box position="relative" width=sheetWide(sheet) height=sheetTall(sheet) flex-shrink=0:
-      svg style = Over(sheet):
+      svg style=Over(sheet):
         path d=border fill="paper"
       for row, i in fabric.rows key=row.id:
         ChartRow(sheet=sheet, row=row, number=i + 1, yarns=yarns, marks=marks)
       for repeat, k in fabric.repeats key=k:
-        svg style = Over(sheet):
+        svg style=Over(sheet):
           path d=frameOf(fabric, repeat).map(b => blockBox(sheet, b)).join("")
             fill="none"
             stroke="chosen"
             stroke-width=2
-      svg style = Over(sheet):
+      svg style=Over(sheet):
         path d=border fill="none" stroke="ink" stroke-width=edgeWidth(sheet) stroke-linejoin="round"
 
 component ChartRow(sheet: Sheet, row: Row, number: number, yarns: Yarn[], marks: bool):

@@ -42,7 +42,7 @@ Linux 版の `pen`、`store`、`paper` は、`app/modules/*/linux/lib.rs` の代
 | --- | --- | --- |
 | `app/modules/pen/ios/Pen.swift` | 編み図に重ねる透明なペンの面。ペンの線、PencilKit の下書き、2本指と3本指、ペンの軸のタップと握り | 継いでいる `LocalPen_PenCanvas` と `Props` は、Exact が `module.contract` から作る名前。外側のスクロールを親の `UIScrollView` として探しているので、Exact の作りが変わると見つからない。416行あるので、SwiftLint がファイルの長さを指摘するかもしれない。その時は分ける |
 | `app/modules/store/ios/Store.swift` | 作品を1つずつファイルに残す。アプリを離れても5秒は書き続ける | Swift 6 の同時実行の点検。ファイルの一番外に置いた `leaving` |
-| `app/modules/paper/ios/Paper.swift` | 紙の指図を PDF、画像、SVG にして、共有の画面を出す | 共有の画面を待つ `withCheckedThrowingContinuation`。いま固定している版の Exact には、これを待つモジュールが `exact dev ios` で落ちることがある不具合があり、後の版で直っている |
+| `app/modules/paper/ios/Paper.swift` | 紙の指図を PDF、画像、SVG にして、共有の画面を出す | 共有の画面を待つ `withCheckedThrowingContinuation` |
 
 Exact のモジュールの書き方は、Exact のフォルダーの `modules/AUTHORING.md` にあります。
 
@@ -50,10 +50,11 @@ Exact のモジュールの書き方は、Exact のフォルダーの `modules/A
 
 ### Mac と iPad で決まる所
 
-- **Command+Z：** iPadOS 26 からは、「編集」のメニューが先に受けて、アプリに届かないかもしれません。後の版の Exact で直っています。
 - **2本指の拡大：** 指の真ん中を動かさずに拡大する処理がありません。拡大すると、図が指の下からずれるかもしれません。
 - **手のひらよけ：** ペンで描いている間に手のひらや指が触れた時、図が動かないかを確かめていません。
-- **ペンを近づけた時の見本：** Linux 版では、線だけが変わっても描き直されない所でした。iPad で必ず見ます。
+- **重ねる画面：** 新しい作品、図を足す、設定、書き出しは、iPad ではシートで開きます（`app/app.contract` の `routes`）。大きさ、下へ払って閉じる動き、新しい作品を作った後に編集画面へ移る所を、まだ見ていません。
+- **振って取り消し：** iPad を振ると、取り消しの確かめが出ます。Exact が、Command+Z のボタンから自動で作る動きです。
+- **アプリのアイコン：** まだありません。白いアイコンになります。`app/app.json` の `icons` に、1024×1024 の PNG を入れます。
 
 ### 軽いので残した所
 
