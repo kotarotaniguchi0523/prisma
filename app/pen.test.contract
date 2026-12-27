@@ -547,3 +547,98 @@ test "待っただけで離したら、囲まずに、そのマスに描く":
   expect tree missing "bubble"
   tap "row-3"
   expect text "sentence" == "3段め（表を見て）: 裏目、表目×3"
+
+// 40目41段の図は78%で見え、1マスは 19.8 × 14.85。右から c 目め、下から r 段めの真ん中は (2.475 + (40.5 - c) * 19.8, 2.475 + (41.5 - r) * 14.85)
+test "袖ぐりのある身頃を、始めから書き出しまで描き切る":
+  answer call "loadFiles" with ""
+  answer call "sharePaper" with true
+  at "/new"
+  clock +300
+  type "name" "後ろ身頃"
+  type "stitches" "40"
+  type "rows" "40"
+  tap "done"
+  clock +1000
+  tap "side-right"
+  type "every" "20"
+  tap "step-straight"
+  type "every" "2"
+  tap "times-less"
+  tap "times-less"
+  tap "times-less"
+  tap "count-more"
+  tap "count-more"
+  tap "step-narrow"
+  tap "count-less"
+  tap "step-narrow"
+  tap "count-less"
+  tap "times-more"
+  tap "step-narrow"
+  type "every" "12"
+  tap "step-straight"
+  tap "side-left"
+  type "every" "20"
+  tap "step-straight"
+  type "every" "2"
+  tap "times-less"
+  tap "count-more"
+  tap "count-more"
+  tap "step-narrow"
+  tap "count-less"
+  tap "step-narrow"
+  tap "count-less"
+  tap "times-more"
+  tap "step-narrow"
+  type "every" "12"
+  tap "step-straight"
+  tap "shape-decide"
+  clock +1000
+  tap "symbol-裏目"
+  emit "pen" traced with "745,589.1 745,514.8 725.2,514.8 725.2,589.1"
+  clock +1000
+  tap "tool-range"
+  emit "pen" traced with "784.6,589.1 725.2,514.8"
+  clock +1000
+  emit "pen" traced with "705.3,497.4 12.4,514.8"
+  clock +1000
+  tap "block-close"
+  clock +300
+  tap "symbol-掛け目"
+  emit "pen" traced with "685.6,455.4"
+  clock +1000
+  tap "symbol-左上2目一度"
+  emit "pen" traced with "665.8,455.4"
+  clock +1000
+  tap "symbol-掛け目"
+  emit "pen" traced with "626.2,425.7"
+  clock +1000
+  tap "symbol-左上2目一度"
+  emit "pen" traced with "606.4,425.7"
+  clock +1000
+  tap "tool-range"
+  emit "pen" traced with "705.4,470.3 606.4,425.7"
+  clock +1000
+  emit "pen" traced with "586.5,408.3 131.2,306.9"
+  clock +1000
+  tap "block-close"
+  clock +300
+  expect tree missing "next-notice"
+  tap "row-5"
+  expect text "sentence" == "5段め（表を見て）: 表目×2、裏目×2、表目×2、裏目×2、表目×2、裏目×2、表目×2、裏目×2、表目×2、裏目×2、表目×2、裏目×2、表目×2、裏目×2、表目×2、裏目×2、表目×2、裏目×2、表目×2、裏目×2"
+  tap "row-10"
+  tap "row-above"
+  expect text "sentence" == "11段め（表を見て）: 表目×5、掛け目、左上2目一度、表目×4、掛け目、左上2目一度、表目×4、掛け目、左上2目一度、表目×4、掛け目、左上2目一度、表目×4、掛け目、左上2目一度、表目×9"
+  tap "row-15"
+  expect text "sentence" == "15段め（表を見て）: 表目×5、掛け目、左上2目一度、表目×4、掛け目、左上2目一度、表目×4、掛け目、左上2目一度、表目×4、掛け目、左上2目一度、表目×4、掛け目、左上2目一度、表目×9"
+  tap "row-25"
+  expect text "sentence" == "25段め（表を見て）: 伏せ目×2、表目×32"
+  tap "row-above"
+  expect text "sentence" == "26段め（裏を見て）: 裏目の伏せ目×2、裏目×30"
+  tap "row-above"
+  expect text "sentence" == "27段め（表を見て）: 表目、右上2目一度、表目×24、左上2目一度、表目"
+  tap "export"
+  clock +500
+  expect tree missing "problem"
+  tap "done"
+  clock +5000
+  expect sent sharePaper times == 1

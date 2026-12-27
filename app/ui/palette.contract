@@ -215,7 +215,7 @@ component ShapeRow(side: Side, stages: Stage[], drops: Drop[], keep: number, pic
           id="side-right",
           chosen=side == Side.Right
         )
-        Stepper(label="何段ごと", value=every, least=1, most=40, on=setEvery, id="every")
+        Stepper(label="何段ごと", value=every, least=1, most=40, on=setEvery, id="every", types=true)
         box width=8 height=2 background-color="ink.quiet"
         Stepper(label="何目", value=count, least=1, most=20, on=setCount, id="count")
         box width=8 height=2 background-color="ink.quiet"

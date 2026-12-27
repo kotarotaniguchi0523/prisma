@@ -195,10 +195,20 @@ fn spreadIn(work: Crochet, i: number, feet: number[]) -> number:
   let wide = (sorted.at(-1) ?? 0) - (sorted.at(0) ?? 0) + 1
   // 円では、いちばん広いすき間のほかが、組の幅。段の切れ目をまたいでもよい
   max(1, work.isRound ? min(wide, loopCount(work, i - 1) + 1 - highest(sorted.map((f, k) => k == 0 ? 1 : f - (sorted.at(k - 1) ?? f)))) : wide)
-// 何も選ばずに押した時の、次の組までの目数。組が使う幅に、終わりの鎖が飛ばす分を足す
+// 丸に触れただけの時の、次の組までの目数。組のすぐ前に、組の終わりと同じ目があれば、その間を守る。
+// なければ、組が使う幅に、終わりの鎖が飛ばす分を足す
 fn periodOf(work: Crochet, i: number, ids: number[]) -> number:
   let group = groupOf(work, i, ids)
-  spreadIn(work, i, group.map(s => s.feet).flat()) + sum(group.slice(-1).filter(s => isChain(s.symbol)).map(s => s.symbol.count))
+  let packed = spreadIn(work, i, group.map(s => s.feet).flat()) + sum(group.slice(-1).filter(s => isChain(s.symbol)).map(s => s.symbol.count))
+  max(packed, gapBefore(work, i, group))
+fn gapBefore(work: Crochet, i: number, group: HookStitch[]) -> number:
+  let isBack = rowAt(work.rows, i).some(r => r.direction == "左から右")
+  let row = hookStitchesAt(work.rows, i)
+  let edge = isBack ? group.slice(0, 1) : group.slice(-1)
+  let first = row.map(s => some(s.id) == (isBack ? group.at(-1) : group.at(0))?.id).indexOf(true)
+  let before = row.slice(max(0, isBack ? first + 1 : first - 1), isBack ? first + 2 : first)
+  let total = loopCount(work, i - 1)
+  edge.map(e => before.filter(b => b.symbol == e.symbol && b.into == e.into && !b.feet.isEmpty() && !e.feet.isEmpty()).map(b => ((isBack ? -1 : 1) * ((e.feet.at(0) ?? 0) - (b.feet.at(0) ?? 0)) + total) % max(1, total))).flat().at(0) ?? 0
 
 // === 段の出し入れ ===
 

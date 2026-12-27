@@ -355,3 +355,146 @@ test "ほかの編み方の図を、同じ作品に足す":
   tap "chart-1"
   clock +400
   expect tree has "tool-rub"
+
+test "丸いモチーフと松編みの縁を、始めから書き出しまで描き切る":
+  at "/new"
+  answer call "loadFiles" with ""
+  answer call "sharePaper" with true
+  clock +300
+  tap "craft-round"
+  type "name" "丸いモチーフ"
+  tap "done"
+  clock +400
+  tap "fold-open"
+  tap "fold-more"
+  tap "fold-more"
+  tap "fold-more"
+  tap "fold-more"
+  tap "fold-more"
+  tap "fold-more"
+  tap "fold-open"
+  clock +300
+  tap "hook-長編み"
+  emit "pen" traced with "172.1,117.8"
+  clock +400
+  emit "pen" traced with "219.1,83.3"
+  clock +400
+  tap "hook-鎖1目"
+  emit "pen" traced with "182.7,90.9"
+  clock +400
+  tap "symbols-more"
+  tap "all-長編み3目の玉編み"
+  clock +300
+  emit "pen" traced with "182.7,90.9"
+  clock +400
+  tap "hook-鎖1目"
+  emit "pen" traced with "120.3,120.3"
+  clock +400
+  emit "pen" traced with "120.3,120.3"
+  clock +400
+  emit "pen" traced with "120.3,120.3"
+  clock +400
+  tap "hook-細編み"
+  emit "pen" traced with "120.3,120.3"
+  clock +400
+  tap "hook-鎖1目"
+  emit "pen" traced with "75.1,173.6"
+  clock +400
+  emit "pen" traced with "75.1,173.6"
+  clock +400
+  emit "pen" traced with "75.1,173.6"
+  clock +400
+  emit "pen" traced with "75.1,173.6"
+  clock +400
+  emit "pen" traced with "75.1,173.6"
+  clock +400
+  tap "hook-細編み"
+  emit "pen" traced with "75.1,173.6"
+  clock +400
+  tap "hook-中長編み"
+  emit "pen" traced with "92.3,183.4"
+  clock +400
+  tap "hook-長編み"
+  emit "pen" traced with "107,192"
+  clock +400
+  tap "hook-長編み"
+  emit "pen" traced with "119.9,199.4"
+  clock +400
+  tap "hook-長編み"
+  emit "pen" traced with "119.9,199.4"
+  clock +400
+  tap "hook-中長編み"
+  emit "pen" traced with "119.9,199.4"
+  clock +400
+  tap "hook-細編み"
+  emit "pen" traced with "119.9,199.4"
+  clock +400
+  expect tree missing "next-notice"
+  tap "add-chart"
+  clock +300
+  tap "craft-flat"
+  type "name" "縁"
+  type "chains" "31"
+  tap "done"
+  clock +400
+  tap "hook-細編み"
+  emit "pen" traced with "981.3,112.1 887.8,112.1 794.4,112.1 700.9,112.1 607.5,112.1 514,112.1 420.5,112.1 327.1,112.1 233.6,112.1 140.2,112.1 46.7,112.1 46.7,112.1"
+  clock +400
+  emit "pen" traced with "46.7,93.5"
+  clock +400
+  tap "symbols-more"
+  tap "all-長編み5目編み入れる"
+  clock +300
+  emit "pen" traced with "140.2,93.5"
+  clock +400
+  tap "hook-細編み"
+  emit "pen" traced with "233.6,143.3"
+  clock +400
+  emit "pen" tracing with "68.5,146.4"
+  clock +500
+  emit "pen" traced with "68.5,146.4 252.3,146.4 252.3,18.7 68.5,18.7"
+  clock +400
+  emit "pen" traced with "267.9,127.7"
+  clock +400
+  tap "stitch-close"
+  clock +300
+  tap "symbols-more"
+  tap "all-長編み3目編み入れる"
+  clock +300
+  emit "pen" traced with "981.3,112.1"
+  clock +400
+  tap "hook-細編み"
+  emit "pen" traced with "861.7,139.1"
+  clock +400
+  tap "symbols-more"
+  tap "all-長編み5目編み入れる"
+  clock +300
+  emit "pen" traced with "771,199.6"
+  clock +400
+  tap "hook-細編み"
+  emit "pen" traced with "680.3,139.1"
+  clock +400
+  emit "pen" tracing with "843.6,142.1"
+  clock +500
+  emit "pen" traced with "843.6,142.1 668.2,142.1 668.2,30.2 843.6,30.2"
+  clock +400
+  emit "pen" traced with "647,124"
+  clock +400
+  tap "stitch-close"
+  clock +300
+  tap "symbols-more"
+  tap "all-長編み3目編み入れる"
+  clock +300
+  emit "pen" traced with "45.4,199.6"
+  clock +400
+  expect tree missing "next-notice"
+  clock +1500
+  expect state works.0.charts.0.text == "crochet\tround\t12\t\nfljh 1 ring-0\nfljh 1 dc/r/0 dc/r/0 dc/r/0 dc/r/0 dc/r/0 dc/r/0 dc/r/0 dc/r/0 dc/r/0 dc/r/0 dc/r/0 dc/r/0\nfljh 1 dc/t/0 ch dc/t/1 ch dc/t/2 ch dc/t/3 ch dc/t/4 ch dc/t/5 ch dc/t/6 ch dc/t/7 ch dc/t/8 ch dc/t/9 ch dc/t/10 ch dc/t/11 ch\nfljh 1 dc-3cl/s/1 ch-3 dc-3cl/s/3 ch-3 dc-3cl/s/5 ch-3 dc-3cl/s/7 ch-3 dc-3cl/s/9 ch-3 dc-3cl/s/11 ch-3 dc-3cl/s/13 ch-3 dc-3cl/s/15 ch-3 dc-3cl/s/17 ch-3 dc-3cl/s/19 ch-3 dc-3cl/s/21 ch-3 dc-3cl/s/23 ch-3\nfljh 1 sc/s/2 ch-5 sc/s/6 ch-5 sc/s/10 ch-5 sc/s/14 ch-5 sc/s/18 ch-5 sc/s/22 ch-5 sc/s/26 ch-5 sc/s/30 ch-5 sc/s/34 ch-5 sc/s/38 ch-5 sc/s/42 ch-5 sc/s/46 ch-5\nfljh 1 sc/s/3 hdc/s/3 dc/s/3 dc/s/3 dc/s/3 hdc/s/3 sc/s/3 sc/s/9 hdc/s/9 dc/s/9 dc/s/9 dc/s/9 hdc/s/9 sc/s/9 sc/s/15 hdc/s/15 dc/s/15 dc/s/15 dc/s/15 hdc/s/15 sc/s/15 sc/s/21 hdc/s/21 dc/s/21 dc/s/21 dc/s/21 hdc/s/21 sc/s/21 sc/s/27 hdc/s/27 dc/s/27 dc/s/27 dc/s/27 hdc/s/27 sc/s/27 sc/s/33 hdc/s/33 dc/s/33 dc/s/33 dc/s/33 hdc/s/33 sc/s/33 sc/s/39 hdc/s/39 dc/s/39 dc/s/39 dc/s/39 hdc/s/39 sc/s/39 sc/s/45 hdc/s/45 dc/s/45 dc/s/45 dc/s/45 hdc/s/45 sc/s/45 sc/s/51 hdc/s/51 dc/s/51 dc/s/51 dc/s/51 hdc/s/51 sc/s/51 sc/s/57 hdc/s/57 dc/s/57 dc/s/57 dc/s/57 hdc/s/57 sc/s/57 sc/s/63 hdc/s/63 dc/s/63 dc/s/63 dc/s/63 hdc/s/63 sc/s/63 sc/s/69 hdc/s/69 dc/s/69 dc/s/69 dc/s/69 hdc/s/69 sc/s/69"
+  expect state works.0.charts.1.text == "crochet\tflat\t1\t\nbrth 1 ch-31\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6 sc/t/7 sc/t/8 sc/t/9 sc/t/10 sc/t/11 sc/t/12 sc/t/13 sc/t/14 sc/t/15 sc/t/16 sc/t/17 sc/t/18 sc/t/19 sc/t/20 sc/t/21 sc/t/22 sc/t/23 sc/t/24 sc/t/25 sc/t/26 sc/t/27 sc/t/28 sc/t/29 sc/t/30\nbrth 1 sc/t/0 dc/t/3 dc/t/3 dc/t/3 dc/t/3 dc/t/3 sc/t/6 dc/t/9 dc/t/9 dc/t/9 dc/t/9 dc/t/9 sc/t/12 dc/t/15 dc/t/15 dc/t/15 dc/t/15 dc/t/15 sc/t/18 dc/t/21 dc/t/21 dc/t/21 dc/t/21 dc/t/21 sc/t/24 dc/t/27 dc/t/27 dc/t/27 dc/t/27 dc/t/27 sc/t/30\nflth 1 dc/t/0 dc/t/0 dc/t/0 sc/t/3 dc/t/6 dc/t/6 dc/t/6 dc/t/6 dc/t/6 sc/t/9 dc/t/12 dc/t/12 dc/t/12 dc/t/12 dc/t/12 sc/t/15 dc/t/18 dc/t/18 dc/t/18 dc/t/18 dc/t/18 sc/t/21 dc/t/24 dc/t/24 dc/t/24 dc/t/24 dc/t/24 sc/t/27 dc/t/30 dc/t/30 dc/t/30"
+  tap "export"
+  clock +500
+  tap "all"
+  expect tree missing "problem"
+  tap "done"
+  clock +5000
+  expect sent sharePaper times == 1
