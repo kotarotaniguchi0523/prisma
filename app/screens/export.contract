@@ -6,11 +6,11 @@ use { sheetOf, zoomToFit } from "../chart/draw.contract"
 use { noticedRows, sentenceOf, waiting } from "../chart/fabric.contract"
 use { ChartSheet, PrintedRowNumbers, StitchNumbers } from "../ui/chart.contract"
 use { Glyph } from "../ui/palette.contract"
-use { Dialog, Key, Problem, Quiet, Switch } from "../ui/controls.contract"
+use { Dialog, IconKey, NameKey, Pill, Problem } from "../ui/controls.contract"
 
 // 書き出し。紙に入れるものを選び、ファイルにして、iPad の共有の画面に渡す
 
-fn nameOfForm(form: Form) -> string = form == Form.Png ? "画像" : form == Form.Svg ? "SVG" : "PDF"
+fn nameOfForm(form: Form) -> string = form == Form.Png ? "PNG" : form == Form.Svg ? "SVG" : "PDF"
 
 component Export:
   inject:
@@ -48,27 +48,28 @@ component Export:
     Dialog(
       title="書き出し",
       done=(printer == "busy" ? "作っています" : `${nameOfForm(form)}にする`),
+      mark="渡す",
       off=(printer == "busy" || ready.isEmpty() || ready.length + unreadable.length < charts.length),
       on=print,
       close=close
     ):
-      row gap=8:
-        Key(label="見ている図だけ", on=setAll(false), id="this", chosen=!all)
-        Key(label="全部の図", on=setAll(true), id="all", chosen=all)
-        box width=1 height=32 background-color="rule" margin="6px 8px"
-        for f in [Form.Pdf, Form.Png, Form.Svg] key=endingOf(f):
-          Key(label=nameOfForm(f), on=setForm(f), id=endingOf(f), chosen=form == f)
-      column border-radius="radius.card" background-color="panel.raised" border-style="solid" border-width=1 border-color="rule":
-        Switch(label="段と目の数字", note="", value=numbers, on=setNumbers, id="numbers")
-        Switch(label="記号の説明", note="", value=legend, on=setLegend, id="legend")
-        Switch(label="編み方の文章", note="", value=words, on=setWords, id="words")
+      row gap=12 flex-wrap="wrap" justify-content="center":
+        Pill():
+          for f in [Form.Pdf, Form.Png, Form.Svg] key=endingOf(f):
+            NameKey(name=nameOfForm(f), on=setForm(f), id=endingOf(f), chosen=form == f)
+        Pill():
+          IconKey(name="数字", say="段と目の数字", on=setNumbers(!numbers), id="numbers", chosen=numbers)
+          IconKey(name="説明", say="記号の説明", on=setLegend(!legend), id="legend", chosen=legend)
+          IconKey(name="文章", say="編み方の文章", on=setWords(!words), id="words", chosen=words)
+        if keptCharts(work).length > 1:
+          Pill():
+            IconKey(name="一覧", say="全部の図", on=setAll(!all), id="all", chosen=all)
       if printer == "failed":
         Problem(words="ファイルにできませんでした。もう一度やってみてください。")
       if !unreadable.isEmpty():
         Problem(words=`${unreadable.map(c => `「${c.name}」`).join("")}は読めなかったので、紙に入りません。`)
       if sum(wrong) > 0:
-        Problem(words=`注意のある段が${sum(wrong)}段あります。このまま書き出すこともできます。`)
-      Quiet(words="A4 の紙に合わせます。1マスが4ミリより小さくなる大きい図は、何枚かに分けます。")
+        Problem(words=`注意のある段が${sum(wrong)}段あります。`)
       for printed, i in ready key=i:
         Paper(
           work=work,

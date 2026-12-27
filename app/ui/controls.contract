@@ -1,10 +1,6 @@
-// どの画面でも使う部品。押せるものは、縦横とも44以上にする。
+use { Centered, Icon } from "./icons.contract"
 
-// 編集画面の置き方。上の帯、左の道具、道具の中身、下の欄
-fn barTall() -> number = 56
-fn toolsWide() -> number = 72
-fn paletteWide() -> number = 82
-fn panelTall() -> number = 136
+// どの画面でも使う部品。押せるものは、縦横とも44以上にする。
 
 // 押せるもの。中身を真ん中に置き、押している間は薄くする
 style Pressable:
@@ -17,29 +13,58 @@ style Raised = Pressable with:
   box-sizing="border-box" border-style="solid" border-width=1 border-color="rule"
   border-radius="radius.key" background-color="panel.raised"
 
+// say は読み上げる名前。長く触れると、画面にも出す
+component IconKey(name: string, say: string, on: action(), id: string, chosen: bool = false, off: bool = false, main: bool = false, keys: string = ""):
+  inject:
+    tell: action(string)
+  view:
+    button aria-label=say aria-keyshortcuts=keys aria-pressed=chosen disabled=off press=on contextmenu=tell(say) testId=id width=44 height=44 flex-shrink=0 border-radius=12 background-color=(main ? (off ? "rule" : "chosen") : chosen ? "chosen.wash" : "panel") opacity=(off ? 0.35 : 1) class=Pressable:
+      Centered():
+        Icon(name=name, color=(main ? "chosen.on" : chosen ? "chosen" : "ink"))
+
+// 名前だけのボタン。本人が付けた名前を並べる所で使う
+component NameKey(name: string, on: action(), id: string, chosen: bool = false):
+  view:
+    button aria-label=name aria-pressed=chosen press=on testId=id min-width=44 height=44 flex-shrink=0 padding="0 12px" border-radius=12 background-color=(chosen ? "chosen.wash" : "panel") class=Pressable:
+      text name font-size=15
+        font-weight=(chosen ? 600 : 400)
+        color=(chosen ? "chosen" : "ink")
+        white-space="nowrap"
+
+// 図の上に浮かべる、丸い角の台
+style Floating:
+  box-sizing="border-box" border-radius=18 background-color="panel"
+  border-style="solid" border-width=1 border-color="rule"
+  box-shadow="0 2px 10px rgb(0 0 0 / 0.10)"
+
+component Pill(gap: number = 2):
+  slot
+  view:
+    row style=Floating padding=5 gap=gap align-items="center" flex-shrink=0:
+      children
+
+component Divider:
+  view:
+    box width=1 height=28 background-color="rule" margin="0 6px" flex-shrink=0
+
 style Choice(chosen: bool):
   box-sizing="border-box" border-style="solid" border-width=1 border-radius="radius.key"
   background-color=(chosen ? "chosen.wash" : "panel.raised")
   border-color=(chosen ? "chosen" : "rule")
 
-// 作品の上に重ねて開く画面。直したことがすぐに入る画面では、やめても戻らないので、「やめる」を出さない
-component Dialog(title: string, done: string, off: bool, on: action(), close: action(), cancels: bool = true):
+// 作品の上に重ねて開く画面。title は読み上げる名前で、画面には出さない。mark は、決めるボタンの絵。
+// 直したことがすぐに入る画面では、やめても戻らないので、閉じる印を出さない
+component Dialog(title: string, done: string, mark: string, off: bool, on: action(), close: action(), cancels: bool = true):
   slot
   view:
-    column navigationBar="none" position="absolute" inset=0 background-color="panel":
-      row height=64 box-sizing="border-box" padding="0 20px" gap=12 align-items="center" flex-shrink=0 border-bottom-style="solid" border-bottom-width=1 border-bottom-color="rule":
+    column navigationBar="none" position="absolute" inset=0 background-color="desk" role="group" aria-label=title:
+      row height=68 box-sizing="border-box" padding="0 16px" align-items="center" flex-shrink=0:
         if cancels:
-          Key(label="やめる", on=close, id="close")
-        text title role="heading"
-          aria-level=2
-          flex=1
-          text-align=(cancels ? "center" : "left")
-          font-size=17
-          font-weight=600
-          color="ink"
-        MainKey(label=done, on=on, id="done", off=off)
+          IconKey(name="閉じる", say="やめる", on=close, id="close")
+        box flex=1
+        IconKey(name=mark, say=done, on=on, id="done", off=off, main=true)
       scroll flex=1 min-height=0:
-        column padding=24 gap=24:
+        column padding="8px 24px 40px" gap=24 align-items="center":
           children
 
 // keys は、iPad につないだキーボードで押せる組み合わせ
@@ -51,23 +76,15 @@ component Key(label: string, on: action(), id: string, chosen: bool = false, wid
         color=(off ? "ink.quiet" : chosen ? "chosen" : "ink")
         white-space="nowrap"
 
-// その画面でいちばん大事な1つだけに使う
-component MainKey(label: string, on: action(), id: string, off: bool = false):
-  view:
-    button aria-label=label disabled=off press=on testId=id height=44 box-sizing="border-box" padding="0 20px" border-radius="radius.key" background-color=(off ? "rule" : "chosen") class=Pressable:
-      text label font-size=15
-        font-weight=600
-        color=(off ? "ink.quiet" : "chosen.on")
-        white-space="nowrap"
-
 // 打った文字の中の、整数。全角の数字も、「目」などが混じっていても読む
 fn wholeIn(text: string) -> number? = parseNumber((text.normalize("NFKC").split(".").at(0) ?? "").split("").filter(c => "0123456789".includes(c)).join(""))
 assert wholeIn("９6目") == some(96)
 assert wholeIn("１２．５") == some(12)
 assert wholeIn("") == none
 
+// 数を、左右の印で増やしたり減らしたりする。label は読み上げる名前、mark はその代わりに見せる絵。
 // types は、数字に触れて打てるようにする。大きな数を写す所で使う
-component Stepper(label: string, value: number, unit: string, least: number, most: number, on: action(number), id: string, types: bool = false):
+component Stepper(label: string, value: number, least: number, most: number, on: action(number), id: string, mark: string = "", types: bool = false):
   // 打っている途中の文字。打ち終わったら、決まった数を見せる
   state typed: string? = none
   action write(text: string):
@@ -80,51 +97,41 @@ component Stepper(label: string, value: number, unit: string, least: number, mos
     typed = none
     on(value + by)
   view:
-    row gap=8 align-items="center":
-      text label min-width=(types ? 48 : 0) font-size=13 color="ink.quiet" white-space="nowrap"
-      row border-radius="radius.key" background-color="panel.raised" border-style="solid" border-width=1 border-color="rule" align-items="center" overflow="hidden" flex-shrink=0:
-        button aria-label=`${label}を減らす` disabled=(value <= least) press=step(-1) testId=`${id}-less` width=44 height=42 background-color="panel.raised" class=Pressable:
-          text "−" font-size=20 color=(value <= least ? "rule.strong" : "ink")
+    row gap=8 align-items="center" flex-shrink=0:
+      if mark != "":
+        Icon(name=mark, color="ink.quiet")
+      row border-radius=12 background-color="panel.raised" border-style="solid" border-width=1 border-color="rule" align-items="center" overflow="hidden" flex-shrink=0:
+        button aria-label=`${label}を減らす` disabled=(value <= least) press=step(-1) testId=`${id}-less` width=44 height=44 background-color="panel.raised" opacity=(value <= least ? 0.35 : 1) class=Pressable:
+          Centered():
+            Icon(name="引く")
         if types:
           input value=(typed ?? `${value}`)
             input=write
             change=settle
             inputmode="numeric"
-            aria-label=`${label}の数`
+            aria-label=label
             testId=id
             width=64
             height=42
-            font-size=17
+            font-size=20
             font-weight=600
             color="ink"
             text-align="center"
             font-variant-numeric="tabular-nums"
             background-color="paper"
-          text unit font-size=15 color="ink" padding="0 10px 0 4px"
         else:
-          text `${value}${unit}` font-size=15
+          text `${value}` font-size=17
             font-weight=600
             color="ink"
-            min-width=44
+            min-width=26
             text-align="center"
             white-space="nowrap"
             font-variant-numeric="tabular-nums"
+            aria-label=`${label} ${value}`
             testId=id
-        button aria-label=`${label}を増やす` disabled=(value >= most) press=step(1) testId=`${id}-more` width=44 height=42 background-color="panel.raised" class=Pressable:
-          text "+" font-size=20 color=(value >= most ? "rule.strong" : "ink")
-
-component Switch(label: string, note: string, value: bool, on: action(bool), id: string):
-  view:
-    row gap=16 align-items="center" box-sizing="border-box" padding="12px 16px" min-height=56:
-      column flex=1 gap=2:
-        text label font-size=15 color="ink"
-        if note != "":
-          text note font-size=13 color="ink.quiet"
-      input type="checkbox" switch checked=value change=on aria-label=label testId=id
-
-component Quiet(words: string, id: string = ""):
-  view:
-    text words testId=id font-size=13 color="ink.quiet" line-height=1.5
+        button aria-label=`${label}を増やす` disabled=(value >= most) press=step(1) testId=`${id}-more` width=44 height=44 background-color="panel.raised" opacity=(value >= most ? 0.35 : 1) class=Pressable:
+          Centered():
+            Icon(name="足す")
 
 component Problem(words: string):
   view:

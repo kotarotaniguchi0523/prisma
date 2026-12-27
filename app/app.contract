@@ -7,7 +7,7 @@ use { Form, endingOf, Included, Printed, Printing, hasPrinted, printedOn, printi
 use { workText } from "./chart/saved.contract"
 use { Reading, Writing, allSaved, asked, canvasRead, filesIn, hasRead, hasWritten, isBroken, isWritable, isWritten, isReadable, notSent, readOn, readingOf, sending, sent, unread, unwritten, withWritten, withoutExpired, withoutRemovals, workFile, worksIn, writingOf, wroteOn } from "./chart/library.contract"
 use { Shelf } from "./ui/shelf.contract"
-use { Doing, Viewing, firstViewing, withViewing, withoutRow, pickedRows, released } from "./ui/doing.contract"
+use { Doing, Viewing, firstViewing, canHold, pickedKey, withViewing, withoutRow, released } from "./ui/doing.contract"
 use { loadFiles, saveFile, removeFile } from "local/store"
 use { sharePaper } from "local/paper"
 use { WorkList } from "./screens/list.contract"
@@ -66,6 +66,10 @@ component App:
   // ファイルを渡している間は、もう1つ作らない
   state printer: enum<"idle", "busy", "failed"> = "idle"
   // ペンの線が、いま通っているマス。編集画面に置くと、ペンが動くたびに画面を全部描き直すので、ここに置く
+  // ペンを置いたまま、少し待ったか。そこから引くと囲む
+  state isHolding = false
+  // 長く触れた物の名前
+  state told = ""
   state trail: At[] = []
   state isTracing = false
   // 開いたことのある図の見方。入れかけの端の数字も、ここに残る
@@ -92,7 +96,6 @@ component App:
   derive chart = shownChart(work)
   derive canvas = canvases.find(c => isSame(c, emptyCanvas(openId, chart.id))) ?? emptyCanvas(openId, chart.id)
   derive viewing = views.find(v => v.work == openId && v.chart == chart.id) ?? firstViewing(openId, chart.id, Doing.Drawing)
-  derive picked = pickedRows(viewing.doing, canvas.now.fabric.rows)
   derive isLoaded = canvases.some(c => isSame(c, canvas))
   derive isBrokenChart = broken.some(c => isSame(c, canvas))
   derive isOccupied = working != none || !waiting.isEmpty() || library != "open"
@@ -139,7 +142,7 @@ component App:
     // ペンでなぞっている間に図を動かすと、線が飛ぶ
     if !isTracing:
       scrollIntoView("changed-rows", block="nearest", inline="nearest")
-  // 選んだ所が下の欄に隠れたら、見える所まで図を動かす
+  // 選んだ所と、そのそばに出した道具が、画面の外なら、見える所まで図を動かす
   action showPicked:
     if !isTracing:
       scrollIntoView("picked", block="nearest", inline="nearest")
@@ -316,6 +319,7 @@ component App:
   action follow(cells: At[]):
     trail = cells
     isTracing = false
+    isHolding = false
   // ペンを付けて、なぞっている間
   action trace(cells: At[]):
     trail = cells
@@ -391,6 +395,15 @@ component App:
       start(workingOn(Edit.Grow(rows), castOnly(stitches), added.id, shownChart(added)))
       nav = replace(nav, path("work", `${added.id}`))
 
+  // ペンを置いたまま動かさずに待つと、囲む線に替わる
+  action hold:
+    isHolding = true
+  // 長く触れた物の名前を、少しのあいだ出す
+  action tell(name: string):
+    told = name
+  action hush:
+    told = ""
+
   task beginReading mount:
     after(1, readAgain)
   // 大きい編み地の仕事は、拍ごとに少しずつ進める。画面のこまに合わせると、アプリを離れた直後に書き終えられない。
@@ -417,7 +430,11 @@ component App:
     after(1, showTurned)
   task dimSoon when isChartInFront && !turnedBack.isEmpty() key=turnedBack.at(0)?.nth ?? 0:
     after(600, forgetTurned)
-  task pickedSoon when isChartInFront && !picked.isEmpty() key=picked.join(" "):
+  task holdSoon when isTracing && trail.length == 1 && canHold(viewing.doing) key=trail.map(at => `${at.row} ${at.column}`).join(""):
+    after(450, hold)
+  task hushSoon when told != "" key=told:
+    after(1800, hush)
+  task pickedSoon when isChartInFront && pickedKey(viewing.doing) != "" key=pickedKey(viewing.doing):
     after(1, showPicked)
   // 新しい図は、段がそろってから見せる
   task placeAtStart when !busy && isChartInFront && shownFromStart != viewed:
@@ -445,7 +462,8 @@ component App:
     putViewing
     stepHistory
     turnedBack
-    picked
+    isHolding
+    tell
     canMove
     isChanging
     putWork
@@ -465,3 +483,12 @@ component App:
   view:
     main navigationKey=`${top(nav).id}` position="relative" width="100%" height="100%" background-color="desk" lang="ja":
       outlet
+      if told != "":
+        box position="absolute" left=0 right=0 bottom=96 z-index=9 display="flex" justify-content="center" pointer-events="none":
+          text told testId="told"
+            font-size=15
+            font-weight=600
+            color="paper"
+            background-color="ink"
+            padding="8px 16px"
+            border-radius=18

@@ -1,0 +1,65 @@
+// 絵だけのボタン。名前は、読み上げと、長く触れた時だけに使う
+
+// 24 × 24 の線の絵
+fn icon(name: string) -> string = match name {
+  case "一覧" => "M5 5H10V10H5ZM14 5H19V10H14ZM5 14H10V19H5ZM14 14H19V19H14Z",
+  case "足す" => "M12 5V19M5 12H19",
+  case "引く" => "M5 12H19",
+  case "取り消し" => "M8 5L4 9L8 13M4 9H14A5.500 5.500 0 0 1 14 20H9",
+  case "やり直し" => "M16 5L20 9L16 13M20 9H10A5.500 5.500 0 0 0 10 20H15",
+  case "設定" => "M4 7H13M19 7H20M4 17H5M11 17H20M16 4.500A2.500 2.500 0 1 0 16 9.500A2.500 2.500 0 1 0 16 4.500M8 14.500A2.500 2.500 0 1 0 8 19.500A2.500 2.500 0 1 0 8 14.500",
+  case "渡す" => "M12 15V3M8 7L12 3L16 7M7 11H5V21H19V11H17",
+  case "囲む" => "M4 8V4H8M16 4H20V8M20 16V20H16M8 20H4V16M11 4H13M11 20H13M4 11V13M20 11V13",
+  case "糸の色" => "M12 3C7 10 5 12.500 5 15.500A7 6.500 0 0 0 19 15.500C19 12.500 17 10 12 3Z",
+  case "下書き" => "M4 20L5 15L16 4L20 8L9 19ZM14 6L18 10",
+  case "端" => "M6 21V12H9V8H12V4H18",
+  case "消しゴム" => "M8 19L4 15L14 5L20 11L12 19ZM9 10L15 16M12 19H20",
+  case "ごみ箱" => "M5 7H19M10 7V4H14V7M7 7L8 20H16L17 7M10.500 11V16M13.500 11V16",
+  case "全部" => "M6 14L12 8L18 14",
+  case "しまう" => "M6 10L12 16L18 10",
+  case "閉じる" => "M7 7L17 17M17 7L7 17",
+  case "決める" => "M5 13L10 18L19 7",
+  case "写す" => "M9 9H20V20H9ZM15 9V4H4V15H9",
+  case "反転" => "M12 3V21M9 7L3 17H9ZM15 7L21 17H15Z",
+  case "くり返す" => "M4 4H10V10H4ZM14 4H20V10H14ZM4 14H10V20H4ZM14 14H20V20H14Z",
+  case "残す" => "M4 5H20V19H4ZM4 13L12 5M4 19L18 5M10 19L20 9M16 19L20 15",
+  case "残さない" => "M4 5H20V19H4ZM8 12L11 15L16 9",
+  case "段を足す" => "M4 14H20V20H4ZM12 3V11M8 7H16",
+  case "段を消す" => "M4 14H20V20H4ZM8 7H16",
+  case "表と裏" => "M4 9H18L14 5M20 15H6L10 19",
+  case "上へ" => "M6 15L12 9L18 15",
+  case "下へ" => "M6 9L12 15L18 9",
+  case "替わる" => "M4 12H20M14 6L20 12L14 18",
+  case "全体" => "M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15",
+  case "切る" => "M6 4L16 17M18 4L8 17M6 17A2.500 2.500 0 1 0 6 22A2.500 2.500 0 1 0 6 17M18 17A2.500 2.500 0 1 0 18 22A2.500 2.500 0 1 0 18 17",
+  case "右端" => "M5 4V20M5 4H12V10H16V15H20V20H5",
+  case "左端" => "M19 4V20M19 4H12V10H8V15H4V20H19",
+  case "減らす" => "M4 20V14H9V9H14V4H20",
+  case "平ら" => "M12 20V4",
+  case "立てる" => "M19 4V20M15 4V20M4 20V16H8V11H11V4",
+  case "幅" => "M3 12H21M7 8L3 12L7 16M17 8L21 12L17 16",
+  case "高さ" => "M12 3V21M8 7L12 3L16 7M8 17L12 21L16 17",
+  case "数字" => "M9 4L7 20M17 4L15 20M4 9H20M4 15H20",
+  case "説明" => "M4 5H9V10H4ZM12 7.500H20M4 14H9V19H4ZM12 16.500H20",
+  case "文章" => "M4 6H20M4 11H20M4 16H14",
+  case "印" => "M4 4H20V20H4ZM4 12L12 4M4 20L20 4M12 20L20 12",
+  case "戻す" => "M4 12A8 8 0 1 0 7 6M7 2V6H11",
+  case _ => "",
+}
+
+component Icon(name: string, color: string = "ink"):
+  view:
+    svg width=24 height=24 flex-shrink=0 aria-hidden=true:
+      path d=icon(name)
+        fill="none"
+        stroke=color
+        stroke-width=1.8
+        stroke-linecap="round"
+        stroke-linejoin="round"
+
+// 押せる物の、ちょうど真ん中に置く
+component Centered:
+  slot
+  view:
+    box width="100%" height="100%" display="flex" align-items="center" justify-content="center":
+      children

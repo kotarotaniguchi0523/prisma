@@ -7,17 +7,17 @@ test "一覧から作品を開いて、戻る":
   clock +200
   tap "work-1"
   clock +200
-  expect text "symbol-name" == "表目"
+  expect name "symbols-more" == "ほかの記号と道具。いまは表目"
   expect tree has "row-29"
   tap "back"
   expect tree has "new-work"
-  expect tree missing "tool-symbols"
+  expect tree missing "dock"
 
 test "記号を選ぶと、名前と使い方が出る":
   at "/work/1"
   clock +200
   tap "symbol-左上2目一度"
-  expect text "symbol-name" == "左上2目一度"
+  expect name "symbols-more" == "ほかの記号と道具。いまは左上2目一度"
 
 test "しまってある記号と道具に、2回触れると届く":
   at "/work/2"
@@ -27,26 +27,23 @@ test "しまってある記号と道具に、2回触れると届く":
   tap "all-すべり目"
   expect tree missing "all-symbols"
   // 選んだ物は、しまわれずに残る
-  expect text "symbol-name" == "すべり目"
+  expect name "symbols-more" == "ほかの記号と道具。いまはすべり目"
   expect tree has "symbol-すべり目"
   expect tree missing "tool-yarns"
-  tap "tool-more"
+  tap "symbols-more"
   tap "tool-yarns"
-  expect tree has "tool-yarns"
+  expect tree has "yarn-1"
   expect tree missing "tool-sketch"
   tap "tool-symbols"
-  expect tree missing "tool-yarns"
+  expect tree has "symbol-すべり目"
 
-test "下の欄は、選んだ物がある時だけ出る":
+test "選んだ物にできることは、選んでいる間だけ出る":
   at "/work/2"
   clock +200
-  expect tree missing "panel-title"
-  expect tree missing "sentence"
+  expect tree missing "bubble"
   tap "tool-range"
-  expect text "hint" == "ペンで、直したい所を囲んでください。"
   tap "row-4"
   expect tree has "sentence"
-  expect tree missing "hint"
   tap "row-close"
   expect tree missing "sentence"
 
@@ -81,9 +78,7 @@ test "新しい作品を作り、数字から形を作る":
   expect text "stitches" == "41"
   tap "done"
   clock +1000
-  tap "tool-more"
-  tap "tool-edge"
-  expect text "steps" == "数字はまだありません"
+  expect text "steps" == ""
   expect disabled "shape-decide"
   tap "step-narrow"
   expect text "steps" == "2-1-4"
@@ -91,11 +86,11 @@ test "新しい作品を作り、数字から形を作る":
   tap "step-narrow"
   tap "shape-decide"
   clock +1000
-  tap "tool-more"
-  tap "tool-edge"
-  expect tree missing "step-narrow"
+  // いちど切った図では、端の道具を出さない
+  tap "symbols-more"
+  expect tree missing "tool-edge"
   tap "undo"
-  tap "tool-more"
+  tap "symbols-more"
   tap "tool-edge"
   expect tree has "step-narrow"
 
@@ -111,7 +106,7 @@ test "左右を反転した図を足すと、その図が開く":
 test "糸を足せる":
   at "/work/1"
   clock +200
-  tap "tool-more"
+  tap "symbols-more"
   tap "tool-yarns"
   tap "add-yarn"
   expect tree has "yarn-5"
@@ -119,22 +114,23 @@ test "糸を足せる":
 test "開くと図の全体が見え、拡大は40%から300%まで":
   at "/work/1"
   clock +200
-  expect text "zoom" == "68%"
+  expect name "zoom-whole" == "全体を見る。いま63パーセント"
   tap "zoom-in"
-  expect text "zoom" == "85%"
+  expect name "zoom-whole" == "全体を見る。いま79パーセント"
   tap "zoom-out"
   tap "zoom-out"
   tap "zoom-out"
   tap "zoom-out"
-  expect text "zoom" == "40%"
+  expect name "zoom-whole" == "全体を見る。いま40パーセント"
   tap "zoom-whole"
-  expect text "zoom" == "68%"
+  expect name "zoom-whole" == "全体を見る。いま63パーセント"
 
 test "消した作品は、元に戻せる":
   at "/work/1/settings"
   clock +200
   tap "remove-work"
   expect tree missing "work-1"
+  tap "erased"
   tap "restore-1"
   expect tree has "work-1"
 
@@ -142,9 +138,9 @@ test "書き出しで、図を全部にできる":
   at "/work/1/export"
   clock +200
   tap "all"
-  expect enabled "this"
+  expect enabled "done"
   tap "close"
-  expect tree has "tool-symbols"
+  expect tree has "dock"
 
 test "取り消しても、選んだ道具は変わらない":
   at "/work/2"
@@ -152,7 +148,7 @@ test "取り消しても、選んだ道具は変わらない":
   tap "row-4"
   tap "row-insert"
   clock +1000
-  tap "tool-more"
+  tap "symbols-more"
   tap "tool-sketch"
   tap "undo"
   expect tree has "sketch-pen"
@@ -162,7 +158,8 @@ test "新しい作品では、地糸だけが選べる":
   tap "new-work"
   tap "done"
   clock +1000
-  tap "tool-more"
+  tap "shape-skip"
+  tap "symbols-more"
   tap "tool-yarns"
   expect tree has "yarn-1"
   expect tree missing "yarn-2"
@@ -182,8 +179,6 @@ test "左右どちらかに数字があれば、形に切れる":
   tap "new-work"
   tap "done"
   clock +1000
-  tap "tool-more"
-  tap "tool-edge"
   tap "step-narrow"
   tap "side-left"
   expect enabled "shape-decide"
@@ -192,41 +187,41 @@ test "左右どちらかに数字があれば、形に切れる":
 test "新しい図は、端の形から始まり、前の図の数字を引き継がない":
   at "/work/2"
   clock +200
-  tap "tool-more"
+  tap "symbols-more"
   tap "tool-edge"
   tap "step-narrow"
   expect text "steps" == "2-1-4"
   tap "add-chart"
   tap "done"
   clock +1000
-  expect text "steps" == "数字はまだありません"
+  expect text "steps" == ""
   tap "shape-skip"
-  expect text "symbol-name" == "表目"
+  expect name "symbols-more" == "ほかの記号と道具。いまは表目"
 
 test "入れかけの端の数字と倍率は、図を切り替えても一覧に戻っても残る":
   at "/work/2"
   clock +200
-  tap "tool-more"
+  tap "symbols-more"
   tap "tool-edge"
   tap "step-narrow"
   tap "zoom-in"
-  expect text "zoom" == "88%"
+  expect name "zoom-whole" == "全体を見る。いま102パーセント"
   tap "add-chart"
   tap "done"
   clock +1000
   tap "chart-1"
   expect text "steps" == "2-1-4"
-  expect text "zoom" == "88%"
+  expect name "zoom-whole" == "全体を見る。いま102パーセント"
   tap "back"
   tap "work-2"
   expect text "steps" == "2-1-4"
   tap "undo"
-  expect text "steps" == "数字はまだありません"
+  expect text "steps" == ""
 
 test "段を見ても、使っていた道具は替わらない":
   at "/work/2"
   clock +200
-  tap "tool-more"
+  tap "symbols-more"
   tap "tool-edge"
   tap "row-4"
   tap "row-above"
@@ -245,7 +240,7 @@ test "図を替えても、選んだ記号は変わらない":
   clock +200
   tap "symbol-裏目"
   tap "chart-2"
-  expect text "symbol-name" == "裏目"
+  expect name "symbols-more" == "ほかの記号と道具。いまは裏目"
 
 test "残したファイルから開き、直すと、その図のファイルだけを書く":
   answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\n1 3x1\n1\n\n\nfl co co co co\nbr k k k k\nfl k ssk k"
@@ -253,7 +248,9 @@ test "残したファイルから開き、直すと、その図のファイル�
   expect tree missing "work-1"
   tap "work-3"
   clock +200
-  expect name "chart-1" == "甲"
+  tap "settings"
+  expect text "chart-name" == "甲"
+  tap "done"
   tap "row-3"
   expect text "sentence" == "3段め（表を見て）: 表目、右上2目一度、表目"
   tap "row-insert"
@@ -343,7 +340,8 @@ test "作っている途中で変えた図の名前は、そのまま残る":
   type "chart-name" "前身頃"
   clock +2000
   tap "done"
-  expect name "chart-1" == "前身頃"
+  tap "settings"
+  expect text "chart-name" == "前身頃"
 
 test "読めない図だけの作品にも、図を足せる":
   answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\n1\n1\n\n\nfl co zz"
@@ -371,11 +369,11 @@ test "画像にも書き出せる":
   at "/work/2/export"
   clock +500
   tap "png"
-  expect name "done" == "画像にする"
+  expect name "done" == "PNGにする"
   tap "done"
   clock +5000
   expect sent sharePaper times == 1
-  expect name "done" == "画像にする"
+  expect name "done" == "PNGにする"
 
 test "SVG にも書き出せる":
   answer call "sharePaper" with true
@@ -408,18 +406,18 @@ test "大きい図でも、全体を見られる":
   type "rows" "60"
   tap "done"
   clock +3000
-  expect text "zoom" == "40%"
+  expect name "zoom-whole" == "全体を見る。いま40パーセント"
   tap "zoom-out"
   tap "zoom-out"
   tap "zoom-out"
   tap "zoom-out"
   tap "zoom-out"
-  expect text "zoom" == "16%"
+  expect name "zoom-whole" == "全体を見る。いま19パーセント"
   tap "zoom-in"
   tap "zoom-whole"
-  expect text "zoom" == "16%"
+  expect name "zoom-whole" == "全体を見る。いま19パーセント"
   tap "zoom-whole"
-  expect text "zoom" == "40%"
+  expect name "zoom-whole" == "全体を見る。いま40パーセント"
 
 test "一覧に戻ると、段は選ばれていないが、塗る糸は残る":
   at "/work/2"
@@ -433,7 +431,7 @@ test "一覧に戻ると、段は選ばれていないが、塗る糸は残る":
   tap "work-2"
   clock +1000
   expect tree missing "sentence"
-  tap "tool-more"
+  tap "symbols-more"
   tap "tool-yarns"
   tap "add-yarn"
   tap "yarn-2"
@@ -441,8 +439,8 @@ test "一覧に戻ると、段は選ばれていないが、塗る糸は残る":
   tap "work-2"
   clock +1000
   expect tree has "yarn-2"
-  // 塗る道具を持ったままなので、しまわれずに見えている
-  expect tree has "tool-yarns"
+  // 塗る道具を持ったままなので、糸が並んでいる
+  expect tree has "yarn-2"
 
 test "保存している間に直した所も、書き終わってからもう一度保存する":
   at "/work/2"

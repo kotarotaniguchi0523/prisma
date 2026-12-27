@@ -1,0 +1,190 @@
+use { Symbol, nameOf } from "../chart/symbol.contract"
+use { Row, Notice, sentenceOf } from "../chart/fabric.contract"
+use { Block, Fabric, At } from "../chart/shape.contract"
+use { Sheet, topOf, leftOf, sheetWide } from "../chart/draw.contract"
+use { Remedy, noticeWords } from "../chart/remedy.contract"
+use { Doing } from "./doing.contract"
+use { Glyph } from "./palette.contract"
+use { Icon } from "./icons.contract"
+use { Divider, Floating, IconKey, Raised, Stepper } from "./controls.contract"
+use { Edit, refusalOf, settle } from "../chart/edit.contract"
+use { waitingCells } from "../chart/placement.contract"
+
+// 選んだ所のすぐそばに出る、小さな台。選んだ物に、できることだけを絵で並べる。
+// 図と一緒に動くので、目を離さずに押せる
+
+// 選んだ所。block の上に置く。上に場所がなければ、下に置く
+component Bubble(sheet: Sheet, block: Block, wide: number):
+  slot
+  derive top = topOf(sheet, block.row + block.rows - 1)
+  derive isAbove = top > 60
+  derive middle = leftOf(sheet, block.column, block.columns) + block.columns * sheet.wide / 2
+  derive left = max(-56, min(middle - wide / 2, sheetWide(sheet) + 56 - wide))
+  view:
+    box id="picked" testId="bubble" z-index=2 position="absolute" left=left top=(isAbove ? -120 : topOf(sheet, block.row) + sheet.tall + 12) width=wide height=(isAbove ? top + 108 : 200) display="flex" flex-direction="column" align-items="center" justify-content=(isAbove ? "flex-end" : "flex-start") pointer-events="none":
+      column style=Floating max-width=wide padding=5 gap=6 pointer-events="auto":
+        children
+
+// 囲んだ所の大きさ。測り直さなくても、囲みの外に出す数字で分かるようにする
+fn sizeOf(block: Block) -> string = `${block.columns} × ${block.rows}`
+
+// 囲んだ所。中を引けば動き、左上の丸を引けばくり返す。ここには、そのほかの直しを置く
+component BlockBubble(sheet: Sheet, fabric: Fabric, block: Block, unplaced: string, go: action(Doing), apply: action(Edit, Doing), close: action(), rest: Doing):
+  state isRepeating = false
+  state across = 2
+  state up = 1
+  action setAcross(n: number):
+    across = n
+  action setUp(n: number):
+    up = n
+  action openRepeat:
+    isRepeating = !isRepeating
+  derive hasWaiting = fabric.rows.slice(block.row - 1, block.row - 1 + block.rows).some(r => waitingCells(r).some(c => c >= block.column && c < block.column + block.columns))
+  derive tooMany = refusalOf(fabric, Edit.RepeatBlock(block, across, up))
+  action flip:
+    apply(Edit.FlipBlock(block), Doing.Enclosed(block))
+  action restCells:
+    apply(Edit.Rest(block), rest)
+  action unrest:
+    apply(Edit.Unrest(block), rest)
+  action clear:
+    apply(Edit.Clear(block), rest)
+  action repeat:
+    apply(Edit.RepeatBlock(block, across, up), rest)
+  view:
+    Bubble(sheet=sheet, block=block, wide=360):
+      row gap=2 align-items="center" justify-content="center":
+        IconKey(name="写す", say="写す", on=go(Doing.Placing(block, true)), id="block-copy")
+        IconKey(
+          name="くり返す",
+          say="くり返す",
+          on=openRepeat,
+          id="block-repeat-open",
+          chosen=isRepeating
+        )
+        IconKey(
+          name="反転",
+          say="左右を反転する",
+          on=flip,
+          id="block-flip",
+          off=(refusalOf(fabric, Edit.FlipBlock(block)) != "")
+        )
+        IconKey(
+          name="残す",
+          say="編まずに残す",
+          on=restCells,
+          id="block-rest",
+          off=(refusalOf(fabric, Edit.Rest(block)) != "")
+        )
+        if hasWaiting:
+          IconKey(name="残さない", say="残した目も編む", on=unrest, id="block-unrest")
+        IconKey(name="消しゴム", say="表目に戻す", on=clear, id="block-clear")
+        Divider()
+        IconKey(name="閉じる", say=`${sizeOf(block)}を選ぶのをやめる`, on=close, id="block-close")
+      if isRepeating:
+        row gap=6 align-items="center" justify-content="center" flex-wrap="wrap":
+          Stepper(
+            label="左へくり返す回数",
+            value=across,
+            least=1,
+            most=40,
+            on=setAcross,
+            id="across",
+            mark="幅"
+          )
+          Stepper(label="上へくり返す回数", value=up, least=1, most=40, on=setUp, id="up", mark="高さ")
+          IconKey(
+            name="決める",
+            say="くり返す",
+            on=repeat,
+            id="block-repeat",
+            main=true,
+            off=(across * up < 2 || tooMany != "")
+          )
+      if unplaced != "":
+        Reason(words=unplaced)
+      if isRepeating && across * up > 1 && tooMany != "":
+        Reason(words=tooMany)
+
+// できなかった理由だけは、言葉で出す
+component Reason(words: string):
+  view:
+    text words font-size=13
+      color="alert"
+      line-height=1.4
+      padding="2px 10px 6px"
+      role="status"
+      testId="problem"
+
+// 写す先を選んでいる間
+component PlaceBubble(sheet: Sheet, block: Block, cancel: action(), problem: string):
+  view:
+    Bubble(sheet=sheet, block=block, wide=300):
+      row gap=6 align-items="center" justify-content="center" testId="placing":
+        Icon(name="写す", color="chosen")
+        IconKey(name="閉じる", say="写すのをやめる", on=cancel, id="place-cancel")
+      if problem != "":
+        Reason(words=problem)
+
+// 選んだ段。編む順の文章と、段の出し入れ
+component RowBubble(sheet: Sheet, block: Block, row: Row, number: number, top: number, insert: Edit, remove: Edit, move: action(number), close: action(), rest: Doing, apply: action(Edit, Doing)):
+  action insertRow:
+    apply(insert, Doing.RowPicked(row.id))
+  action removeRow:
+    apply(remove, rest)
+  action turn:
+    apply(Edit.TurnRow(number), Doing.RowPicked(row.id))
+  view:
+    Bubble(sheet=sheet, block=block, wide=440):
+      text sentenceOf(row, number) font-size=13
+        color="ink"
+        line-height=1.5
+        padding="6px 12px 0"
+        max-width=430
+        testId="sentence"
+      row gap=2 align-items="center" justify-content="center":
+        IconKey(name="下へ", say="下の段を見る", on=move(number - 1), id="row-below", off=number < 2)
+        IconKey(name="上へ", say="上の段を見る", on=move(number + 1), id="row-above", off=number >= top)
+        Divider()
+        IconKey(name="段を足す", say="上に段を差し込む", on=insertRow, id="row-insert")
+        IconKey(name="段を消す", say="この段を消す", on=removeRow, id="row-remove", off=number < 2)
+        IconKey(
+          name="表と裏",
+          say=(row.side == "表段" ? "裏を見て編む段にする" : "表を見て編む段にする"),
+          on=turn,
+          id="row-turn"
+        )
+        Divider()
+        IconKey(name="閉じる", say="閉じる", on=close, id="row-close")
+
+// 端で切れて半分になった記号。もとの記号から表目へ、絵で示す
+component TornBubble(sheet: Sheet, symbol: Symbol, at: At, go: action(Doing), apply: action(Edit, Doing)):
+  action settleHere:
+    apply(settle(at), Doing.Drawing)
+  view:
+    Bubble(sheet=sheet, block=Block(row=at.row, column=at.column, rows=1, columns=1), wide=260):
+      row gap=4 align-items="center" justify-content="center" aria-label=`端で切れた「${nameOf(symbol)}」` testId="torn":
+        box opacity=0.45 width=48 display="flex" justify-content="center":
+          Glyph(symbol=symbol, size=26)
+        Icon(name="替わる", color="ink.quiet")
+        button aria-label="表目に決める" press=settleHere testId="torn-settle" width=56 height=44 class=Raised:
+          Glyph(symbol=Symbol.Knit, size=36)
+        Divider()
+        IconKey(name="閉じる", say="あとで決める", on=go(Doing.Drawing), id="torn-later")
+
+// 注意のある段。何が起きているかは言葉で、直し方は絵で出す
+component NoticeBubble(sheet: Sheet, block: Block, notices: Notice[], remedies: Remedy[], apply: action(Remedy), close: action()):
+  view:
+    Bubble(sheet=sheet, block=block, wide=440):
+      text notices.map(n => noticeWords(n)).join("") testId="notice"
+        font-size=13
+        color="alert"
+        line-height=1.5
+        padding="6px 12px 0"
+        max-width=430
+      row gap=6 align-items="center" justify-content="center" flex-wrap="wrap":
+        for remedy, i in remedies key=remedy.name:
+          button aria-label=`${remedy.name}。${remedy.note}` press=apply(remedy) testId=`remedy-${i}` min-height=44 padding="0 12px 0 6px" gap=6 class=Raised:
+            Glyph(symbol=remedy.symbol, size=30)
+            text remedy.name font-size=13 color="ink" white-space="nowrap"
+        IconKey(name="閉じる", say=`${block.row}段めは、このままにする`, on=close, id="notice-keep")

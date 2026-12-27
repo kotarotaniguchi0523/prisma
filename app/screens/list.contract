@@ -1,70 +1,68 @@
 use { Picture } from "../chart/draw.contract"
-use { Work, Yarn, keptCharts, shownChart } from "../chart/work.contract"
+use { Work, Yarn, shownChart } from "../chart/work.contract"
 use { tintOf } from "../ui/chart.contract"
-use { Shelf, Troubles } from "../ui/shelf.contract"
-use { Key, MainKey, Pressable, Quiet } from "../ui/controls.contract"
+use { Troubles } from "../ui/shelf.contract"
+use { Centered, Icon } from "../ui/icons.contract"
+use { Floating, IconKey, Pill, Pressable } from "../ui/controls.contract"
 
-// 作品の一覧
+// 作品の一覧。絵と、付けた名前だけを並べる
 
 component WorkList:
   inject:
     works: Work[]
     putWork: action(Work)
-    shelf: Shelf
+  // 最近消した作品を見ているか
+  state seesErased = false
   derive erased = works.filter(w => w.erasedAt != none)
   action open(id: number):
     nav = push(nav, path("work", `${id}`))
   action create:
     nav = push(nav, "/new")
+  action seeErased:
+    seesErased = !seesErased
   view:
     column navigationBar="none" position="absolute" inset=0 background-color="desk":
-      row height=72 box-sizing="border-box" padding="0 32px" align-items="center" gap=16 flex-shrink=0:
-        text "つくりめ" role="heading" aria-level=1 font-size=28 font-weight=700 color="ink" flex=1
-        MainKey(label="新しい作品", on=create, id="new-work")
       Troubles()
-      if shelf == Shelf.Reading:
-        box padding="8px 32px":
-          Quiet(words="作品を読み込んでいます。")
       scroll flex=1 min-height=0:
-        column padding="8px 32px 40px" gap=32:
-          row flex-wrap="wrap" gap=24:
-            for work in works.filter(w => w.erasedAt == none) key=work.id:
-              WorkCard(work=work, open=open(work.id))
-          if !erased.isEmpty():
-            column gap=12:
-              text "最近消したもの" role="heading" aria-level=2 font-size=17 font-weight=600 color="ink"
-              text "30日たつと、なくなります。" font-size=13 color="ink.quiet"
+        row padding="40px 40px 96px" flex-wrap="wrap" gap=28:
+          button aria-label="新しい作品" press=create testId="new-work" width=300 height=226 box-sizing="border-box" border-radius="radius.card" border-style="solid" border-width=1 border-color="rule" background-color="panel" class=Pressable:
+            Centered():
+              Icon(name="足す", color="chosen")
+          for work in works.filter(w => w.erasedAt == none) key=work.id:
+            WorkCard(work=work, open=open(work.id))
+      if !erased.isEmpty():
+        column position="absolute" right=20 bottom=20 gap=8 align-items="flex-end":
+          if seesErased:
+            column style=Floating padding=6 gap=4 max-height=420:
               for work in erased key=work.id:
-                row gap=16 align-items="center" box-sizing="border-box" padding="8px 16px" border-radius="radius.card" background-color="panel" max-width=560:
-                  text work.name flex=1 font-size=15 color="ink"
-                  Key(
-                    label="元に戻す",
+                row gap=8 align-items="center":
+                  text work.name flex=1 font-size=15 color="ink" padding="0 12px"
+                  IconKey(
+                    name="戻す",
+                    say=`「${work.name}」を元に戻す`,
                     on=putWork(work with { erasedAt: none }),
                     id=`restore-${work.id}`
                   )
+          Pill():
+            IconKey(
+              name="ごみ箱",
+              say="最近消した作品。30日たつと、なくなります",
+              on=seeErased,
+              id="erased",
+              chosen=seesErased
+            )
 
 component WorkCard(work: Work, open: action()):
   derive picture = shownChart(work).picture
   view:
-    button aria-label=`${work.name}を開く` press=open testId=`work-${work.id}` width=296 box-sizing="border-box" border-radius="radius.card" background-color="panel" border-style="solid" border-width=1 border-color="rule" overflow="hidden" class=Pressable flex-direction="column" align-items="stretch":
-      box height=208 align-items="center" justify-content="center" background-color="desk" display="flex":
+    button aria-label=`${work.name}を開く` press=open testId=`work-${work.id}` width=300 class=Pressable flex-direction="column" align-items="center" gap=10:
+      box width=300 height=226 box-sizing="border-box" border-radius="radius.card" background-color="panel" border-style="solid" border-width=1 border-color="rule" align-items="center" justify-content="center" display="flex" overflow="hidden":
         match picture:
           case some(p)
             ChartPicture(picture=p, yarns=work.yarns)
           case none
             box
-      column padding="12px 16px 14px" gap=4 align-items="flex-start":
-        row gap=8 align-items="center":
-          text work.name font-size=17 font-weight=600 color="ink"
-          if work.sample:
-            text "見本" font-size=12
-              color="ink.quiet"
-              padding="2px 6px"
-              border-style="solid"
-              border-width=1
-              border-color="rule"
-              border-radius=4
-        text keptCharts(work).map(c => c.name).join("、") font-size=13 color="ink.quiet"
+      text work.name font-size=15 font-weight=600 color="ink"
 
 component ChartPicture(picture: Picture, yarns: Yarn[]):
   view:

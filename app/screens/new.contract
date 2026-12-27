@@ -1,26 +1,29 @@
 use { Chart, Work, nextChartId } from "../chart/work.contract"
-use { Dialog, Key, Stepper, Quiet } from "../ui/controls.contract"
+use { Dialog, IconKey, Pill, Stepper } from "../ui/controls.contract"
 
-// 新しい作品と、新しい図。作り目の数を決めたら、すぐ編集画面で形を作る
+// 新しい作品と、新しい図。紙の大きさを見ながら、目と段の数だけを決める
 
-component NameField(label: string, name: string, on: action(string), id: string = "name"):
+component NameField(label: string, name: string, on: action(string), id: string = "name", instead: string = ""):
   view:
-    column gap=6:
-      text label font-size=13 color="ink.quiet"
-      input value=name
-        input=on
-        aria-label=label
-        testId=id
-        height=44
-        box-sizing="border-box"
-        padding="0 12px"
-        font-size=17
-        color="ink"
-        background-color="panel.raised"
-        border-style="solid"
-        border-width=1
-        border-color="rule"
-        border-radius="radius.key"
+    input value=name
+      input=on
+      aria-label=label
+      placeholder=instead
+      testId=id
+      width=320
+      max-width="100%"
+      height=48
+      box-sizing="border-box"
+      padding="0 16px"
+      font-size=17
+      font-weight=600
+      text-align="center"
+      color="ink"
+      background-color="panel.raised"
+      border-style="solid"
+      border-width=1
+      border-color="rule"
+      border-radius=14
 
 component NewWork:
   inject:
@@ -31,8 +34,16 @@ component NewWork:
   action create(name: string, stitches: number, rows: number):
     addWork(name == "" ? "名前のない作品" : name, stitches, rows)
   view:
-    FabricForm(title="新しい作品", done="作り始める", label="作品の名前", off=isOccupied, on=create, close=close):
-      Quiet(words="袖や身頃の形は、次の画面で「2-1-4」のような端の数字から作れます。段数は、足した数字に合わせて自動で増えます。")
+    FabricForm(
+      title="新しい作品",
+      done="作り始める",
+      label="作品の名前",
+      instead="名前のない作品",
+      off=isOccupied,
+      on=create,
+      close=close
+    ):
+      box
 
 component NewChart:
   inject:
@@ -51,12 +62,27 @@ component NewChart:
     flipChart()
     nav = back(nav)
   view:
-    FabricForm(title="図を足す", done="足す", label="図の名前", off=isOccupied, on=create, close=close):
-      column gap=8 align-items="flex-start":
-        Key(label=`「${chart.name}」を左右反転して足す`, on=flip, id="flip-chart", off=busy)
-        Quiet(words="右前と左前、右袖と左袖のように、向きだけが違う図を作る時に使います。")
+    FabricForm(
+      title="図を足す",
+      done="足す",
+      label="図の名前",
+      instead=`図${nextChartId(work)}`,
+      off=isOccupied,
+      on=create,
+      close=close
+    ):
+      // 右前と左前のように、向きだけが違う図を作る
+      Pill():
+        text chart.name font-size=15 color="ink" padding="0 4px 0 12px"
+        IconKey(
+          name="反転",
+          say=`「${chart.name}」を左右反転して足す`,
+          on=flip,
+          id="flip-chart",
+          off=busy
+        )
 
-component FabricForm(title: string, done: string, label: string, off: bool, on: action(string, number, number), close: action()):
+component FabricForm(title: string, done: string, label: string, instead: string, off: bool, on: action(string, number, number), close: action()):
   slot
   state name = ""
   state stitches = 40
@@ -67,28 +93,43 @@ component FabricForm(title: string, done: string, label: string, off: bool, on: 
     stitches = n
   action setRows(n: number):
     rows = n
+  // 紙の見本。長いほうを、いつも同じ長さで見せる
+  derive scale = min(360 / stitches, 300 / (rows * 0.75))
   view:
-    Dialog(title=title, done=done, off=off, on=on(name, stitches, rows), close=close):
-      children
-      NameField(label=label, name=name, on=rename)
-      column gap=12:
+    Dialog(title=title, done=done, mark="決める", off=off, on=on(name, stitches, rows), close=close):
+      NameField(label=label, name=name, on=rename, instead=instead)
+      row gap=20 align-items="center" justify-content="center" flex-wrap="wrap":
         Stepper(
           label="作り目",
           value=stitches,
-          unit="目",
           least=1,
           most=200,
           on=setStitches,
           id="stitches",
+          mark="幅",
           types=true
         )
         Stepper(
           label="段数",
           value=rows,
-          unit="段",
           least=2,
           most=200,
           on=setRows,
           id="rows",
+          mark="高さ",
           types=true
         )
+      box height=320 display="flex" align-items="center" justify-content="center":
+        svg width=stitches * scale height=rows * 0.75 * scale aria-hidden=true:
+          path d=`M0 0H${stitches * scale}V${rows * 0.75 * scale}H0Z` fill="paper"
+          path d=ruled(stitches, rows, scale) fill="none" stroke="rule" stroke-width=1
+          path d=`M0 0H${stitches * scale}V${rows * 0.75 * scale}H0Z`
+            fill="none"
+            stroke="ink"
+            stroke-width=3
+      children
+
+// 紙の見本の線。細かすぎる時は、10ごとに引く
+fn ruled(stitches: number, rows: number, scale: number) -> string:
+  let step = scale >= 5 ? 1 : 10
+  range(floor(stitches / step)).map(i => `M${(stitches - i * step) * scale} 0V${rows * 0.75 * scale}`).concat(range(floor(rows / step)).map(i => `M0 ${(rows - i * step) * 0.75 * scale}H${stitches * scale}`)).join("")

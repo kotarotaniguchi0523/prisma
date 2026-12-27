@@ -21,10 +21,12 @@ case $1 in
     # target は残す。消すと、部品の組み立てに毎回何分もかかる
     mkdir -p "$work/app"; find "$work/app" -mindepth 1 -maxdepth 1 ! -name target -exec rm -rf {} +
     cp -r "$here/app/." "$work/app/"
-    # ペンの面のような自作の部品と、スイッチは、Linux では一緒に使えない。スイッチは絵だけにする
-    swap ui/controls.contract 'input type="checkbox" switch checked=value change=on aria-label=label testId=id' 'box width=51 height=31 border-radius=16 background-color=(value ? "chosen" : "rule.strong")'
+    # Linux 版は、影を描けない
+    swap ui/controls.contract '  box-shadow="0 2px 10px rgb(0 0 0 / 0.10)"' ''
     # Linux 版は、キーボードの組み合わせと、自作の部品を一緒に使えない
     sed -i -E 's/ aria-keyshortcuts=(keys|"[^"]*")//' "$work"/app/*/*.contract
+    # 長く触れた時の名前は、置いてある部品では組み立てられない
+    sed -i -E 's/ contextmenu=tell\((say|nameOf\(symbol\))\)//' "$work"/app/ui/*.contract
     # Linux 版は、動きを付けられない。色を付けたままにする
     swap screens/editor.contract 'opacity=(screen.prefersReducedMotion ? 0.16 : 0)
                         animation="fade-out 500ms ease-out"' 'opacity=0.16'

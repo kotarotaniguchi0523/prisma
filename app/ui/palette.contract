@@ -3,7 +3,8 @@ use { glyphOf } from "../chart/draw.contract"
 use { Recent, firstRecent, withRecent } from "./doing.contract"
 use { Yarn, nextYarn } from "../chart/work.contract"
 use { tintOf } from "./chart.contract"
-use { Key, Pressable, Choice, paletteWide } from "./controls.contract"
+use { Pressable, Choice, IconKey, Divider, Floating, Stepper } from "./controls.contract"
+use { Drop, Side, Stage, Step, stepLabel } from "../chart/shape.contract"
 
 // 選んだ道具の中身。記号は、編む人が考える「何をするか」の順に並べる
 
@@ -35,69 +36,55 @@ fn symbolsAtHand(used: Symbol[], recent: Recent[], symbol: Symbol) -> Symbol[]:
 assert symbolsAtHand([Symbol.CastOn, Symbol.Knit], firstRecent(), Symbol.Knit) == everydaySymbols()
 assert symbolsAtHand([Symbol.Cdd, Symbol.Knit], withRecent(firstRecent(), Symbol.Slip), Symbol.Slip).slice(5) == [Symbol.Slip, Symbol.Cdd]
 
-component Palette:
+// 画面の下の真ん中に浮かべる台。いま持っている道具の中身だけを並べる
+component Dock:
   slot
   view:
-    column width=paletteWide() flex-shrink=0 box-sizing="border-box" background-color="panel" border-right-style="solid" border-right-width=1 border-right-color="rule":
-      scroll flex=1 min-height=0:
-        column padding="12px 8px 24px" gap=6:
-          children
+    box position="absolute" left=16 right=16 bottom=16 display="flex" justify-content="center" pointer-events="none":
+      row style=Floating max-width="100%" padding=6 gap=4 align-items="center" pointer-events="auto" testId="dock":
+        children
 
-component SymbolPalette(symbols: Symbol[], symbol: Symbol, isHeld: bool, isOpen: bool, on: action(Symbol), more: action()):
+// 台の中の、横に動かせる並び。数が増えても、台は画面からはみ出さない
+component DockRow:
+  slot
   view:
-    Palette():
-      // 選んだ記号の名前。長い名前が2行になっても、下の記号が動かない高さにする
-      box height=34 display="flex" align-items="center" justify-content="center":
-        text nameOf(symbol) testId="symbol-name"
-          font-size=12
-          font-weight=600
-          color=(isHeld ? "ink" : "ink.quiet")
-          text-align="center"
-          line-height=1.3
+    scroll flex-shrink=1 min-width=0 overflow-x="auto" overflow-y="hidden":
+      row gap=4 align-items="center":
+        children
+
+component SymbolRow(symbols: Symbol[], symbol: Symbol, isHeld: bool, on: action(Symbol)):
+  view:
+    DockRow():
       for choice in symbols key=nameOf(choice):
         SymbolKey(symbol=choice, chosen=(isHeld && choice == symbol), on=on(choice))
-      SmallKey(label="ほかの記号", on=more, id="symbols-more", chosen=isOpen)
 
-// 記号の全部。図の上に重ね、選ぶとしまう
-component AllSymbols(chosen: Symbol, on: action(Symbol), close: action()):
+// 記号の全部と、ふだん使わない道具。台のすぐ上に開き、選ぶと閉じる。名前を知りたい時も、ここを見る
+component AllSymbols(chosen: Symbol, on: action(Symbol)):
+  slot
   view:
-    column role="group" aria-label="ほかの記号" z-index=2 position="absolute" left=0 top=0 bottom=0 width=304 max-width="100%" box-sizing="border-box" background-color="panel" border-right-style="solid" border-right-width=1 border-right-color="rule" testId="all-symbols":
-      row padding="12px 16px 8px" gap=8 align-items="center":
-        text "ほかの記号" role="heading" aria-level=2 flex=1 font-size=15 font-weight=600 color="ink"
-        Key(label="しまう", on=close, id="symbols-close")
-      scroll flex=1 min-height=0:
-        column padding="0 16px 24px" gap=16:
-          for group in groups() key=group.name:
-            column gap=6:
-              text group.name font-size=12 color="ink.quiet" padding="0 2px"
-              row flex-wrap="wrap" gap=8:
+    box position="absolute" left=16 right=16 bottom=88 top=72 z-index=3 display="flex" justify-content="center" align-items="flex-end" pointer-events="none":
+      column style=Floating z-index=3 width=616 max-width="100%" max-height="100%" padding=12 gap=10 pointer-events="auto" testId="all-symbols":
+        row gap=4 justify-content="center" flex-shrink=0:
+          children
+        box height=1 background-color="rule" flex-shrink=0
+        scroll flex-shrink=1 min-height=0:
+          column gap=8:
+            for group in groups() key=group.name:
+              row flex-wrap="wrap" gap=4 aria-label=group.name role="group":
                 for choice in group.symbols key=nameOf(choice):
-                  column width=62 gap=3 align-items="center":
+                  column width=80 gap=1 align-items="center":
                     SymbolKey(symbol=choice, chosen=choice == chosen, on=on(choice), place="all")
-                    text nameOf(choice) font-size=11
+                    text nameOf(choice) font-size=10
                       color="ink.quiet"
                       text-align="center"
-                      line-height=1.25
-
-// 細い列に収まる、文字だけのボタン
-component SmallKey(label: string, on: action(), id: string, chosen: bool = false, off: bool = false):
-  view:
-    button aria-label=label aria-pressed=chosen disabled=off press=on testId=id width="100%" height=48 flex-shrink=0 style=[Pressable, Choice(chosen)]:
-      text label font-size=12
-        color=(off ? "ink.quiet" : chosen ? "chosen" : "ink")
-        white-space="nowrap"
-
-component SketchPalette(erasing: bool, pick: action(bool), clear: action(), blank: bool):
-  view:
-    Palette():
-      SmallKey(label="ペン", on=pick(false), id="sketch-pen", chosen=!erasing)
-      SmallKey(label="消しゴム", on=pick(true), id="sketch-eraser", chosen=erasing)
-      SmallKey(label="全部消す", on=clear, id="sketch-clear", off=blank)
+                      line-height=1.2
 
 // place は、同じ記号が2か所に出る時の、見分けの言葉
 component SymbolKey(symbol: Symbol, chosen: bool, on: action(), place: string = "symbol"):
+  inject:
+    tell: action(string)
   view:
-    button aria-label=nameOf(symbol) aria-pressed=chosen press=on testId=`${place}-${nameOf(symbol)}` width="100%" height=48 flex-shrink=0 style=[Pressable, Choice(chosen)]:
+    button aria-label=nameOf(symbol) aria-pressed=chosen press=on contextmenu=tell(nameOf(symbol)) testId=`${place}-${nameOf(symbol)}` width=56 height=48 flex-shrink=0 border-radius=12 background-color=(chosen ? "chosen.wash" : "panel") class=Pressable:
       box width="100%" height="100%" display="flex" align-items="center" justify-content="center":
         Glyph(symbol=symbol, size=glyphSize(symbol, 40, 56))
 
@@ -156,19 +143,87 @@ component RingYarns(x: number, y: number, yarns: Yarn[], yarn: number, on: actio
           border-color="rule.strong"
           background-color=tintOf(one.tint)
 
-component YarnPalette(yarns: Yarn[], yarn: number, on: action(number), add: action()):
+component YarnRow(yarns: Yarn[], yarn: number, on: action(number), add: action()):
   view:
-    Palette():
+    DockRow():
       for choice in yarns key=choice.id:
-        button aria-label=choice.name aria-pressed=(choice.id == yarn) press=on(choice.id) testId=`yarn-${choice.id}` width="100%" height=56 flex-shrink=0 gap=4 style=[Pressable, Choice(choice.id == yarn)] flex-direction="column":
-          box width=24
-            height=24
+        button aria-label=choice.name aria-pressed=(choice.id == yarn) press=on(choice.id) testId=`yarn-${choice.id}` width=48 height=48 flex-shrink=0 border-radius=24 border-style="solid" border-width=2 border-color=(choice.id == yarn ? "chosen" : "panel") background-color="panel" class=Pressable:
+          box width=34
+            height=34
             box-sizing="border-box"
-            border-radius=6
+            border-radius=17
             border-style="solid"
             border-width=1
             border-color="rule.strong"
             background-color=tintOf(choice.tint)
-          text choice.name font-size=12 color="ink"
       if !nextYarn(yarns).isEmpty():
-        SmallKey(label="糸を足す", on=add, id="add-yarn")
+        IconKey(name="足す", say="糸を足す", on=add, id="add-yarn")
+
+component SketchRow(erasing: bool, pick: action(bool), clear: action(), blank: bool):
+  view:
+    DockRow():
+      IconKey(name="下書き", say="下書きのペン", on=pick(false), id="sketch-pen", chosen=!erasing)
+      IconKey(name="消しゴム", say="下書きの消しゴム", on=pick(true), id="sketch-eraser", chosen=erasing)
+      IconKey(name="ごみ箱", say="下書きを全部消す", on=clear, id="sketch-clear", off=blank)
+
+// 端の数字。本にある「2-1-4」と同じ並びで入れる
+component ShapeRow(side: Side, stages: Stage[], drops: Drop[], keep: number, pick: action(Side), setKeep: action(number), add: action(Step), back: action(), blankBack: bool, decide: action(), skip: action(), problem: string, blank: bool):
+  state every = 2
+  state count = 1
+  state times = 4
+  action setEvery(n: number):
+    every = n
+  action setCount(n: number):
+    count = n
+  action setTimes(n: number):
+    times = n
+  view:
+    column gap=6 min-width=0:
+      row gap=4 align-items="center" justify-content="center" flex-wrap="wrap":
+        IconKey(
+          name="左端",
+          say="左端",
+          on=pick(Side.Left),
+          id="side-left",
+          chosen=side == Side.Left
+        )
+        IconKey(
+          name="右端",
+          say="右端",
+          on=pick(Side.Right),
+          id="side-right",
+          chosen=side == Side.Right
+        )
+        Stepper(label="何段ごと", value=every, least=1, most=40, on=setEvery, id="every")
+        box width=8 height=2 background-color="ink.quiet"
+        Stepper(label="何目", value=count, least=1, most=20, on=setCount, id="count")
+        box width=8 height=2 background-color="ink.quiet"
+        Stepper(label="何回", value=times, least=1, most=40, on=setTimes, id="times")
+        IconKey(name="減らす", say="減らす", on=add(Step.Narrow(every, count, times)), id="step-narrow")
+        IconKey(name="平ら", say=`${every}段平`, on=add(Step.Straight(every)), id="step-straight")
+        Divider()
+        scroll min-width=0 max-width=200 overflow-x="auto" overflow-y="hidden":
+          text stages.map(s => stepLabel(s.step)).join("　") font-size=17
+            font-weight=600
+            color="chosen"
+            white-space="nowrap"
+            font-variant-numeric="tabular-nums"
+            testId="steps"
+        Stepper(label="端に立てる目", value=keep, least=0, most=3, on=setKeep, id="keep", mark="立てる")
+        IconKey(name="取り消し", say="数字を1つ戻す", on=back, id="step-undo", off=blankBack)
+        IconKey(name="閉じる", say="形を決めずに描く", on=skip, id="shape-skip")
+        IconKey(
+          name="切る",
+          say="この形に切る",
+          on=decide,
+          id="shape-decide",
+          main=true,
+          off=(problem != "" || blank)
+        )
+      if problem != "":
+        text problem font-size=13 color="alert" text-align="center" role="status" testId="problem"
+      // 減らす段は図に見えているので、読み上げにだけ使う
+      box position="absolute" width=1 height=1 overflow="hidden" opacity=0:
+        text dropWords(drops) testId="drops" font-size=10
+
+fn dropWords(drops: Drop[]) -> string = drops.length <= 12 ? `${drops.map(d => `${d.row}`).join("、")}段めで減らします。` : `${drops.at(0)?.row ?? 0}段めから${drops.at(-1)?.row ?? 0}段めまでに、${drops.length}回減らします。`

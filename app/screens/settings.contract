@@ -1,5 +1,5 @@
 use { Chart, Work, keptCharts, withChart } from "../chart/work.contract"
-use { Dialog, Key, Stepper, Switch, Quiet } from "../ui/controls.contract"
+use { Dialog, IconKey, Key, Pill, Stepper } from "../ui/controls.contract"
 use { NameField } from "./new.contract"
 
 // 作品の設定
@@ -29,42 +29,53 @@ component Settings:
   action close:
     nav = back(nav)
   view:
-    Dialog(title="作品の設定", done="できた", off=false, on=close, close=close, cancels=false):
+    Dialog(title="作品の設定", done="できた", mark="決める", off=false, on=close, close=close, cancels=false):
       NameField(label="作品の名前", name=work.name, on=rename)
       NameField(label="見ている図の名前", name=chart.name, on=renameChart, id="chart-name")
-      column gap=8:
+      row gap=20 align-items="center":
+        // マスの形の見本
+        svg width=88 height=88 aria-hidden=true:
+          path d=`M14 ${44 - 30 * work.ratio}h60v${60 * work.ratio}h-60Z`
+            fill="paper"
+            stroke="ink"
+            stroke-width=2
+          path d=`M44 ${44 - 17 * work.ratio}v${34 * work.ratio}`
+            fill="none"
+            stroke="ink"
+            stroke-width=2.5
+            stroke-linecap="round"
         Stepper(
-          label="マスの高さ（幅を100とした時）",
+          label="マスの高さ。幅を100とした数",
           value=round(work.ratio * 100),
-          unit="",
           least=50,
           most=130,
           on=setRatio,
-          id="ratio"
+          id="ratio",
+          mark="高さ"
         )
-        Quiet(words="編んだゲージに近づけると、できあがりと同じ形に見えます。")
-      column border-radius="radius.card" background-color="panel.raised" border-style="solid" border-width=1 border-color="rule":
-        Switch(
-          label="糸の色に印を重ねる",
-          note="白黒で印刷しても、糸を見分けられます。",
-          value=work.marks,
-          on=setMarks,
-          id="marks"
-        )
-      row gap=12:
+        // 白黒で印刷しても、糸を見分けられるようにする
+        Pill():
+          IconKey(
+            name="印",
+            say="糸の色に印を重ねる",
+            on=setMarks(!work.marks),
+            id="marks",
+            chosen=work.marks
+          )
+      row gap=12 flex-wrap="wrap" justify-content="center":
         Key(
           label=`「${chart.name}」を消す`,
           on=removeChart,
           id="remove-chart",
           off=(keptCharts(work).length < 2)
         )
-        Key(label="この作品を消す", on=removeWork, id="remove-work")
-      if work.charts.some(c => c.erasedAt != none):
-        column gap=8 align-items="flex-start":
-          Quiet(words="最近消した図。30日たつと、なくなります。")
-          for one in work.charts.filter(c => c.erasedAt != none) key=one.id:
-            Key(
-              label=`「${one.name}」を元に戻す`,
-              on=putWork(withChart(work, one with { erasedAt: none })),
-              id=`restore-chart-${one.id}`
-            )
+        Key(label=`「${work.name}」を消す`, on=removeWork, id="remove-work")
+      for one in work.charts.filter(c => c.erasedAt != none) key=one.id:
+        Pill():
+          text one.name font-size=15 color="ink.quiet" padding="0 4px 0 12px"
+          IconKey(
+            name="戻す",
+            say=`「${one.name}」を元に戻す。30日たつと、なくなります`,
+            on=putWork(withChart(work, one with { erasedAt: none })),
+            id=`restore-chart-${one.id}`
+          )

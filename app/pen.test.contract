@@ -77,7 +77,7 @@ test "囲んだ目を、編まずに残せる":
 
 test "塗っても、編み方は変わらない":
   clock +200
-  tap "tool-more"
+  tap "symbols-more"
   tap "tool-yarns"
   tap "add-yarn"
   tap "yarn-2"
@@ -89,13 +89,13 @@ test "塗っても、編み方は変わらない":
 
 test "2本指で広げると、図が大きくなる":
   clock +200
-  expect text "zoom" == "100%"
+  expect name "zoom-whole" == "全体を見る。いま100パーセント"
   emit "pen" zoomed with 1.5
-  expect text "zoom" == "150%"
+  expect name "zoom-whole" == "全体を見る。いま150パーセント"
 
 test "下書きは残り、取り消せる":
   clock +200
-  tap "tool-more"
+  tap "symbols-more"
   tap "tool-sketch"
   expect disabled "sketch-clear"
   emit "pen" sketched with "AAAA"
@@ -108,7 +108,7 @@ test "ペンの軸をたたくと、ペン先のまわりから記号を選べ�
   emit "pen" summoned with "115.5,22"
   tap "near-裏目"
   expect tree missing "near-裏目"
-  expect text "symbol-name" == "裏目"
+  expect name "symbols-more" == "ほかの記号と道具。いまは裏目"
   // いちばん長く選んでいない記号の場所に、新しい記号が入る
   tap "symbols-more"
   tap "all-すべり目"
@@ -126,9 +126,9 @@ test "ペンの軸をたたくと、ペン先のまわりから記号を選べ�
 
 test "下書きの間にペンの軸をたたくと、消しゴムに替わる":
   clock +200
-  tap "tool-more"
+  tap "symbols-more"
   tap "tool-sketch"
-  expect name "sketch-eraser" == "消しゴム"
+  expect name "sketch-eraser" == "下書きの消しゴム"
   emit "pen" summoned with "115.5,22"
   expect tree missing "near-裏目"
 
@@ -139,20 +139,18 @@ test "減らす段は、ペンで上下にずらせて、取り消せる":
   tap "new-work"
   tap "done"
   clock +1000
-  expect text "zoom" == "49%"
-  // 40目30段が、49%で見えている。いちばん上の段の真ん中が 10.8 で、1段は 16.17
-  tap "tool-more"
-  tap "tool-edge"
+  expect name "zoom-whole" == "全体を見る。いま58パーセント"
+  // 40目30段が、58%で見えている。いちばん上の段の真ん中が 12.76 で、1段は 19.14
   tap "step-narrow"
   expect text "drops" == "3、5、7、9段めで減らします。"
-  emit "pen" traced with "853,350.4 853,318"
+  emit "pen" traced with "1010,414.7 1010,376.4"
   expect text "drops" == "3、5、7、11段めで減らします。"
   // 上下の減らす段は、追い越さない
-  emit "pen" traced with "853,382.7 853,253.3"
+  emit "pen" traced with "1010,453.0 1010,299.9"
   expect text "drops" == "3、5、10、11段めで減らします。"
   // 左の半分をなぞると、左端の数字に替わる
-  emit "pen" traced with "20,350.4"
-  expect text "steps" == "数字はまだありません"
+  emit "pen" traced with "20,414.7"
+  expect text "steps" == ""
   // 取り消すのは、数字を作った順。右端に戻る
   emit "pen" undoing
   expect text "drops" == "3、5、7、11段めで減らします。"
@@ -160,7 +158,7 @@ test "減らす段は、ペンで上下にずらせて、取り消せる":
   expect text "drops" == "3、5、7、9段めで減らします。"
   emit "pen" redoing
   expect text "drops" == "3、5、7、11段めで減らします。"
-  emit "pen" traced with "853,382.7 853,334.2"
+  emit "pen" traced with "1010,453.0 1010,395.6"
   tap "shape-decide"
   clock +1000
   tap "row-10"
@@ -175,15 +173,19 @@ test "注意のある段を、下から順に見せる":
   emit "pen" traced with "71.5,22"
   clock +1000
   tap "next-notice"
-  expect text "panel-title" == "2段め: 下の段の目は4目ですが、この段は3目しか使いません。1目余ります。"
+  expect name "notice-keep" == "2段めは、このままにする"
+  expect text "notice" == "下の段の目は4目ですが、この段は3目しか使いません。1目余ります。"
   tap "next-notice"
-  expect text "panel-title" == "3段め: 下の段の目は4目ですが、この段は3目しか使いません。1目余ります。"
+  expect name "notice-keep" == "3段めは、このままにする"
+  expect text "notice" == "下の段の目は4目ですが、この段は3目しか使いません。1目余ります。"
   tap "next-notice"
-  expect text "panel-title" == "2段め: 下の段の目は4目ですが、この段は3目しか使いません。1目余ります。"
+  expect name "notice-keep" == "2段めは、このままにする"
+  expect text "notice" == "下の段の目は4目ですが、この段は3目しか使いません。1目余ります。"
   tap "remedy-0"
   clock +1000
   tap "next-notice"
-  expect text "panel-title" == "3段め: 下の段の目は4目ですが、この段は3目しか使いません。1目余ります。"
+  expect name "notice-keep" == "3段めは、このままにする"
+  expect text "notice" == "下の段の目は4目ですが、この段は3目しか使いません。1目余ります。"
 
 test "注意をそのままにしたら、その上の段へ進む。直している間は、進まない":
   clock +200
@@ -195,13 +197,15 @@ test "注意をそのままにしたら、その上の段へ進む。直して�
   tap "next-notice"
   tap "notice-keep"
   tap "next-notice"
-  expect text "panel-title" == "3段め: 下の段の目は4目ですが、この段は3目しか使いません。1目余ります。"
+  expect name "notice-keep" == "3段めは、このままにする"
+  expect text "notice" == "下の段の目は4目ですが、この段は3目しか使いません。1目余ります。"
   tap "remedy-0"
   tap "next-notice"
   expect tree missing "panel-title"
   clock +1000
   tap "next-notice"
-  expect text "panel-title" == "2段め: 下の段の目は4目ですが、この段は3目しか使いません。1目余ります。"
+  expect name "notice-keep" == "2段めは、このままにする"
+  expect text "notice" == "下の段の目は4目ですが、この段は3目しか使いません。1目余ります。"
 
 test "直している間に取り消すと、直し終わってから取り消す":
   clock +200
@@ -218,7 +222,7 @@ test "直している間に取り消すと、直し終わってから取り消�
 test "糸の色を塗る途中で段を見ても、続けて塗れる":
   clock +200
   tap "symbol-裏目"
-  tap "tool-more"
+  tap "symbols-more"
   tap "tool-yarns"
   tap "row-3"
   emit "pen" traced with "115.5,22"
@@ -234,7 +238,7 @@ test "写す所は、ペンを離したマスで決まる":
   clock +1000
   tap "tool-range"
   emit "pen" tracing with "159.5,55 115.5,22"
-  expect text "pen-place" == "2目 × 2段"
+  expect text "pen-place" == "2 × 2"
   emit "pen" cancelled
   expect tree missing "pen-place"
   emit "pen" traced with "159.5,55"
@@ -280,9 +284,56 @@ test "囲んだ所を、つかんで動かせる":
   // 中から引き始めると、つかんで動かす。動かした後も、囲んだまま
   emit "pen" traced with "159.5,22 71.5,22"
   clock +1000
-  expect text "panel-title" == "2目 × 1段"
+  expect name "block-close" == "2 × 1を選ぶのをやめる"
   tap "row-3"
   expect text "sentence" == "3段め（表を見て）: 表目×2、裏目、表目"
+
+test "ペンを置いたまま少し待ってから引くと、持っている記号のまま囲める":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" tracing with "159.5,88"
+  clock +600
+  emit "pen" tracing with "159.5,88 115.5,88"
+  expect text "pen-place" == "2 × 1"
+  emit "pen" traced with "159.5,88 115.5,88"
+  expect name "block-close" == "2 × 1を選ぶのをやめる"
+  expect disabled "undo"
+  // 囲みの外をなぞると、囲みを手放して、そのまま描ける
+  emit "pen" tracing with "159.5,22 115.5,22"
+  emit "pen" traced with "159.5,22 115.5,22"
+  clock +1000
+  expect tree missing "bubble"
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 裏目×2、表目×2"
+
+test "待たずに引いた線は、囲みにならない":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" tracing with "159.5,22"
+  clock +100
+  emit "pen" tracing with "159.5,22 115.5,22"
+  clock +2000
+  emit "pen" traced with "159.5,22 115.5,22"
+  clock +1000
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 裏目×2、表目×2"
+
+test "囲みの左上の丸を引くと、そこまでくり返す":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" traced with "159.5,55"
+  clock +1000
+  tap "tool-range"
+  emit "pen" traced with "159.5,55 115.5,55"
+  expect tree has "handle"
+  // 丸は、囲みの角の外にある
+  emit "pen" tracing with "71.5,22 27.5,22"
+  expect text "pen-place" == "4 × 2"
+  emit "pen" traced with "71.5,22 27.5,22"
+  clock +1000
+  expect name "block-close" == "2 × 1を選ぶのをやめる"
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 裏目、表目、裏目、表目"
 
 test "つかんで動かした所に置けない時は、理由を出して動かさない":
   clock +200
@@ -358,7 +409,7 @@ test "取り消しが待っている間は、囲んだ所を動かさない":
   clock +1000
   tap "symbol-表目"
   emit "pen" traced with "115.5,22 71.5,22"
-  tap "tool-more"
+  tap "symbols-more"
   tap "tool-yarns"
   tap "add-yarn"
   tap "yarn-2"
@@ -388,15 +439,17 @@ test "図の端をなぞっても、図は動かない。直しが終わって�
 test "道具を替えても、図は動かない":
   clock +200
   remember layout "row-3" as before
-  tap "tool-more"
+  tap "symbols-more"
   tap "tool-yarns"
   expect layout "row-3" left == layout before left
-  tap "tool-more"
+  tap "tool-symbols"
+  tap "symbols-more"
   tap "tool-sketch"
   expect layout "row-3" left == layout before left
-  tap "tool-more"
+  tap "tool-symbols"
+  tap "symbols-more"
   tap "tool-edge"
   expect layout "row-3" left == layout before left
   expect layout "row-3" top == layout before top
-  tap "tool-symbols"
+  tap "shape-skip"
   expect layout "row-3" top == layout before top
