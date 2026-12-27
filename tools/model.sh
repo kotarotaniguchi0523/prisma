@@ -17,4 +17,4 @@ compile 棒針 domain/*.sou
 compile かぎ針 domain/crochet/*.sou
 compile タティング domain/tatting/*.sou
 # 画面と操作は、ほかのモデルの型を借りる
-compile 画面と操作 app-state/*.sou domain/{symbols,fabric,edges,repeat,mirror,placement,ranges}.sou domain/crochet/{symbols,fabric}.sou domain/tatting/motif.sou
+compile 画面と操作 app-state/*.sou domain/{symbols,fabric,edges,repeat,mirror,placement,ranges}.sou domain/crochet/{symbols,fabric,edit,circle}.sou domain/tatting/motif.sou
