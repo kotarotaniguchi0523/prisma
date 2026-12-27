@@ -5,7 +5,7 @@ use { samples } from "./chart/samples.contract"
 use { isStuck, settledTries } from "./chart/fabric.contract"
 use { At, Fabric, Side, isCut } from "./chart/shape.contract"
 use { Form, endingOf, Included, Printed, Printing, hasPrinted, printingOf, inkedOn, griddedOn, hookedOn, stepIn } from "./chart/print.contract"
-use { Board, Copying, Opening, Page, boardOf, copiedOn, copyingOf, hasCopied, hasOpened, isLoose, isOn, openedOn, openingOf, settledBoard, steppedBoard, turnedPage, uncopied, unreadBoards, withBoard, withCopied } from "./chart/board.contract"
+use { Board, Copying, Opening, Page, boardOf, copiedOn, copyingOf, hasCopied, hasOpened, isLoose, isOn, openedOn, openingOf, settledBoard, steppedBoard, turnedPage, uncopied, unreadBoards, withBoard, withCopied, hasMissed } from "./chart/board.contract"
 use { Crochet } from "./crochet/fabric.contract"
 use { Base, HookTool, plain, hookOf } from "./crochet/symbol.contract"
 use { isStill } from "./crochet/preview.contract"
@@ -370,7 +370,7 @@ component App:
     opening = none
     lostBoards = lostBoards.concat([`${owner} ${id}`])
   action passOpening(current: Opening, next: Opening):
-    if next == current:
+    if next == current || hasMissed(current, next, tries.opening):
       loseBoard(current.board.work, current.board.chart)
     else:
       tries = tries with { opening: settledTries(tries.opening) }

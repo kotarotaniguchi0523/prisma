@@ -1,5 +1,5 @@
 use { Into, backOf, codeOf, isChain, loopsUsed, nameOf, workName, intoCode } from "./symbol.contract"
-use { Crochet, Ending, HookRow, HookStitch, isPost, rowAt } from "./fabric.contract"
+use { Crochet, Ending, HookRow, HookStitch, isPost, rowAt, highest } from "./fabric.contract"
 use { replaces, riserOf } from "./draw.contract"
 use { heightOf } from "./symbol.contract"
 
@@ -58,7 +58,10 @@ fn noticesOf(row: HookRow, below: HookRow, isDone: bool) -> HookNotice[]:
   let used = feet.isEmpty() ? 0 : (feet.at(-1) ?? 0) - (feet.at(0) ?? 0) + 1
   // 束にすくう目は、鎖の真ん中の1本だけを覚えているので、端の鎖の残りの半分は数えない
   let slack = endChain(below, true) + endChain(below, false)
-  (isDone && total > used + slack ? [HookNotice.Unfinished(total, used)] : []).concat(loose > 0 ? [HookNotice.Loose(loose)] : [])
+  // 円では、段の切れ目のすき間が、ほかの目のすき間より広い時だけ、編み残しとみなす
+  let inner = highest(feet.map((f, k) => k == 0 ? 1 : f - (feet.at(k - 1) ?? f)))
+  let isClosed = row.ending != Ending.Turned && !feet.isEmpty() && total - used + 1 <= inner
+  (isDone && !isClosed && total > used + slack ? [HookNotice.Unfinished(total, used)] : []).concat(loose > 0 ? [HookNotice.Loose(loose)] : [])
 fn endChain(row: HookRow, isRight: bool) -> number = sum((isRight ? row.stitches.slice(0, 1) : row.stitches.slice(-1)).filter(s => isChain(s.symbol)).map(s => s.symbol.count))
 fn hookNoticeWords(notice: HookNotice) -> string = match notice {
   case Unfinished(made, used) => `下の段の${made}目のうち、${used}目までしか編んでいません。`,

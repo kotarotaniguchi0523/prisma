@@ -9,10 +9,10 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 columns=$1; rows=$2; shift 2
 folder=$(mktemp -d); trap '(cd "$folder" && exact close) >/dev/null 2>&1 || true; cd /; rm -r "$folder"' EXIT
-cp -r "$here/app/chart" "$here/app/app.json" "$here/app/app.forma" "$folder"; cp -r "$here/app/modules" "$folder"; cd "$folder"
+cp -r "$here/app/chart" "$here/app/crochet" "$here/app/app.json" "$here/app/app.forma" "$folder"; cp -r "$here/app/modules" "$folder"; cd "$folder"
 # 小さい見本の確かめは、ここでは要らない。複数行の物は残る
 # macOS の sed でも動く書き方
-sed -i.bak '/^assert .*[^[]$/d' chart/*.contract; rm chart/*.bak
+sed -i.bak '/^assert .*[^[]$/d' chart/*.contract crochet/*.contract; rm chart/*.bak crochet/*.bak
 milliseconds() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
 press() { exact press "$1" 2>&1 | grep -o 'refused because.*' | cut -c1-110 | sed "s/^/  $1: /" || true; }
 # 終わったと出るまで押し続ける
@@ -47,7 +47,7 @@ use { At, Block, Drop, Edge, Fabric, Step, fabricOf, stagesOf } from "./chart/sh
 use { Edit, Job, advanced, finished, insertAbove, refusalOf, removeAt, result, shapeRefusal, shapeTo, started } from "./chart/edit.contract"
 use { remedies } from "./chart/remedy.contract"
 use { Reading, canvasRead, hasRead, hasWritten, readOn, readingOf, withWritten, writingOf, wroteOn } from "./chart/library.contract"
-use { Included, Printed, hasPrinted, printedOn, printingOf } from "./chart/print.contract"
+use { Drawn, Included, Printed, griddedOn, hasPrinted, printingOf } from "./chart/print.contract"
 use { sheetOf } from "./chart/draw.contract"
 use { dyePreview, symbolPreview } from "./chart/preview.contract"
 use { Canvas, Version, canvasOf, castOnly, dyedYarns, edited, newWork, shownChart } from "./chart/work.contract"
@@ -111,9 +111,9 @@ component App:
     writing = wroteOn(writing, tries)
   action paper:
     tries = 0
-    printing = printingOf(newWork(1, "") with { yarns: dyedYarns() }, Included(numbers=true, legend=true, words=true), [Printed(name="", fabric=f)])
+    printing = printingOf(newWork(1, "") with { yarns: dyedYarns() }, Included(numbers=true, legend=true, words=true), [Printed(name="", drawn=Drawn.Grid(f))])
   action print:
-    printing = printedOn(printing, tries)
+    printing = griddedOn(printing, tries)
   action put:
     work = withWritten(work, writing)
   action open:

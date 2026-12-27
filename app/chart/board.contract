@@ -38,6 +38,8 @@ fn openingOf(work: Work, chart: Chart) -> Opening[]:
   let lines = chart.text.split("\n")
   frameIn(lines.at(0) ?? "").map(w => Opening(board=boardOf(work.id, chart.id, Page(work=w, sketch=sketchIn(lines.at(0) ?? ""))), lines=lines.slice(1)))
 fn hasOpened(opening: Opening) -> bool = opening.board.now.work.rows.length >= opening.lines.length
+// 知らない記号のある段は抜ける。読んだ行より段が少なければ、その図は読めない
+fn hasMissed(opening: Opening, next: Opening, tries: number) -> bool = next.board.now.work.rows.length < opening.board.now.work.rows.length + linesAtOnce(opening, tries)
 fn openedOn(opening: Opening, tries: number) -> Opening = opening with { board: opening.board with { now: opening.board.now with { work: stackedLines(opening.board.now.work, opening.lines.slice(opening.board.now.work.rows.length, opening.board.now.work.rows.length + linesAtOnce(opening, tries))) } } }
 fn linesAtOnce(opening: Opening, tries: number) -> number = min(rowsPerFrame(1500, (opening.lines.at(-1) ?? "").split(" ").length, tries), opening.lines.length - opening.board.now.work.rows.length)
 

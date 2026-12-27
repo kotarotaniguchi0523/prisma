@@ -90,13 +90,17 @@ fn nextAround(stitches: HookStitch[], i: number) -> HookStitch? = stitches.at(i 
 // 目がすくう所の真上に来るように、段ごとに少し回す。ならして1目の半分を超えるずれか、どの目にも同じ向きに出るずれだけを直す。
 // 増し目の円では、目ごとのずれを直すと、段を重ねるたびに図がねじれる
 fn twistOf(row: HookRow, below: HookRow, starts: number[], made: number[], total: number) -> number:
-  let gaps = row.stitches.map((s, i) => s.feet.isEmpty() || s.into == Into.InRing ? [] : [nearTurn(footX(s, below) - ((starts.at(i) ?? 0) + (made.at(i) ?? 0) / 2) / total)]).flat()
+  let gaps = row.stitches.map((s, i) => s.feet.isEmpty() || s.into == Into.InRing ? [] : [nearTurn(footX(below, s.feet, true) - ((starts.at(i) ?? 0) + (made.at(i) ?? 0) / 2) / total)]).flat()
   let mean = gaps.isEmpty() ? 0 : sum(gaps) / gaps.length
   let sorted = sortBy(gaps, g => g)
   mean * total > 0.5 || mean * total < -0.5 ? mean : max(0, sorted.at(0) ?? 0) + min(0, sorted.at(-1) ?? 0)
 // 1周の、近い方の差
 fn nearTurn(turns: number) -> number = turns - round(turns)
-fn footX(stitch: HookStitch, below: HookRow) -> number = stitch.feet.isEmpty() ? 0 : (((below.loops.at(stitch.feet.at(0) ?? 0)?.x ?? 0) + (below.loops.at(stitch.feet.at(-1) ?? 0)?.x ?? 0)) / 2)
+// すくう所の真ん中。円では、段の切れ目をまたぐ2目一度も、近い方の間を取る
+fn footX(below: HookRow, feet: number[], isRound: bool) -> number:
+  let right = below.loops.at(feet.at(0) ?? 0)?.x ?? 0
+  let left = below.loops.at(feet.at(-1) ?? 0)?.x ?? 0
+  right + (isRound ? nearTurn(left - right) : left - right) / 2
 
 // 鎖とピコットの高さ。鎖は、両どなりの目の頭のあいだに、弧で渡す
 fn seatedOn(stitch: HookStitch, before: HookStitch?, after: HookStitch?, level: number, chord: number) -> HookStitch:
@@ -140,7 +144,7 @@ fn acrossOf(row: HookRow, posts: HookStitch[], order: number[], below: HookRow) 
   let widths = places.map(k => k == 0 ? 0 : 1 + 0.6 * min(5, (chainsBefore.at(k) ?? 0) - (chainsBefore.at(k - 1) ?? 0)))
   let steps = totalsBefore(widths.concat([0])).slice(1)
   let mates = matesOf(posts)
-  let wanted = posts.map((s, k) => s.feet.isEmpty() ? -100000 : footX(s, below) - middleOf(steps, k - (mates.at(k)?.order ?? 0), mates.at(k)?.count ?? 1))
+  let wanted = posts.map((s, k) => s.feet.isEmpty() ? -100000 : footX(below, s.feet, false) - middleOf(steps, k - (mates.at(k)?.order ?? 0), mates.at(k)?.count ?? 1))
   let pushed = highestSoFar(wanted)
   places.map(k => (steps.at(k) ?? 0) + max(1 - (steps.at(k) ?? 0) - 100, pushed.at(k) ?? 0))
 fn middleOf(steps: number[], first: number, count: number) -> number = ((steps.at(first) ?? 0) + (steps.at(first + count - 1) ?? 0)) / 2

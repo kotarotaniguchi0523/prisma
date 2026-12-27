@@ -290,8 +290,9 @@ component HookChart(page: Page, undoable: bool, redoable: bool):
                 sketch=page.sketch
                 originX=sheet.centerX
                 originY=sheet.centerY
-                cellWidth=sheet.unit
-                cellHeight=sheet.unit
+                // Pen.swift は、ペンが次のマスに入った時だけ点を送る。鎖1目よりずっと細かいマスにする
+                cellWidth=sheet.unit / 6
+                cellHeight=sheet.unit / 8
                 hovered=hovered
                 tracing=tracing
                 traced=traced
