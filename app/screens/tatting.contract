@@ -1,12 +1,12 @@
-use { Plane, Point, pointsIn, isTap, scaled } from "../chart/line.contract"
+use { Plane, Point, pointsIn, scaled } from "../chart/line.contract"
 use { Work } from "../chart/work.contract"
 use { Page } from "../chart/board.contract"
 use { Figure } from "../chart/figure.contract"
 use { PicotSize, Tatting, lapAt, lapOf, outerLap, partsOf, foldIn } from "../tatting/lace.contract"
-use { LaceChoice, knotsOf, laceBodies, lineNear, partNear, partsWithin, placedOf, soleId } from "../tatting/touch.contract"
+use { LaceChoice, knotsOf, laceBodies, lineNear, placedOf, soleId } from "../tatting/touch.contract"
 use { counted, dyedPart, reordered, swappedKind, turnedOver, withFold, withNextLap, withoutParts } from "../tatting/edit.contract"
-use { LacePlan, Reach, gripsOf, inkOfParts, laceGhost, lacePlanOf, lacePlanned, lacePull, laceRubbed, laceSpan, rubbedOff, rubbedParts } from "../tatting/preview.contract"
-use { laceInk, laceSheetOf, offPaper } from "../tatting/draw.contract"
+use { LacePlan, Reach, gripsOf, lacePlanOf, lacePlanned, lacePull, laceRubbed, laceSpan, rubbedOff, rubbedParts, ghostParts, choiceOn } from "../tatting/preview.contract"
+use { laceInk, laceSheetOf, offPaper, allCopies } from "../tatting/draw.contract"
 use { lacePlanWords, noticedParts } from "../tatting/words.contract"
 use { firstRing } from "../tatting/samples.contract"
 use { Viewing, wholeToggled, zoomedBy } from "../ui/doing.contract"
@@ -136,7 +136,7 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
         passLine(drawn)
   action passLine(line: Point[]):
     if isBoxing:
-      enclose((isTap(line) ? partNear(lace, reach.bodies, offPaper(sheet, line.at(0) ?? Point(x=0, y=0))) : partsWithin(lace, reach.bodies, line.map(p => offPaper(sheet, p)))).at(0))
+      enclose(choiceOn(lace, reach.bodies, sheet, line).at(0))
     else:
       match doing:
         case LaceRubbing
@@ -217,13 +217,12 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
           Lasso(sheet=sheet, line=(isBoxing ? trail : []))
           if isRubbing:
             for rubbed in laceRubbed(lace, reach, sheet, trail) key=0:
-              Traced(
-                ghost=inkOfParts(sheet, lace, rubbedParts(lace, rubbed)),
-                sheet=sheet,
-                color="alert",
-                thick=2
-              )
-          Traced(ghost=laceGhost(sheet, lace, size, plan), sheet=sheet, color="chosen", thick=2)
+              for id in rubbedParts(lace, rubbed) key=id:
+                TracedLace(work=lace, sheet=sheet, id=id, color="alert")
+          // for で受けると、そこまでの計算が区切られる。derive だけでつなぐと、大きい図で上限を超える
+          for next in [lacePlanned(lace, size, plan)] key=0:
+            for id in ghostParts(next, plan) key=id:
+              TracedLace(work=next, sheet=sheet, id=id, color="chosen")
         if blank && stroke == "":
           FirstRing(sheet=sheet)
       box position="absolute" left=16 top=76 pointer-events="none":
@@ -282,6 +281,17 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
           IconKey(name="閉じる", say="閉じる", on=start(doing), id="ring-close")
       box position="absolute" left=0 right=0 top=72 z-index=4:
         Troubles()
+
+// リングかチェインを1つ、周の全部の模様で、色を重ねて描く。いくつも描くと計算の上限を超えるので、1つずつ分ける
+component TracedLace(work: Tatting, sheet: Plane, id: number, color: string):
+  view:
+    for one in partsOf(work).filter(p => p.id == id) key=0:
+      Traced(
+        ghost=laceInk(sheet, work, one, allCopies(work, id)),
+        sheet=sheet,
+        color=color,
+        thick=2
+      )
 
 component ChosenLace(work: Tatting, sheet: Plane, spare: number, choice: LaceChoice, put: action(Tatting), pickRun: action(number), leave: action()):
   derive id = choice.ids.at(0) ?? 0

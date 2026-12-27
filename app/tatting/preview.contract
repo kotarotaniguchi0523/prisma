@@ -1,9 +1,9 @@
 use { distinct } from "../chart/fabric.contract"
 use { Area } from "../chart/draw.contract"
-use { Ghost, Plane, Point, apart, boundsOf, isOver, isTap, thinned, grown } from "../chart/line.contract"
+use { Plane, Point, apart, boundsOf, isOver, isTap, thinned, grown, offLine, isCrossed } from "../chart/line.contract"
 use { Grip, Drawing, Link, bent, drawnFrom, lengthOf, linkOf, linkedAll, plus, resized, slidParts, unlinked, withDrawing, withPicot, withoutParts, withoutPicot, pushed, pickedPart, homed, isLoop } from "./edit.contract"
-use { Knot, LaceBody, LaceChoice, knotNear, labelNear, lineNear, OnLine, landings, placedOf, soleId, PlacedPart } from "./touch.contract"
-use { allCopies, cornersOf, laceInk, offPaper, onPaper } from "./draw.contract"
+use { Knot, LaceBody, LaceChoice, knotNear, labelNear, lineNear, OnLine, landings, placedOf, soleId, PlacedPart, partNear, partsWithin } from "./touch.contract"
+use { cornersOf, offPaper, onPaper } from "./draw.contract"
 use { Part, PicotSize, Tatting, lapAt, lapOf, origin, partOf, shiftOf, shifted, unshifted, Shift, seated, tipOf, seatOf, lapWith } from "./lace.contract"
 
 // なぞった線が、何をすることになるか。domain の「線を読む」にあたる。
@@ -74,7 +74,6 @@ fn lacePlanned(work: Tatting, size: PicotSize, plan: LacePlan) -> Tatting = matc
   case BendPart(id, grip, to) => bent(work, id, grip, to),
   case _ => work,
 }
-// 見本に描く部品。直した後の図から描く
 fn touchedBy(plan: LacePlan) -> number[] = match plan {
   case AddPicot(on, near) => [on.part],
   case SizePicot(part, place) => [part],
@@ -84,14 +83,8 @@ fn touchedBy(plan: LacePlan) -> number[] = match plan {
   case BendPart(id, grip, to) => [id],
   case _ => [],
 }
-fn laceGhost(sheet: Plane, work: Tatting, size: PicotSize, plan: LacePlan) -> Ghost:
-  let next = lacePlanned(work, size, plan)
-  // 後の模様のピコへつないだ時は、つなぐ線がその相手の方にある
-  let holders = match plan { case Draw(drawing) => next.links.filter(l => l.to == drawing.part.id).map(l => l.part), case _ => [] }
-  inkOfParts(sheet, next, touchedBy(plan).concat(holders))
-fn inkOfParts(sheet: Plane, work: Tatting, ids: number[]) -> Ghost:
-  let laces = ids.map(id => partOf(work, id).map(p => laceInk(sheet, work, p, allCopies(work, id)))).flat()
-  Ghost(ink=laces.map(l => l.ink).join(""), dots=laces.map(l => l.dots).join(""))
+// 見本に描く部品。next は、直した後の図。後の模様のピコへつないだ時は、つなぐ線がその相手の方にある
+fn ghostParts(next: Tatting, plan: LacePlan) -> number[] = touchedBy(plan).concat(match plan { case Draw(drawing) => next.links.filter(l => l.to == drawing.part.id).map(l => l.part), case _ => [] })
 
 // === 選んだ物を引く ===
 
@@ -118,6 +111,10 @@ fn isDrawing(sole: Part[], points: Point[]) -> bool = isLoop(points) || sole.som
 // つまんだ端も、ほかの点に吸い付く
 fn snapped(reach: Reach, choice: LaceChoice, s: Shift, home: Point) -> Point = knotNear(reach.knots.filter(k => !choice.ids.includes(k.part)), shifted(s, home), 1.1).map(k => unshifted(s, k.at)).at(0) ?? home
 
+// 触れたなら、その下の1つ。囲んだなら、中の物。
+// 紙は引数で受ける。画面の側で点ごとに紙を読むと、そのたびに紙の大きさを数え直して、計算の上限を超える
+fn choiceOn(work: Tatting, bodies: LaceBody[], sheet: Plane, line: Point[]) -> LaceChoice[] = isTap(line) ? partNear(work, bodies, offPaper(sheet, line.at(0) ?? origin())) : partsWithin(work, bodies, line.map(p => offPaper(sheet, p)))
+
 // === 消しゴム ===
 
 enum Rubbed = Joint(link: number) | Loop(part: number, place: number) | Whole(ids: number[])
@@ -127,12 +124,11 @@ fn tapRubbed(work: Tatting, reach: Reach, p: Point) -> Rubbed[]:
   let joint = work.links.map((l, i) => landings(work, l, range(lapWith(work, l.part).fold)).flat().some(t => apart(t, p) < 0.6) ? [Rubbed.Joint(i)] : []).flat()
   let picot = knotNear(reach.knots.filter(k => k.isPicot), p, 0.7).map(k => Rubbed.Loop(k.part, k.place))
   joint.concat(picot).concat(lineNear(reach.bodies, p, 1.2).map(o => Rubbed.Whole([o.part]))).slice(0, 1)
-// なぞる線のまわりの物だけに、先に絞る
+// 点と点の間も見る。長くなぞっても、横切った線を飛ばさない
 fn tracedRubbed(reach: Reach, points: Point[]) -> Rubbed[]:
-  let box = grown(boundsOf(points), 1)
-  let near = reach.bodies.filter(b => isOver(grown(box, b.reach), b.at))
-  let ids = points.map(q => lineNear(near, q, 0.7).map(o => o.part)).flat()
-  ids.isEmpty() ? [] : [Rubbed.Whole(distinct(ids))]
+  let hit = points.map((p, i) => i == 0 ? [] : reach.bodies.filter(b => offLine(points.at(i - 1) ?? p, p, b.at) < b.reach + 0.7).filter(b => isRubbedBy(b.part, unshifted(b.shift, points.at(i - 1) ?? p), unshifted(b.shift, p)))).flat()
+  hit.isEmpty() ? [] : [Rubbed.Whole(distinct(hit.map(b => b.part.id)))]
+fn isRubbedBy(part: Part, a: Point, b: Point) -> bool = part.trail.some((q, i) => offLine(a, b, q) < 0.7 || i > 0 && isCrossed(a, b, part.trail.at(i - 1) ?? q, q))
 fn rubbedOff(work: Tatting, rubbed: Rubbed) -> Tatting = match rubbed {
   case Joint(link) => unlinked(work, link),
   case Loop(part, place) => withoutPicot(work, part, place),

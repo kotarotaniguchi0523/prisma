@@ -109,9 +109,9 @@ component NewChart:
 enum Start = Knit | Round | Flat | LaceRound | LaceFlat
 fn allStarts() -> Start[] = [Start.Knit, Start.Round, Start.Flat, Start.LaceRound, Start.LaceFlat]
 fn startName(start: Start) -> string = match start { case Knit => "棒針", case Round => "かぎ針、円", case Flat => "かぎ針、平ら", case LaceRound => "タティング、円", case LaceFlat => "タティング、平ら" }
-// いまの図と同じ編み方から始める
 // 図を読めなかった時は、編み方だけを合わせる
 fn firstOf(craft: Craft) -> Start = match craft { case Knitting => Start.Knit, case Crocheting => Start.Flat, case Tatted => Start.LaceFlat }
+// いまの図と同じ編み方から始める
 fn startLike(figure: Figure) -> Start = match figure { case Hook(work) => work.isRound ? Start.Round : Start.Flat, case Tat(work) => work.isRound ? Start.LaceRound : Start.LaceFlat }
 
 // 編み方を絵で選び、始めの数を決める。下の紙が、そのまま始めの図になる

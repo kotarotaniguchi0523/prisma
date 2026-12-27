@@ -17,6 +17,13 @@ fn boundsOf(points: Point[]) -> Area:
 // 図の中身を変えずに、大きさだけを変えた紙
 fn scaled(sheet: Plane, by: number) -> Plane = sheet with { unit: sheet.unit * by, wide: sheet.wide * by, tall: sheet.tall * by, centerX: sheet.centerX * by, centerY: sheet.centerY * by }
 fn pi() -> number = 3.141592653589793
+// 点 p から、a と b を結ぶ線までの離れ
+fn offLine(a: Point, b: Point, p: Point) -> number:
+  let size = (b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)
+  apart(between(a, b, max(0, min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / max(0.0001, size)))), p)
+// a と b を結ぶ線が、c と d を結ぶ線と交わるか
+fn isCrossed(a: Point, b: Point, c: Point, d: Point) -> bool = sideFrom(a, b, c) * sideFrom(a, b, d) < 0 && sideFrom(c, d, a) * sideFrom(c, d, b) < 0
+fn sideFrom(a: Point, b: Point, p: Point) -> number = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
 // 幅と高さに収まる大きさ。whole は、100%の時の紙
 fn fitPlane(whole: Plane, width: number, height: number) -> number = min(width / whole.wide, height / whole.tall)
 // まわりに by だけ広げた四角

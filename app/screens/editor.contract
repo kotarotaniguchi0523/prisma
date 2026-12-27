@@ -4,7 +4,7 @@ use { Symbol, nameOf } from "../chart/symbol.contract"
 use { Row, noticedRows, noticesAt, noticesOf, numberOf, rowAt } from "../chart/fabric.contract"
 use { At, Block, Edge, Fabric, Side, Step, Stage, isCut, withStep } from "../chart/shape.contract"
 use { Edit, Shaping, blockOf, insertAbove, removeAt, refusalOf, shapeRefusal, keepsCells } from "../chart/edit.contract"
-use { Craft, Band, Canvas, Chart, Work, nextYarn, edited, baseYarn, usedSymbols } from "../chart/work.contract"
+use { Craft, Band, Canvas, Chart, Work, edited, baseYarn, usedSymbols } from "../chart/work.contract"
 use { Sheet, blockBox, cellsAlong, rowBox, sheetOf, sheetTall, sheetWide, topOf, leftOf, cutRight, cutLeft, zoomToFit } from "../chart/draw.contract"
 use { Doing, Draft, Tool, Viewing, hasHandle, turnedTo, isLooking, isTorn, landingOf, Landing, Recent, draftStages, drafted, draggedDraft, emptyDrafts, redrafted, undrafted, toolOf, heldYarn, pickedRow, withStages, cutOf, draggedCut } from "../ui/doing.contract"
 use { Remedy, noticeWords, remedies } from "../chart/remedy.contract"
@@ -185,8 +185,6 @@ component ChartEditor:
   action pickYarn(chosen: number):
     setYarn(chosen)
     start(Doing.Dyeing(chosen))
-  action addYarn:
-    putWork(work with { yarns: work.yarns.concat(nextYarn(work.yarns)) })
   action pickRow(number: number, row: number):
     if busy:
       // 直している間の注意は、すぐに変わるので見せない
