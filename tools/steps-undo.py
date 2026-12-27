@@ -2,7 +2,7 @@
 #   python3 tools/steps-undo.py 種 本数
 # 編み地は、表目、裏目、ガーター、2目ゴム、ねじりゴム、ゴムの上の表目、交差のある図
 import random,sys,re
-from steps_app import all_passed,exact_test,folder
+from steps_app import exact_test,finish,folder
 seed=int(sys.argv[1]); n=int(sys.argv[2]); random.seed(seed); W=20;H=7
 def pat(name,r,c):
     k,p='Knit','Purl'
@@ -90,7 +90,5 @@ for t,nm,r,dec,cr in tests:
     out.append('\n'.join(L))
 open(d+'/app.test.contract','w').write('\n\n'.join(out)+'\n')
 o=exact_test(d)
-print(re.findall(r'\d+ tests.*',o)[:1]); 
-if 'refused' in o: print(o[:1200])
 for m in re.finditer(r'  (\d+-\d+-\S+): expected text "(\w+)" to be "[^"]*", got Some\("(.*?)"\)',o): print(m[1],m[2],m[3])
-sys.exit(0 if all_passed(o) else 1)
+finish(o)

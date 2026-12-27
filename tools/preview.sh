@@ -24,9 +24,7 @@ case $1 in
     # ペンの面のような自作の部品と、スイッチは、Linux では一緒に使えない。スイッチは絵だけにする
     swap ui/controls.contract 'input type="checkbox" switch checked=value change=on aria-label=label testId=id' 'box width=51 height=31 border-radius=16 background-color=(value ? "chosen" : "rule.strong")'
     # Linux 版は、キーボードの組み合わせと、自作の部品を一緒に使えない
-    swap ui/controls.contract ' aria-keyshortcuts=keys' ''
-    swap screens/editor.contract ' aria-keyshortcuts=keys' ''
-    swap screens/editor.contract ' aria-keyshortcuts="Mod+0"' ''
+    sed -i -E 's/ aria-keyshortcuts=(keys|"[^"]*")//' "$work"/app/*/*.contract
     # Linux 版は、動きを付けられない。色を付けたままにする
     swap screens/editor.contract 'opacity=(screen.prefersReducedMotion ? 0.16 : 0)
                         animation="fade-out 500ms ease-out"' 'opacity=0.16'

@@ -32,6 +32,14 @@ repeat() {
 for edit in "$@"; do
 for kind in ${KINDS:-plain mix lace cross}; do
   echo "$columns 目 $rows 段 $kind $edit"
+  # 敷き詰める模様の高さと、横の回数。beside は、高さの違う模様を8目ずつ横に並べる
+  across=$((columns < 8 ? 1 : columns / 8))
+  case $kind in
+    plain) heights=$((rows > 8 ? 8 : rows - 1)) ;;
+    tall) heights=$(((rows - 1) / 2)) ;;
+    beside) heights='1 2 4 6 8 12'; across=1 ;;
+    *) heights= ;;
+  esac
   cat > app.contract <<P
 use { Symbol, simpleSymbols } from "./chart/symbol.contract"
 use { addRow, castOn, filled, many, settledTries } from "./chart/fabric.contract"
@@ -61,9 +69,8 @@ component App:
   state stroke = 0
   state drawn: At[] = []
   state seen = 0
-  // plain と tall は横いっぱいに、beside は8目ずつ、高さを変えて並べる
   state tiles = 0
-  derive heights = "$kind" == "beside" ? [1, 2, 4, 6, 8, 12] : "$kind" == "tall" ? [max(1, floor(($rows - 1) / 2))] : [min(8, $rows - 1)]
+  derive heights = [$(echo $heights | tr ' ' ,)]
   derive unit = heights.at(tiles) ?? 1
   derive steep = stagesOf([Step.Narrow(1, 1, max(1, min(f.rows.length, floor($columns / 2)) - 2))])
   action edit:
@@ -71,7 +78,7 @@ component App:
   action take:
     f = result(job)
   action tile:
-    job = started(Edit.RepeatBlock(Block(row=2, column=1 + tiles * 8, rows=unit, columns=min(8, $columns)), heights.length > 1 ? 1 : max(1, floor($columns / 8)), max(1, floor(($rows - 1) / unit))), f)
+    job = started(Edit.RepeatBlock(Block(row=2, column=1 + tiles * 8, rows=unit, columns=min(8, $columns)), $across, max(1, floor(($rows - 1) / unit))), f)
     tiles = tiles + 1
   // 模様の編み地を、下から1段ずつ編む
   action weave:
@@ -149,8 +156,8 @@ component App:
       button "read" press=read testId="read"
 P
   exact open / 2>&1 | sed -n '/^error/,+2p'
-  if [[ $kind == plain || $kind == tall || $kind == beside ]]; then
-    { repeat edit; press take; for _ in $([ $kind = beside ] && echo 1 2 3 4 5 6 || echo 1); do press tile; repeat edit; press take; done; } > /dev/null
+  if [ -n "$heights" ]; then
+    { repeat edit; press take; for _ in $heights; do press tile; repeat edit; press take; done; } > /dev/null
   else repeat weave | grep refused || true
   fi
   press check

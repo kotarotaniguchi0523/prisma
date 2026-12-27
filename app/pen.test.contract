@@ -256,6 +256,10 @@ test "直している間に設定を開いても、頼んだ取り消しは残�
   tap "settings"
   clock +1000
   tap "done"
+  // 閉じてから、戻った段を見せる
+  expect tree has "changed-rows"
+  clock +1000
+  expect tree missing "changed-rows"
   tap "row-3"
   expect text "sentence" == "3段め（表を見て）: 表目×4"
 

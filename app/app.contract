@@ -104,6 +104,8 @@ component App:
   derive isChanging = isLoaded && (isWorkingOn(working, openId, chart.id) || waiting.some(w => isSame(w.canvas, canvas)))
   derive needsReading = reading != none || !unread(work, canvases, broken).isEmpty()
   derive hasSteps = working != none || needsReading || saving.writing != none || printing != none
+  // 編集画面の上に、設定などが重なっていないか。重なっている間は、図を動かせない
+  derive isChartInFront = top(nav).name == "work"
   derive viewed = `${top(nav).id} ${chart.id}`
 
   // 題名、色、消した印など、編み地と下書きのほかを変える
@@ -132,9 +134,10 @@ component App:
       canvases = withCanvas(canvases, next)
       if isShown:
         turnedBack = changedRows(own, by, (turnedBack.at(0)?.nth ?? 0) + 1)
-        // ペンでなぞっている間に図を動かすと、線が飛ぶ。ほかの画面が重なっている間は、動かせない
-        if !isTracing && top(nav).name == "work":
-          scrollIntoView("changed-rows", block="nearest", inline="nearest")
+  action showTurned:
+    // ペンでなぞっている間に図を動かすと、線が飛ぶ
+    if !isTracing:
+      scrollIntoView("changed-rows", block="nearest", inline="nearest")
   action forgetTurned:
     turnedBack = []
   action wait(ask: Ask):
@@ -404,10 +407,13 @@ component App:
     after(saving.pace == "now" ? 1 : 500, saveNext)
   task releaseSoon when saving.writing == none && !isOccupied && canvases.some(c => c.work != openId && isWritten(ownerOf(works, c), c)):
     after(1, releaseCanvases)
-  task dimSoon when !turnedBack.isEmpty() key=turnedBack.at(0)?.nth ?? 0:
+  // 設定などが重なっている間に戻った段は、閉じてから見せる
+  task turnSoon when isChartInFront && !turnedBack.isEmpty() key=turnedBack.at(0)?.nth ?? 0:
+    after(1, showTurned)
+  task dimSoon when isChartInFront && !turnedBack.isEmpty() key=turnedBack.at(0)?.nth ?? 0:
     after(600, forgetTurned)
   // 新しい図は、段がそろってから見せる
-  task placeAtStart when !busy && top(nav).name == "work" && shownFromStart != viewed:
+  task placeAtStart when !busy && isChartInFront && shownFromStart != viewed:
     after(50, showStart)
 
   provide:

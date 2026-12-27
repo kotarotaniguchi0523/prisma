@@ -2,7 +2,7 @@
 #   python3 tools/steps-random.py 種 本数 [何本めか]    3つめを書くと、その1本を1手ずつ見せる
 # 開き直した後と、左右を2回反転した後が、元と同じかも見る
 import random,sys,re
-from steps_app import all_passed,exact_test,folder
+from steps_app import exact_test,finish,folder
 seed=int(sys.argv[1]); n=int(sys.argv[2]); random.seed(seed)
 W,H=16,8
 d=folder()
@@ -91,10 +91,8 @@ if len(sys.argv)>3:
         last=m
     sys.exit()
 o=exact_test(d)
-print(re.findall(r'\d+ tests.*',o)[:1]); 
-if 'refused' in o: print(o[:1500])
 seen=set()
 for m in re.finditer(r'  (\d+-\d+): expected text "(\w+)" to be "[^"]*", got Some\("(.*?)"\)\n.*?\n  actual    (.*?) -> ',o):
     if m[1] in seen: continue
     seen.add(m[1]); print(m[1],m[2],m[3][:420]); print('    ',re.sub(r'press fix; ','',m[4])[:330])
-sys.exit(0 if all_passed(o) else 1)
+finish(o)

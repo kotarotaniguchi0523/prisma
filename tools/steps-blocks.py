@@ -3,14 +3,16 @@
 # くり返した模様は、1か所を直すと全部が直る。段を足しても消しても、どの模様も同じ中身のままになるはず。
 # 1本ごとに、開き直した後、全部取り消した後、全部やり直した後が、元と同じかも見る
 import random,sys,re
-from steps_app import all_passed,exact_test,folder
+from steps_app import exact_test,finish,folder
 seed=int(sys.argv[1]); n=int(sys.argv[2]); random.seed(seed); W,H,STEPS=9,9,14
 K,P,T,A,S=SYMBOLS=['Knit','Purl','TwistedKnit','K2tog','Ssk']
 MIRROR={A:S,S:A}
-LETTER={'CastOn':'c',K:'k',P:'p',T:'t',A:'a',S:'s'}
+# app/chart/symbol.contract の codeOf と同じ
+CODE={'CastOn':'co',K:'k',P:'p',T:'ktbl',A:'k2tog',S:'ssk'}
 
 # マスは [記号, 糸, つながり]。つながりは (くり返し, 下から何段め, 右から何目) か None。段と目は1から数える
 def fresh(): return [[['CastOn' if r==0 else K,1,None] for _ in range(W)] for r in range(H)]
+def copied(g): return [[x[:] for x in r] for r in g]
 def same(g,cells):
     links={g[r][c][2] for r,c in cells}-{None}
     return set(cells)|{(r,c) for r in range(len(g)) for c in range(W) if g[r][c][2] in links}
@@ -22,7 +24,7 @@ def cells(b): return [(b[0]-1+i,b[1]-1+j) for i in range(b[2]) for j in range(b[
 def inside(g,b): return b[0]+b[2]-1<=len(g) and b[1]+b[3]-1<=W
 def twice(g,b): links=[g[r][c][2] for r,c in cells(b) if g[r][c][2]]; return len(links)!=len(set(links))
 def stamped(g,b,to,flip=False,clear=False):
-    old=[[x[:] for x in r] for r in g]
+    old=copied(g)
     if clear:
         for r,c in cells(b): write(g,r,c,K,1)
     for i in range(b[2]):
@@ -42,11 +44,10 @@ def moved(x,marks,by): return (x[0],x[1]+by*sum(1 for m in marks if m[0]==x[0] a
 def block(rows):
     h,w=random.randint(1,min(4,rows-2)),random.randint(1,4); return (random.randint(2,rows+1-h),random.randint(1,W+1-w),h,w)
 def at(b): return f'Block(row={b[0]}, column={b[1]}, rows={b[2]}, columns={b[3]})'
-count=0
 def step(g,repeats,done):
     # 直しの式と、直した後の図。断られるはずなら None。初めの3つは、図に中身を入れる
     kind='draw' if done<3 else random.choice(['draw','dye','clear','move','copy','flip','insert','insert','remove','remove','repeat','repeat','repeat','turn','all'])
-    g=[[x[:] for x in r] for r in g]
+    g=copied(g)
     if kind in('draw','dye'):
         spots={(random.randint(2,len(g)),random.randint(1,W)) for _ in range(random.randint(1,6))}
         ats='['+', '.join(f'At(row={r}, column={c})' for r,c in sorted(spots))+']'
@@ -70,7 +71,7 @@ def step(g,repeats,done):
         return f'insertAbove({n})',out
     if kind=='remove':
         n=random.randint(2,len(g)); rows,marks=behind(g,n)
-        if any(sum(1 for m in marks if m[0]==k)>=v[0] for k,v in repeats.items() if any(m[0]==k for m in marks)):
+        if any(sum(1 for m in marks if m[0]==k)>=v[0] for k,v in repeats.items()):
             # 1模様の段が全部なくなるので、選んだ段だけを消し、2段以上の模様は、くり返しを外す
             loose={x[2][0] for x in g[n-1] if x[2] and repeats[x[2][0]][0]>1}; rows,marks=[n-1],set()
             for r in g:
@@ -87,10 +88,9 @@ def step(g,repeats,done):
     if kind=='repeat':
         across,up=random.randint(1,3),random.randint(1,4); whole=(b[0],b[1],b[2]*up,b[3]*across); text=f'Edit.RepeatBlock({at(b)}, {across}, {up})'
         if not inside(g,whole): return text,None
-        global count
-        count+=1; old=[[x[:] for x in r] for r in g]
+        old=copied(g); k=max(repeats,default=0)+1; repeats[k]=[b[2],b[3]]
         for i,(r,c) in enumerate(cells(whole)):
-            v,u=(i//(b[3]*across))%b[2],(i%(b[3]*across))%b[3]; g[r][c]=old[b[0]-1+v][b[1]-1+u][:2]+[('new',v+1,u+1)]
+            v,u=(i//(b[3]*across))%b[2],(i%(b[3]*across))%b[3]; g[r][c]=old[b[0]-1+v][b[1]-1+u][:2]+[(k,v+1,u+1)]
         return text,g
     if kind=='flip': text,to,there=f'Edit.FlipBlock({at(b)})',b[:2],b
     else: text=f'Edit.{kind.title()}({at(b)}, At(row={to[0]}, column={to[1]}))'
@@ -99,7 +99,7 @@ def step(g,repeats,done):
     stamped(g,b,to,flip=kind=='flip',clear=kind=='move')
     return text,g
 def mirrored(link,repeats): return (link[0],link[1],repeats[link[0]][1]+1-link[2]) if link else None
-def seen(g): return ' '.join(''.join(LETTER[x[0]]+str(x[1]) for x in r) for r in g)
+def seen(g): return ' '.join(''.join(CODE[x[0]]+str(x[1]) for x in r) for r in g)
 
 tests,edits=[],[]
 for t in range(n):
@@ -108,40 +108,33 @@ for t in range(n):
         made=step(g,repeats,done)
         if not made: continue
         text,after=made; name=f'{seed}-{t}-{done}'; edits.append((name,text)); L.append(f'  tap "{name}"'); done+=1
-        if after is None: L.append('  expect text "refused" == "yes"'); continue
-        if 'RepeatBlock' in text:
-            k=max(repeats,default=0)+1; m=re.search(r'rows=(\d+), columns=(\d+)',text); repeats[k]=[int(m[1]),int(m[2])]
-            for r in after:
-                for x in r:
-                    if x[2] and x[2][0]=='new': x[2]=(k,)+x[2][1:]
+        if after is None: L.append('  expect text "stopped" == "yes"'); continue
         g=after
         # 目が残っていない模様は、番号ごと無くなる
         live={x[2][0] for r in g for x in r if x[2]}; repeats={k:v for k,v in repeats.items() if k in live}
-        L+=['  clock +60','  expect text "refused" == ""',f'  expect text "look" == "{seen(g)}"']
+        L+=['  clock +60','  expect text "stopped" == ""',f'  expect text "look" == "{seen(g)}"']
     L+=['  tap "check"','  expect text "bad" == ""']
     tests.append('\n'.join(L))
 d=folder()
-names='\n'.join(f'  case "{k}" => {v},' for k,v in edits)
+cases=',\n'.join(f'  Case(name="{k}", edit={v})' for k,v in edits)
 open(d+'/app.contract','w').write('''use { Symbol, codeOf } from "./chart/symbol.contract"
 use { At, Block, Fabric } from "./chart/shape.contract"
 use { Edit, Job, advanced, finished, insertAbove, refusalOf, removeAt, result, started } from "./chart/edit.contract"
 use { Canvas, Version, canvasOf, edited, stepped } from "./chart/work.contract"
 use { plainFabric, reopened } from "./chart/samples.contract"
-fn editOf(name: string) -> Edit = match name {
-'''+names+'''
-  case _ => Edit.FlipAll,
-}
-fn letter(symbol: Symbol) -> string = match symbol { case CastOn => "c", case Knit => "k", case Purl => "p", case TwistedKnit => "t", case K2tog => "a", case Ssk => "s", case _ => "?" }
-fn lookOf(f: Fabric) -> string = f.rows.map(r => r.stitches.map(s => `${letter(s.symbol)}${s.yarn}`).join("")).join(" ")
-fn wholeLook(f: Fabric) -> string = f.rows.map(r => `${r.side}${r.direction}${r.start}${r.gaps.length}${r.stitches.map(s => `${letter(s.symbol)}${s.yarn}.${s.spot.mark}.${s.spot.column}`).join(" ")}`).join("/")
+type Case = { name: string, edit: Edit }
+fn cases() -> Case[] = [
+'''+cases+'''
+]
+fn lookOf(f: Fabric) -> string = f.rows.map(r => r.stitches.map(s => `${codeOf(s.symbol)}${s.yarn}`).join("")).join(" ")
+fn wholeLook(f: Fabric) -> string = f.rows.map(r => `${r.side}${r.direction}${r.start}${r.gaps.length}${r.stitches.map(s => `${codeOf(s.symbol)}${s.yarn}.${s.spot.mark}.${s.spot.column}`).join(" ")}`).join("/")
 component App:
   state canvas = canvasOf(1, 1, plainFabric(%d, %d))
   state refused = ""
   state job: Job? = none
   state bad = ""
   derive f = canvas.now.fabric
-  action go(name: string):
-    let edit = editOf(name)
+  action go(edit: Edit):
     let isRefused = refusalOf(f, edit) != ""
     refused = isRefused ? "yes" : ""
     if !isRefused:
@@ -166,23 +159,21 @@ component App:
     bad = wholeLook(reopened(f)) != wholeLook(f) ? "開き直すと違う" : back.now.fabric != plainFabric(%d, %d) ? "取り消しても戻らない" : again.now != canvas.now ? "やり直しても戻らない" : ""
   view:
     column:
-      text refused testId="refused"
+      text refused testId="stopped"
       text lookOf(f) testId="look"
       text bad testId="bad"
       button "check" press=check testId="check"
-      for name in names() key=name:
-        button name press=go(name) testId=name
-fn names() -> string[] = [%s]
+      for c in cases() key=c.name:
+        button c.name press=go(c.edit) testId=c.name
 fn undoneAll(c: Canvas) -> Canvas = %sc%s
 fn redoneAll(c: Canvas) -> Canvas = %sc%s
-'''%(W,H,W,H,', '.join(f'"{k}"' for k,_ in edits),'stepped('*STEPS,', -1)'*STEPS,'stepped('*STEPS,', 1)'*STEPS))
+'''%(W,H,W,H,'stepped('*STEPS,', -1)'*STEPS,'stepped('*STEPS,', 1)'*STEPS))
 open(d+'/app.test.contract','w').write('\n\n'.join(tests)+'\n')
 o=exact_test(d)
-print(re.findall(r'\d+ tests.*',o)[:1]); text=dict(edits)
-if 'unknown' in o or not re.search(r'\d+ tests',o): print(o[:3000])
+text=dict(edits)
 seen_=set()
 for m in re.finditer(r'\] (\d+-\d+): (.*?)\n.*?\n  actual    (.*?) -> ',o):
     if m[1] in seen_: continue
     seen_.add(m[1]); print(m[1],m[2][:900])
     for k in re.findall(r'press ([\d-]+)',m[3]): print('    ',text[k])
-sys.exit(0 if all_passed(o) else 1)
+finish(o)
