@@ -1,6 +1,6 @@
 use { sampleRound, sampleFlat } from "../crochet/samples.contract"
 use { HookPaper } from "../ui/hook.contract"
-use { sheetOf, zoomToFit } from "../crochet/draw.contract"
+use { hookSheetOf, fitHook } from "../crochet/draw.contract"
 use { Centered } from "../ui/icons.contract"
 use { restarted } from "../crochet/edit.contract"
 use { Board } from "../chart/board.contract"
@@ -213,7 +213,7 @@ fn startCode(start: Start) -> string = match start { case Knit => "knit", case R
 // 選ぶ絵。その編み方の図に、いちばんよく出る形を描く
 component StartPicture(start: Start):
   derive sample = start == Start.Round ? sampleRound() : sampleFlat()
-  derive sheet = sheetOf(sample, zoomToFit(sample, 96, 76))
+  derive sheet = hookSheetOf(sample, fitHook(sample, 96, 76))
   view:
     if start == Start.Knit:
       svg width=84 height=60 aria-hidden=true:
@@ -229,7 +229,7 @@ component StartPicture(start: Start):
       HookPaper(work=sample, sheet=sheet, yarns=[])
 
 component HookSample(work: Crochet):
-  derive sheet = sheetOf(work, min(1.6, zoomToFit(work, 640, 300)))
+  derive sheet = hookSheetOf(work, min(1.6, fitHook(work, 640, 300)))
   view:
     HookPaper(work=work, sheet=sheet, yarns=[])
 

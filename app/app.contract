@@ -4,7 +4,7 @@ use { craftOf, Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCa
 use { samples } from "./chart/samples.contract"
 use { isStuck, settledTries } from "./chart/fabric.contract"
 use { At, Fabric, Side, isCut } from "./chart/shape.contract"
-use { Form, endingOf, Included, Printed, Printing, hasPrinted, printedOn, printingOf } from "./chart/print.contract"
+use { Form, endingOf, Included, Printed, Printing, hasPrinted, printingOf, inkedOn, griddedOn, hookedOn, stepIn } from "./chart/print.contract"
 use { Board, Copying, Opening, Page, boardOf, copiedOn, copyingOf, hasCopied, hasOpened, isLoose, isOn, openedOn, openingOf, settledBoard, steppedBoard, turnedPage, uncopied, unreadBoards, withBoard, withCopied } from "./chart/board.contract"
 use { Crochet } from "./crochet/fabric.contract"
 use { Base, HookTool, plain, hookOf } from "./crochet/symbol.contract"
@@ -376,7 +376,11 @@ component App:
       tries = tries with { opening: settledTries(tries.opening) }
       if hasOpened(next):
         opening = none
-        boards = boards.concat([next.board])
+        // 一覧の絵がまだない図は、開いた時に描く
+        let hasPicture = ownerOf(works, emptyCanvas(next.board.work, 0)).charts.some(c => c.id == next.board.chart && c.picture != none)
+        boards = boards.concat([next.board with { isSaved: hasPicture }])
+        if !hasPicture:
+          keep(next.board.work)
       else:
         opening = some(next)
   // === 紙に書き出す ===
@@ -393,7 +397,13 @@ component App:
           printing = none
           printer = "failed"
         else:
-          passPrinting(printedOn(current, tries.printing))
+          match stepIn(current):
+            case Gridding
+              passPrinting(griddedOn(current, tries.printing))
+            case Inking
+              passPrinting(inkedOn(current, tries.printing))
+            case Hooking
+              passPrinting(hookedOn(current, tries.printing))
       case none
         printing = none
   action passPrinting(next: Printing):
@@ -578,7 +588,7 @@ component App:
   task pickedSoon when isChartInFront && picks != shownPick key=picks:
     after(1, showPicked)
   // 新しい図は、段がそろってから見せる
-  task placeAtStart when !busy && isChartInFront && shownFromStart != viewed:
+  task placeAtStart when !busy && !hasLoose && isChartInFront && shownFromStart != viewed:
     after(50, showStart)
 
   provide:
@@ -600,6 +610,8 @@ component App:
     drawLine
     craft
     board
+    boards
+    lostBoards
     putPage
     stepBoard
     tool

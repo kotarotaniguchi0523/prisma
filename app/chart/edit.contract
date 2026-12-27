@@ -1,6 +1,6 @@
 use { Symbol, cellsWide, loopsUsed } from "./symbol.contract"
 use { Stitch, Row, Spot, distinct, largest, nowhere, plain, rowsPerFrame, reversed, rowAt, knitOver, loopsOf, reconnected, turned, filled, castOn, many, markOf, repeatIn, waitingFor, waiting } from "./fabric.contract"
-use { Edge, Stage, edgeOfStages, topOfStages, At, Block, Repeat, Fabric, cutRow, cutCells, aligned, topDrop, unevenRows, unfit, spotWithin, droppedAt } from "./shape.contract"
+use { Edge, Stage, edgeOfStages, topOfStages, At, Block, Repeat, Fabric, cutRow, cutCells, aligned, topDrop, unevenRows, unfit, spotWithin, droppedAt, Side } from "./shape.contract"
 use { Cell, cellsOf, startOf, arranged, laidOut, workedFrom, workedTo, tornColumns, ledged } from "./placement.contract"
 use { mirroredPart, mirroredStitch, mirroredLeft, mirroredRight } from "./mirror.contract"
 

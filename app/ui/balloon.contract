@@ -5,10 +5,11 @@ type Area = { left: number, top: number, wide: number, tall: number }
 
 // 選んだ所のすぐそばに出す、小さな台。選んだ所の上に置き、上に場所がなければ、下に置く。
 // 選んだ所が台より広い時は、右の端にそろえる。段の番号も編み始めも右にあるので、広げて見ていても、図が横へ動かない。
-// away は、選んだ所と台のあいだ。seen は、台と一緒に見えるようにする、選んだ所の端の高さ
-component Balloon(area: Area, sheetWide: number, sheetTall: number, wide: number, away: number = 12, seen: number = 24):
+// away は、選んだ所と台のあいだ。spare は、図の上に、いつもの余白のほかに空いている高さ。
+// seen は、台と一緒に見えるようにする、選んだ所の端の高さ
+component Balloon(area: Area, sheetWide: number, sheetTall: number, wide: number, away: number = 12, seen: number = 24, spare: number = 0):
   slot
-  derive isAbove = area.top > 48 + away
+  derive isAbove = area.top + spare > 48 + away
   derive slack = area.wide - wide
   derive left = max(-56, min(area.left + (slack > 0 ? slack : slack / 2), sheetWide + 56 - wide))
   view:

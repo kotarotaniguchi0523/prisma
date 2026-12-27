@@ -1,9 +1,9 @@
-use { Base, Gather, HookSymbol, Into, HookTool, chain, gathered, heightOf, isChain, loopsUsed, plain, hookName, hookOf } from "../crochet/symbol.contract"
-use { Counts, Crochet, Ending, HookRow, HookStitch, flatOf, isPost } from "../crochet/fabric.contract"
-use { HookSheet, Point, dotsOf, inkOf, oval, picotInk } from "../crochet/draw.contract"
-use { Footing, groupOf } from "../crochet/edit.contract"
-use { Ghost, fannedAt } from "../crochet/preview.contract"
-use { noticeWords, noticesAt, sentenceOf } from "../crochet/words.contract"
+use { hookGlyph } from "../crochet/preview.contract"
+use { Base, Gather, HookSymbol, Into, HookTool, chain, gathered, heightOf, isChain, plain, hookName, hookOf } from "../crochet/symbol.contract"
+use { Counts, Crochet, Ending, HookRow, HookStitch, isPost } from "../crochet/fabric.contract"
+use { HookSheet, hookDotsOf, hookInkOf } from "../crochet/draw.contract"
+use { groupOf } from "../crochet/edit.contract"
+use { hookNoticeWords, hookNoticesAt, hookSentence } from "../crochet/words.contract"
 use { Choice } from "../crochet/touch.contract"
 use { Tint, Yarn } from "../chart/work.contract"
 use { Centered } from "./icons.contract"
@@ -45,33 +45,24 @@ component HookPaper(work: Crochet, sheet: HookSheet, yarns: Yarn[]):
 component HookLine(work: Crochet, sheet: HookSheet, i: number, tint: Tint):
   view:
     svg style=OverHook(sheet):
-      path d=inkOf(sheet, work, i)
+      path d=hookInkOf(sheet, work, i)
         fill="none"
         stroke=threadOf(tint)
         stroke-width=hookWidth(sheet)
         stroke-linecap="round"
         stroke-linejoin="round"
-      path d=dotsOf(sheet, work, i) fill=threadOf(tint)
+      path d=hookDotsOf(sheet, work, i) fill=threadOf(tint)
 
 // === 記号の絵 ===
 
-// 道具を、幅 wide、高さ tall の中に描く。図に描く時と同じ線を使う
-fn glyphOf(tool: HookTool, wide: number, tall: number) -> Ghost:
-  let used = max(1, loopsUsed(tool.symbol))
-  let height = max(1, heightOf(tool.symbol))
-  let unit = min(20, min((tall - 6) / (height + 0.4), wide / (max(used, tool.times * 0.9) + 0.5)))
-  let sheet = HookSheet(isRound=false, unit=unit, wide=wide, tall=tall, centerX=wide / 2 + (used + 1) / 2 * unit, centerY=tall / 2 + (1 + height / 2) * unit)
-  let middle = Point(x=wide / 2, y=tall / 2)
-  tool.symbol.base == Base.Chain ? Ghost(ink=oval(middle, Point(x=1, y=0), 10, 5), dots="") : tool.symbol.base == Base.Picot ? Ghost(ink=picotInk(Point(x=wide / 2, y=tall / 2 + 9), Point(x=0, y=-1), 24), dots="") : flatOf(used).rows.map(b => fannedAt(sheet, b, tool, Footing(into=tool.into, feet=range(used)), (used + 1) / 2)).at(0) ?? Ghost(ink="", dots="")
-
 component HookGlyph(tool: HookTool, wide: number = 44, tall: number = 38):
-  derive glyph = glyphOf(tool, wide, tall)
+  derive glyph = hookGlyph(tool, wide, tall)
   view:
     svg width=wide height=tall aria-hidden=true:
       path d=glyph.ink
         fill="none"
         stroke="ink"
-        stroke-width=1.5
+        stroke-width=(wide < 40 ? 1 : 1.5)
         stroke-linecap="round"
         stroke-linejoin="round"
       path d=glyph.dots fill="ink"
@@ -143,7 +134,7 @@ component RingTools(x: number, y: number, held: HookTool, on: action(HookTool)):
 
 fn intosFor(symbol: HookSymbol) -> Into[] = heightOf(symbol) > 1 ? [Into.Top, Into.BackLoop, Into.FrontLoop, Into.FrontPost, Into.BackPost] : [Into.Top, Into.BackLoop, Into.FrontLoop]
 
-component StitchBubble(work: Crochet, sheet: HookSheet, choice: Choice, area: Area, erase: action(), hookInto: action(Into), setChain: action(number), close: action()):
+component StitchBubble(work: Crochet, sheet: HookSheet, spare: number, choice: Choice, area: Area, erase: action(), hookInto: action(Into), setChain: action(number), close: action()):
   state isChoosing = false
   action openInto:
     isChoosing = !isChoosing
@@ -151,7 +142,7 @@ component StitchBubble(work: Crochet, sheet: HookSheet, choice: Choice, area: Ar
   derive posts = group.filter(s => isPost(s) && s.into != Into.InRing)
   derive chains = group.length == 1 ? group.filter(s => isChain(s.symbol)) : []
   view:
-    Balloon(area=area, sheetWide=sheet.wide, sheetTall=sheet.tall, wide=320, away=28):
+    Balloon(area=area, sheetWide=sheet.wide, sheetTall=sheet.tall, wide=320, away=28, spare=spare):
       row gap=2 align-items="center" justify-content="center":
         for one in chains key=one.id:
           Stepper(label="鎖の数", value=one.symbol.count, least=1, most=60, on=setChain, id="chain")
@@ -173,12 +164,12 @@ component StitchBubble(work: Crochet, sheet: HookSheet, choice: Choice, area: Ar
 
 // === 選んだ段のそば ===
 
-component HookRowBubble(work: Crochet, sheet: HookSheet, i: number, row: HookRow, area: Area, insert: action(), remove: action(), move: action(number), setStart: action(number), setEnding: action(Ending), setCounts: action(Counts), close: action()):
-  derive notices = noticesAt(work, i)
+component HookRowBubble(work: Crochet, sheet: HookSheet, spare: number, i: number, row: HookRow, area: Area, insert: action(), remove: action(), move: action(number), setStart: action(number), setEnding: action(Ending), setCounts: action(Counts), close: action()):
+  derive notices = hookNoticesAt(work, i)
   derive start = sum(row.stitches.map(s => s.symbol.count))
   view:
-    Balloon(area=area, sheetWide=sheet.wide, sheetTall=sheet.tall, wide=440):
-      text sentenceOf(row, i) font-size=13
+    Balloon(area=area, sheetWide=sheet.wide, sheetTall=sheet.tall, wide=440, spare=spare):
+      text hookSentence(row, i) font-size=13
         color="ink"
         line-height=1.5
         padding="6px 12px 0"
@@ -186,7 +177,7 @@ component HookRowBubble(work: Crochet, sheet: HookSheet, i: number, row: HookRow
         testId="sentence"
       if !notices.isEmpty():
         box padding="0 12px":
-          Problem(words=notices.map(n => noticeWords(n)).join(""))
+          Problem(words=notices.map(n => hookNoticeWords(n)).join(""))
       row gap=2 align-items="center" justify-content="center":
         if i == 0:
           Stepper(
@@ -230,3 +221,17 @@ component HookRowBubble(work: Crochet, sheet: HookSheet, i: number, row: HookRow
         Divider()
         IconKey(name="閉じる", say="閉じる", on=close, id="row-close")
 fn risesAsStitch(row: HookRow) -> bool = row.counts == Counts.Always || row.counts == Counts.ByHeight && row.stitches.some(s => heightOf(s.symbol) > 1)
+
+// 紙に印刷する段の数字。編集画面の数字は、押して段を選べる
+component PrintedHookNumbers(work: Crochet, sheet: HookSheet):
+  view:
+    box position="absolute" left=sheet.wide top=0 width=40 height=sheet.tall:
+      for row, i in work.rows key=row.id:
+        if i > 0:
+          text `${i}${work.isRound ? "" : row.direction == "右から左" ? " ←" : " →"}` position="absolute"
+            left=6
+            top=sheet.centerY - (row.base + row.top) / 2 * sheet.unit - 8
+            font-size=12
+            color="ink"
+            white-space="nowrap"
+            font-variant-numeric="tabular-nums"

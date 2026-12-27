@@ -19,14 +19,14 @@ fn frameIn(line: string) -> Crochet[]:
   head.at(0) == some(craftMark()) ? [crochetOf(head.at(1) == some("round"), max(1, parseNumber(head.at(2) ?? "") ?? 1), [], 0)] : []
 fn sketchIn(line: string) -> string = line.split("\t").at(3) ?? ""
 // 続きの行を、上に積む。知らない記号のある行は抜けるので、段の数が足りなくなる
-fn withLines(work: Crochet, lines: string[]) -> Crochet:
+fn stackedLines(work: Crochet, lines: string[]) -> Crochet:
   let done = work.rows.length
   let rows = work.rows.concat(lines.map((l, i) => rowIn(l, (done + i + 1) * 10000)).flat().map((r, i) => done + i == 0 ? started(r, work.isRound) : r))
   work with { rows: rows, nextId: (rows.length + 1) * 10000, loose: 1 }
 // 小さい図の全部を1回で読む。確かめに使う
 fn crochetIn(text: string) -> Crochet[]:
   let lines = text.split("\n")
-  frameIn(lines.at(0) ?? "").map(w => withLines(w, lines.slice(1))).filter(w => w.rows.length == lines.length - 1)
+  frameIn(lines.at(0) ?? "").map(w => stackedLines(w, lines.slice(1))).filter(w => w.rows.length == lines.length - 1)
 fn started(row: HookRow, isRound: bool) -> HookRow = row.stitches.slice(0, 1).map(s => startedWith(s.symbol, isRound) with { id: row.id, yarn: row.yarn }).at(0) ?? row
 fn rowIn(line: string, id: number) -> HookRow[]:
   let words = line.split(" ")

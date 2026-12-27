@@ -1,4 +1,4 @@
-use { cellsWide } from "./symbol.contract"
+use { cellsWide, Symbol } from "./symbol.contract"
 use { Stitch, Row, markOf, rowAt, totalsBefore, waiting, plain } from "./fabric.contract"
 use { At, Block, Drop, Edge, Fabric, Repeat, straightEdge } from "./shape.contract"
 

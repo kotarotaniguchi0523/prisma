@@ -1,4 +1,4 @@
-use { Chart, Work, keptCharts, withChart } from "../chart/work.contract"
+use { Chart, Craft, Work, craftOf, keptCharts, withChart } from "../chart/work.contract"
 use { Dialog, IconKey, Key, Pill, Stepper } from "../ui/controls.contract"
 use { NameField } from "./new.contract"
 
@@ -32,36 +32,38 @@ component Settings:
     Dialog(title="作品の設定", done="できた", mark="決める", off=false, on=close, close=close, cancels=false):
       NameField(label="作品の名前", name=work.name, on=rename)
       NameField(label="見ている図の名前", name=chart.name, on=renameChart, id="chart-name")
-      row gap=20 align-items="center":
-        // マスの形の見本
-        svg width=88 height=88 aria-hidden=true:
-          path d=`M14 ${44 - 30 * work.ratio}h60v${60 * work.ratio}h-60Z`
-            fill="paper"
-            stroke="ink"
-            stroke-width=2
-          path d=`M44 ${44 - 17 * work.ratio}v${34 * work.ratio}`
-            fill="none"
-            stroke="ink"
-            stroke-width=2.5
-            stroke-linecap="round"
-        Stepper(
-          label="マスの高さ。幅を100とした数",
-          value=round(work.ratio * 100),
-          least=50,
-          most=130,
-          on=setRatio,
-          id="ratio",
-          mark="高さ"
-        )
-        // 白黒で印刷しても、糸を見分けられるようにする
-        Pill():
-          IconKey(
-            name="印",
-            say="糸の色に印を重ねる",
-            on=setMarks(!work.marks),
-            id="marks",
-            chosen=work.marks
+      // マスは、棒針の図にだけある
+      if keptCharts(work).some(c => craftOf(c) == Craft.Knitting):
+        row gap=20 align-items="center":
+          // マスの形の見本
+          svg width=88 height=88 aria-hidden=true:
+            path d=`M14 ${44 - 30 * work.ratio}h60v${60 * work.ratio}h-60Z`
+              fill="paper"
+              stroke="ink"
+              stroke-width=2
+            path d=`M44 ${44 - 17 * work.ratio}v${34 * work.ratio}`
+              fill="none"
+              stroke="ink"
+              stroke-width=2.5
+              stroke-linecap="round"
+          Stepper(
+            label="マスの高さ。幅を100とした数",
+            value=round(work.ratio * 100),
+            least=50,
+            most=130,
+            on=setRatio,
+            id="ratio",
+            mark="高さ"
           )
+          // 白黒で印刷しても、糸を見分けられるようにする
+          Pill():
+            IconKey(
+              name="印",
+              say="糸の色に印を重ねる",
+              on=setMarks(!work.marks),
+              id="marks",
+              chosen=work.marks
+            )
       row gap=12 flex-wrap="wrap" justify-content="center":
         Key(
           label=`「${chart.name}」を消す`,

@@ -1,10 +1,10 @@
 use { Base, Into, HookTool, plain, hookName, hookOf } from "../crochet/symbol.contract"
 use { Counts, Crochet, Ending, HookRow, rowAt } from "../crochet/fabric.contract"
-use { HookSheet, Point, pointAt, sheetOf, zoomToFit } from "../crochet/draw.contract"
+use { HookSheet, Point, pointAt, hookSheetOf, fitHook } from "../crochet/draw.contract"
 use { dyed, erased, hookedInto, inserted, removed, restarted, swapped, withCounts, withEnding, chained, loopCount } from "../crochet/edit.contract"
 use { Choice, spotNear, stitchNear, stitchesIn } from "../crochet/touch.contract"
 use { Ghost, Plan, chosenInk, ghostOf, gripOf, isOver, isTap, planOf, planWords, planned, pullOf, rubbedIn, spanOf, spotsOf, belowOf, standsOf } from "../crochet/preview.contract"
-use { noticedRows, noticesAt, noticeWords, usedSymbols } from "../crochet/words.contract"
+use { hookNotices, hookNoticesAt, hookNoticeWords, hooksUsed } from "../crochet/words.contract"
 use { Chart, Work, nextYarn } from "../chart/work.contract"
 use { Board, Page } from "../chart/board.contract"
 use { Viewing } from "../ui/doing.contract"
@@ -26,7 +26,7 @@ enum HookDoing = Hooking | Rubbing | Enclosing | Chosen(choice: Choice) | RowSee
 fn pointsIn(line: string) -> Point[]:
   let numbers = numbersIn(line)
   line == "" ? [] : range(floor(numbers.length / 2)).map(i => Point(x=numbers.at(i * 2) ?? 0, y=numbers.at(i * 2 + 1) ?? 0))
-fn hookZoom(work: Crochet, screen: Screen) -> number = max(0.05, zoomToFit(work, screen.width - aroundWide() - 24, screen.height - aroundTop() - aroundBottom() - 8))
+fn hookZoom(work: Crochet, screen: Screen) -> number = max(0.05, fitHook(work, screen.width - aroundWide() - 24, screen.height - aroundTop() - aroundBottom() - 8))
 // いま線をなぞったら、どうなるか。見本を出す時も、離した時も、ここで決める
 fn linePlan(work: Crochet, sheet: HookSheet, doing: HookDoing, tool: HookTool, points: Point[]) -> Plan = points.isEmpty() ? Plan.Nothing : match doing {
   case Chosen(choice) => chosenPlan(work, sheet, choice, tool, points, pullOf(work, sheet, choice, points)),
@@ -96,8 +96,10 @@ component HookChart(page: Page, undoable: bool, redoable: bool):
   derive whole = hookZoom(fabric, screen)
   // 小さい図は、ペンで1目ずつ触れられる大きさで開く。育って画面に入らなくなるまでは、大きさを変えない
   derive zoom = viewing.zoom ?? max(0.5, min(1.6, whole))
-  derive sheet = sheetOf(fabric, zoom)
-  derive noticed = noticedRows(fabric)
+  derive sheet = hookSheetOf(fabric, zoom)
+  // 小さい図は画面の真ん中に置くので、上にも場所が空く
+  derive spare = max(0, (screen.height - aroundTop() - aroundBottom() - sheet.tall) / 2)
+  derive noticed = hookNotices(fabric)
   derive isSketching = doing == HookDoing.Sketching
   derive isEnclosing = doing == HookDoing.Enclosing
   derive isRubbing = doing == HookDoing.Rubbing
@@ -306,6 +308,7 @@ component HookChart(page: Page, undoable: bool, redoable: bool):
                   ChosenStitches(
                     work=fabric,
                     sheet=sheet,
+                    spare=spare,
                     choice=choice,
                     put=put,
                     leave=start(HookDoing.Hooking)
@@ -315,6 +318,7 @@ component HookChart(page: Page, undoable: bool, redoable: bool):
                     SeenRow(
                       work=fabric,
                       sheet=sheet,
+                      spare=spare,
                       row=row,
                       tool=tool,
                       put=put,
@@ -379,7 +383,7 @@ component HookChart(page: Page, undoable: bool, redoable: bool):
           SketchRow(erasing=erasing, pick=setErasing, clear=sketched(""), blank=page.sketch == "")
         if dyeing == 0 && !isSketching:
           ToolRow(
-            tools=toolsAtHand(usedSymbols(fabric), tool),
+            tools=toolsAtHand(hooksUsed(fabric), tool),
             held=tool,
             isHeld=!(isEnclosing || isRubbing),
             on=pickTool
@@ -420,7 +424,7 @@ fn seenRow(work: Crochet, doing: HookDoing) -> number = match doing { case RowSe
 // 1周を模様の数で分ける線
 fn spokes(work: Crochet, sheet: HookSheet) -> string = range(work.fold).map(n => pointAt(sheet, n / work.fold, sheet.centerX / sheet.unit - 0.4)).map(p => `M${sheet.centerX} ${sheet.centerY}L${p.x} ${p.y}`).join("")
 
-component ChosenStitches(work: Crochet, sheet: HookSheet, choice: Choice, put: action(Crochet), leave: action()):
+component ChosenStitches(work: Crochet, sheet: HookSheet, spare: number, choice: Choice, put: action(Crochet), leave: action()):
   derive span = spanOf(work, sheet, choice)
   action erase:
     put(erased(work, choice.row, choice.ids))
@@ -437,6 +441,7 @@ component ChosenStitches(work: Crochet, sheet: HookSheet, choice: Choice, put: a
     StitchBubble(
       work=work,
       sheet=sheet,
+      spare=spare,
       choice=choice,
       area=Area(left=span.left, top=span.top, wide=span.wide, tall=span.tall),
       erase=erase,
@@ -445,7 +450,7 @@ component ChosenStitches(work: Crochet, sheet: HookSheet, choice: Choice, put: a
       close=leave
     )
 
-component SeenRow(work: Crochet, sheet: HookSheet, row: HookRow, tool: HookTool, put: action(Crochet), move: action(number), leave: action()):
+component SeenRow(work: Crochet, sheet: HookSheet, spare: number, row: HookRow, tool: HookTool, put: action(Crochet), move: action(number), leave: action()):
   derive i = indexOfRow(work, row.id)
   derive middle = (row.base + row.top) / 2 * sheet.unit
   action insert:
@@ -469,6 +474,7 @@ component SeenRow(work: Crochet, sheet: HookSheet, row: HookRow, tool: HookTool,
     HookRowBubble(
       work=work,
       sheet=sheet,
+      spare=spare,
       i=i,
       row=row,
       area=Area(left=sheet.wide - 1, top=sheet.centerY - row.top * sheet.unit, wide=1, tall=(row.top - row.base) * sheet.unit),
@@ -498,12 +504,12 @@ component HookNumbers(work: Crochet, sheet: HookSheet, picked: number, on: actio
         )
 
 component HookNumber(work: Crochet, i: number, isPicked: bool, top: number, tall: number, isBack: bool, on: action()):
-  derive notices = noticesAt(work, i)
+  derive notices = hookNoticesAt(work, i)
   derive wrong = !notices.isEmpty()
   derive isAlone = wrong || isPicked || i < 2
   view:
     if isAlone || labelled(tall, i):
-      button aria-label=`${i == 0 ? "作り目" : `${i}段め`}${notices.map(n => `。${noticeWords(n)}`).join("")}` press=on testId=`row-${i}` position="absolute" left=0 top=top width=56 height=(isAlone ? max(16, tall) : tall * labelStep(tall)) z-index=(isAlone ? 1 : 0) class=Pressable justify-content="flex-start" align-items="center" box-sizing="border-box" padding="0 6px" gap=4 border-radius=6 background-color=(wrong ? "alert.wash" : isPicked ? "chosen.wash" : "transparent"):
+      button aria-label=`${i == 0 ? "作り目" : `${i}段め`}${notices.map(n => `。${hookNoticeWords(n)}`).join("")}` press=on testId=`row-${i}` position="absolute" left=0 top=top width=56 height=(isAlone ? max(16, tall) : tall * labelStep(tall)) z-index=(isAlone ? 1 : 0) class=Pressable justify-content="flex-start" align-items="center" box-sizing="border-box" padding="0 6px" gap=4 border-radius=6 background-color=(wrong ? "alert.wash" : isPicked ? "chosen.wash" : "transparent"):
         text (i == 0 ? "○" : `${i}`) font-size=12
           color=(wrong ? "alert" : "ink.quiet")
           font-variant-numeric="tabular-nums"

@@ -2,8 +2,8 @@ use { Craft, craftOf, Work, Chart, keptCharts, shownChart } from "./work.contrac
 use { Picture } from "./draw.contract"
 use { rowsPerFrame } from "./fabric.contract"
 use { Crochet, isSettled, settledRow } from "../crochet/fabric.contract"
-use { HookSheet, dotsOf, inkOf, sheetOf, zoomToFit } from "../crochet/draw.contract"
-use { frameIn, headText, rowText, sketchIn, withLines } from "../crochet/saved.contract"
+use { HookSheet, hookDotsOf, hookInkOf, hookSheetOf, fitHook } from "../crochet/draw.contract"
+use { frameIn, headText, rowText, sketchIn, stackedLines } from "../crochet/saved.contract"
 
 // マス目のない図（かぎ針）の、開いている間の持ち方。棒針の図は work.contract の Canvas が持つ。
 // 目の数が棒針より少ないので、取り消しは、直す前の図をそのまま覚える
@@ -38,20 +38,20 @@ fn openingOf(work: Work, chart: Chart) -> Opening[]:
   let lines = chart.text.split("\n")
   frameIn(lines.at(0) ?? "").map(w => Opening(board=boardOf(work.id, chart.id, Page(work=w, sketch=sketchIn(lines.at(0) ?? ""))), lines=lines.slice(1)))
 fn hasOpened(opening: Opening) -> bool = opening.board.now.work.rows.length >= opening.lines.length
-fn openedOn(opening: Opening, tries: number) -> Opening = opening with { board: opening.board with { now: opening.board.now with { work: withLines(opening.board.now.work, opening.lines.slice(opening.board.now.work.rows.length, opening.board.now.work.rows.length + linesAtOnce(opening, tries))) } } }
+fn openedOn(opening: Opening, tries: number) -> Opening = opening with { board: opening.board with { now: opening.board.now with { work: stackedLines(opening.board.now.work, opening.lines.slice(opening.board.now.work.rows.length, opening.board.now.work.rows.length + linesAtOnce(opening, tries))) } } }
 fn linesAtOnce(opening: Opening, tries: number) -> number = min(rowsPerFrame(1500, (opening.lines.at(-1) ?? "").split(" ").length, tries), opening.lines.length - opening.board.now.work.rows.length)
 
 // === 写す ===
 
 // lines は、もう写した行。ink と dots は、一覧の絵の、もう描いた段
 type Copying = { board: Board, sheet: HookSheet, lines: string[], ink: string[], dots: string[] }
-fn copyingOf(board: Board) -> Copying = Copying(board=board with { past: [], future: [] }, sheet=sheetOf(board.now.work, zoomToFit(board.now.work, 268, 196)), lines=[headText(board.now.work, board.now.sketch)], ink=[], dots=[])
+fn copyingOf(board: Board) -> Copying = Copying(board=board with { past: [], future: [] }, sheet=hookSheetOf(board.now.work, fitHook(board.now.work, 268, 196)), lines=[headText(board.now.work, board.now.sketch)], ink=[], dots=[])
 fn hasCopied(copying: Copying) -> bool = copying.ink.length >= copying.board.now.work.rows.length
 fn copiedOn(copying: Copying, tries: number) -> Copying:
   let work = copying.board.now.work
   let done = copying.ink.length
   let next = range(min(work.rows.length - done, rowsPerFrame(700, stitchCount(work) / max(1, work.rows.length), tries))).map(i => done + i)
-  copying with { lines: copying.lines.concat(work.rows.slice(done, done + next.length).map(r => rowText(r))), ink: copying.ink.concat(next.map(i => inkOf(copying.sheet, work, i))), dots: copying.dots.concat(next.map(i => dotsOf(copying.sheet, work, i))) }
+  copying with { lines: copying.lines.concat(work.rows.slice(done, done + next.length).map(r => rowText(r))), ink: copying.ink.concat(next.map(i => hookInkOf(copying.sheet, work, i))), dots: copying.dots.concat(next.map(i => hookDotsOf(copying.sheet, work, i))) }
 fn withCopied(work: Work, copying: Copying) -> Work = work with { charts: work.charts.map(c => c.id == copying.board.chart ? c with { text: copying.lines.join("\n"), picture: some(Picture(ratio=1, wide=copying.sheet.wide, tall=copying.sheet.tall, border="", ink=copying.ink.join(""), dots=copying.dots.join(""), dyes=[])) } : c) }
 // まだ写していない図
 fn uncopied(work: Work, boards: Board[]) -> Board[] = boards.filter(b => b.work == work.id && !b.isSaved)

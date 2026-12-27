@@ -63,10 +63,10 @@ fn tallOf(stitches: HookStitch[]) -> number = max(1, largestOf(stitches.map(s =>
 fn largestOf(numbers: number[]) -> number = sortBy(numbers, n => n).at(-1) ?? 0
 // 引き抜き編みは高さがない。点が下の段に重ならないだけ離す
 fn headAt(base: number, symbol: HookSymbol) -> number = base + (symbol.base == Base.SlipStitch ? 0.4 : max(0.4, heightOf(symbol)))
-// 鎖が弧になってふくらむ高さ。chord は、鎖の両どなりの目のあいだ
+// 鎖が弧になってふくらむ高さ。chord は、鎖の両どなりの目のあいだ。張っている時も、弧と分かるだけはふくらませる
 fn bulgeOf(count: number, chord: number) -> number:
   let length = count * 0.72 + 0.6
-  count < 3 ? 0 : min(4, sqrt(max(0, length * length - chord * chord)) * 0.45)
+  count < 3 ? 0 : max(min(1.2, count * 0.16), min(4, sqrt(max(0, length * length - chord * chord)) * 0.45))
 
 fn laid(row: HookRow, below: HookRow, isRound: bool) -> HookRow = isRound ? laidAround(row, below) : laidAcross(row, below)
 
@@ -87,11 +87,13 @@ fn laidAround(row: HookRow, below: HookRow) -> HookRow:
   row with { stitches: seated, loops: loops, base: base, top: max(base + tall, largestOf(seated.map(s => s.y))) }
 // 1周して、最後の目の次は最初の目。前の目は at(i - 1) で同じになる
 fn nextAround(stitches: HookStitch[], i: number) -> HookStitch? = stitches.at(i + 1 < stitches.length ? i + 1 : 0)
-// 目がすくう所の真上に来るように、段ごとに少し回す。1目の半分より小さいずれは、そのままにする
+// 目がすくう所の真上に来るように、段ごとに少し回す。ならして1目の半分を超えるずれか、どの目にも同じ向きに出るずれだけを直す。
+// 増し目の円では、目ごとのずれを直すと、段を重ねるたびに図がねじれる
 fn twistOf(row: HookRow, below: HookRow, starts: number[], made: number[], total: number) -> number:
   let gaps = row.stitches.map((s, i) => s.feet.isEmpty() || s.into == Into.InRing ? [] : [nearTurn(footX(s, below) - ((starts.at(i) ?? 0) + (made.at(i) ?? 0) / 2) / total)]).flat()
   let mean = gaps.isEmpty() ? 0 : sum(gaps) / gaps.length
-  mean * total > 0.5 || mean * total < -0.5 ? mean : 0
+  let sorted = sortBy(gaps, g => g)
+  mean * total > 0.5 || mean * total < -0.5 ? mean : max(0, sorted.at(0) ?? 0) + min(0, sorted.at(-1) ?? 0)
 // 1周の、近い方の差
 fn nearTurn(turns: number) -> number = turns - round(turns)
 fn footX(stitch: HookStitch, below: HookRow) -> number = stitch.feet.isEmpty() ? 0 : (((below.loops.at(stitch.feet.at(0) ?? 0)?.x ?? 0) + (below.loops.at(stitch.feet.at(-1) ?? 0)?.x ?? 0)) / 2)
