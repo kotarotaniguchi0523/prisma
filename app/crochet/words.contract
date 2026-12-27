@@ -1,0 +1,59 @@
+use { Base, HookSymbol, Into, backOf, codeOf, isChain, isRing, loopsUsed, nameOf, workName } from "./symbol.contract"
+use { Counts, Crochet, Ending, HookRow, HookStitch, isPost, rowAt } from "./fabric.contract"
+use { replaces, riserOf } from "./draw.contract"
+use { totalsBefore } from "../chart/fabric.contract"
+use { heightOf } from "./symbol.contract"
+
+// 編む順の文章と、注意。domain/crochet/instructions.sou と notices.sou を写したもの
+
+// === 文章 ===
+
+// 手が編む順に並べる
+fn inWorkOrder(row: HookRow) -> HookStitch[] = row.direction == "右から左" ? row.stitches : row.stitches.map((s, i) => row.stitches.at(-1 - i) ?? s)
+// 同じ所に同じ記号を編む目は1つにまとめる。続く同じ手順は「×回数」にする
+fn stepsOf(row: HookRow, stitches: HookStitch[]) -> string[]:
+  let names = stitches.map(s => workName(s.symbol, row.side == "表段" ? s.into : backOf(s.into)))
+  let isSame = stitches.map((s, i) => i > 0 && !s.feet.isEmpty() && names.at(i) == names.at(i - 1) && stitches.at(i - 1)?.feet == some(s.feet))
+  let firsts = isSame.map((same, i) => same ? [] : [i]).flat()
+  let steps = firsts.map((from, k) => (firsts.at(k + 1) ?? stitches.length) - from == 1 ? names.at(from) ?? "" : `${names.at(from) ?? ""}${(firsts.at(k + 1) ?? stitches.length) - from}目編み入れる`)
+  let starts = range(steps.length).filter(i => i == 0 || steps.at(i) != steps.at(i - 1))
+  starts.map((from, k) => (starts.at(k + 1) ?? steps.length) - from == 1 ? steps.at(from) ?? "" : `${steps.at(from) ?? ""}×${(starts.at(k + 1) ?? steps.length) - from}`)
+// 手順の並びが、短い並びのくり返しなら「（…）×回数」にする
+fn folded(steps: string[]) -> string:
+  let period = range(floor(steps.length / 2)).map(i => i + 1).filter(p => p > 1 && steps.length % p == 0).find(p => range(steps.length - p).every(i => steps.at(i) == steps.at(i + p))) ?? 0
+  period == 0 ? steps.join("、") : `（${steps.slice(0, period).join("、")}）×${steps.length / period}`
+fn sentenceOf(row: HookRow, number: number) -> string = number == 0 ? `作り目: ${row.stitches.map(s => nameOf(s.symbol)).join("")}` : `${number}段め（${row.side == "表段" ? "表を見て" : "裏を見て"}）: ${workedWords(row).join("、")}`
+fn workedWords(row: HookRow) -> string[]:
+  let riser = riserOf(row)
+  // 立ち上がりの鎖が代わりになる目は、編まない
+  let replaced = riser.filter(s => replaces(row, s)).at(0)?.id ?? 0
+  let body = folded(stepsOf(row, inWorkOrder(row).filter(s => s.id != replaced)))
+  riser.map(s => `立ち上がりの鎖${heightOf(s.symbol)}目`).concat(body == "" ? [] : [body]).concat(row.ending == Ending.Joined && row.stitches.some(s => isPost(s)) ? ["引き抜いて輪に閉じる"] : [])
+fn sentences(work: Crochet) -> string[] = work.rows.map((r, i) => sentenceOf(r, i))
+
+// === 注意 ===
+
+// Unfinished は、下の段の目を残したまま、上の段に進んでいる。Loose は、すくう所の足りない目がある
+enum HookNotice = Unfinished(made: number, used: number) | Loose(count: number)
+// i 段めの注意。いちばん上の段は編んでいる途中なので、残っている目のことは言わない
+fn noticesAt(work: Crochet, i: number) -> HookNotice[] = i < 1 ? [] : rowAt(work.rows, i).map(row => rowAt(work.rows, i - 1).map(below => noticesOf(row, below, i + 1 < work.rows.length))).flat().flat()
+fn noticesOf(row: HookRow, below: HookRow, isDone: bool) -> HookNotice[]:
+  let feet = sortBy(row.stitches.map(s => s.feet).flat(), f => f)
+  let total = below.loops.length
+  let loose = row.stitches.filter(s => s.feet.length < loopsUsed(s.symbol)).length
+  let used = feet.isEmpty() ? 0 : (feet.at(-1) ?? 0) - (feet.at(0) ?? 0) + 1
+  // 束にすくう目は、鎖の真ん中の1本だけを覚えているので、端の鎖の残りの半分は数えない
+  let slack = endChain(below, true) + endChain(below, false)
+  (isDone && total > used + slack ? [HookNotice.Unfinished(total, used)] : []).concat(loose > 0 ? [HookNotice.Loose(loose)] : [])
+fn endChain(row: HookRow, isRight: bool) -> number = sum((isRight ? row.stitches.slice(0, 1) : row.stitches.slice(-1)).filter(s => isChain(s.symbol)).map(s => s.symbol.count))
+fn noticeWords(notice: HookNotice) -> string = match notice {
+  case Unfinished(made, used) => `下の段の${made}目のうち、${used}目までしか編んでいません。`,
+  case Loose(count) => `すくう所の足りない目が${count}目あります。`,
+}
+fn noticedRows(work: Crochet) -> number[] = range(work.rows.length).filter(i => !noticesAt(work, i).isEmpty())
+
+// 図に出てくる記号。凡例に使う。鎖は、数が違っても1つにする
+fn usedSymbols(work: Crochet) -> HookStitch[]:
+  let all = work.rows.slice(1).map(r => r.stitches).flat().map(s => isChain(s.symbol) ? s with { symbol: s.symbol with { count: 1 } } : s with { into: s.into == Into.Space || s.into == Into.InRing ? Into.Top : s.into })
+  let sorted = sortBy(all, s => `${heightOf(s.symbol)} ${codeOf(s.symbol)} ${workName(s.symbol, s.into)}`)
+  sorted.filter((s, i) => i == 0 || workName(sorted.at(i - 1)?.symbol ?? s.symbol, sorted.at(i - 1)?.into ?? s.into) != workName(s.symbol, s.into))

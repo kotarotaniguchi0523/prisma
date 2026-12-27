@@ -1,0 +1,94 @@
+use { Base, Gather, HookSymbol, Into, Tool, chain, gathered, plain, toolOf } from "./symbol.contract"
+use { Crochet, Ending, Loop, flatOf, isSettled, roundOf, settledRow, withRow } from "./fabric.contract"
+use { chained, erased, hookedInto, idText, inserted, rehooked, removed, repeated, restarted, swapped, withEnding, worked, workedInRing } from "./edit.contract"
+use { noticesAt, HookNotice, sentences } from "./words.contract"
+use { chartText, crochetIn } from "./saved.contract"
+use { sheetOf, pointAt } from "./draw.contract"
+use { Spot, spotNear, stitchesIn, loopsAlong } from "./touch.contract"
+
+// かぎ針の計算の確かめ。左の編み方から、文章と位置が出ることを、組み立てるたびに見る
+
+fn into(base: Base, times: number) -> Tool = Tool(symbol=plain(base), into=Into.Top, times=times)
+// 段を1つ直して、位置まで求める
+fn on(work: Crochet, lower: number, loops: number[], tool: Tool) -> Crochet = settledRow(worked(work, lower, loops, tool))
+fn ringed(fold: number, tool: Tool) -> Crochet = settledRow(workedInRing(roundOf(fold), 0.01, tool))
+
+// === 必須テスト4 円の基本増し目。わに1回、次の段に1か所、その次の段に2か所触れるだけで、6目、12目、18目になる ===
+
+fn sixAround() -> Crochet = ringed(6, into(Base.Single, 1))
+fn twelveAround() -> Crochet = on(sixAround(), 1, [0], into(Base.Single, 2))
+fn eighteenAround() -> Crochet = on(on(twelveAround(), 2, [1], into(Base.Single, 2)), 2, [0], into(Base.Single, 1))
+assert sentences(eighteenAround()) == [
+  "作り目: わの作り目",
+  "1段め（表を見て）: 立ち上がりの鎖1目、わに細編み6目編み入れる、引き抜いて輪に閉じる",
+  "2段め（表を見て）: 立ち上がりの鎖1目、細編み2目編み入れる×6、引き抜いて輪に閉じる",
+  "3段め（表を見て）: 立ち上がりの鎖1目、（細編み、細編み2目編み入れる）×6、引き抜いて輪に閉じる",
+]
+// 頭はどの段も1周に等分に並び、重ならない
+fn headsAt(work: Crochet, i: number, total: number) -> number[] = work.rows.slice(i, i + 1).map(r => r.stitches.map(s => round(s.x * total * 100) / 100)).flat()
+assert headsAt(eighteenAround(), 2, 12) == range(12).map(i => i + 0.5)
+assert headsAt(eighteenAround(), 3, 18) == range(18).map(i => i + 0.5)
+assert eighteenAround().rows.map(r => r.top) == [1, 2, 3, 4]
+assert range(4).map(i => noticesAt(eighteenAround(), i)).flat().isEmpty()
+
+// === 必須テスト5 松編み。足元は1点、頭は扇のように広がる ===
+
+fn sevenAcross() -> Crochet = on(flatOf(7), 0, range(7), into(Base.Single, 1))
+fn shell() -> Crochet = on(on(on(sevenAcross(), 1, [6], into(Base.Single, 1)), 1, [3], into(Base.Double, 5)), 1, [0], into(Base.Single, 1))
+assert sentences(shell()) == [
+  "作り目: 鎖7目",
+  "1段め（表を見て）: 立ち上がりの鎖1目、細編み×7",
+  "2段め（裏を見て）: 立ち上がりの鎖1目、細編み、長編み5目編み入れる、細編み",
+]
+fn feetAt(work: Crochet, i: number) -> number[] = work.rows.slice(i, i + 1).map(r => r.stitches.map(s => s.feet)).flat().flat()
+assert feetAt(shell(), 2) == [0, 3, 3, 3, 3, 3, 6]
+assert headsAt(shell(), 2, 1) == [1, 2, 3, 4, 5, 6, 7]
+
+// === 立ち上がりと、段の終わり ===
+
+// 長編みは、立ち上がりの鎖3目が最初の1目の代わりになる
+assert sentences(ringed(12, into(Base.Double, 1))).at(1) == some("1段め（表を見て）: 立ち上がりの鎖3目、わに長編み11目編み入れる、引き抜いて輪に閉じる")
+assert sentences(withEnding(sixAround(), 0, Ending.Spiral)).at(1) == some("1段め（表を見て）: わに細編み6目編み入れる")
+
+// === 鎖と、束 ===
+
+fn idAt(work: Crochet, i: number, k: number) -> number = work.rows.slice(i, i + 1).map(r => r.stitches.slice(k, k + 1).map(s => s.id)).flat().at(0) ?? 0
+fn netted() -> Crochet = settledRow(chained(ringed(6, into(Base.Single, 1)), 1, idAt(ringed(6, into(Base.Single, 1)), 1, 0), 5))
+// 1か所にはさむと、1周の全部にはさまる。鎖に触れると、束に編む
+assert sentences(on(netted(), 1, [2], into(Base.Double, 3))).slice(1) == [
+  "1段め（表を見て）: 立ち上がりの鎖1目、（わに細編み、鎖5目）×6、引き抜いて輪に閉じる",
+  "2段め（表を見て）: 立ち上がりの鎖3目、束に長編み2目編み入れる、束に長編み3目編み入れる×5、引き抜いて輪に閉じる",
+]
+// 鎖の数を替えても、束にすくう目はそのまま付いてくる
+fn regrown() -> Crochet = settledRow(settledRow(chained(on(netted(), 1, [2], into(Base.Double, 3)), 1, idAt(netted(), 1, 1), 3)))
+assert feetAt(regrown(), 2) == range(6).map(n => range(3).map(i => n * 4 + 3)).flat()
+
+// === 直し ===
+
+// 目を消すと、上の目は、つながりだけが外れて残る
+assert range(3).map(i => noticesAt(settledRow(erased(shell(), 1, [idAt(shell(), 1, 3)])), i)).flat() == [HookNotice.Unfinished(7, 7)].slice(1).concat([HookNotice.Loose(5)])
+assert sentences(settledRow(swapped(shell(), 2, [idAt(shell(), 2, 0)], into(Base.HalfDouble, 1)))).at(2) == some("2段め（裏を見て）: 立ち上がりの鎖1目、細編み、長編み5目編み入れる、中長編み")
+// 2目一度は、なぞった輪を2つずつ使う
+assert feetAt(on(sevenAcross(), 1, [1, 2, 3, 4], Tool(symbol=gathered(Base.Single, Gather.Together, 2), into=Into.Top, times=1)), 2) == [1, 2, 3, 4]
+// 組を続きへ写す
+fn wide() -> Crochet = on(flatOf(12), 0, range(12), into(Base.Single, 1))
+assert feetAt(settledRow(repeated(on(wide(), 1, [11, 9], into(Base.Double, 1)), 2, on(wide(), 1, [11, 9], into(Base.Double, 1)).rows.slice(2).map(r => r.stitches.map(s => s.id)).flat(), 4)), 2) == [1, 3, 5, 7, 9, 11]
+// 段を消すと、上の段は同じ順の目へつながり、往復編みでは表裏が入れ替わる
+assert sentences(settledRow(removed(shell(), 1))) == ["作り目: 鎖7目", "1段め（表を見て）: 立ち上がりの鎖1目、細編み、長編み5目編み入れる、細編み"]
+assert sentences(settledRow(inserted(shell(), 1, into(Base.Double, 1)))).slice(2) == ["2段め（裏を見て）: 立ち上がりの鎖3目、長編み×6", "3段め（表を見て）: 立ち上がりの鎖1目、細編み、長編み5目編み入れる、細編み"]
+
+// === ペン先 ===
+
+fn spotAt(work: Crochet, i: number, k: number) -> Spot[] = work.rows.slice(i, i + 1).map(r => r.loops.slice(k, k + 1).map(l => spotNear(work, sheetOf(work, 1), pointAt(sheetOf(work, 1), l.x, l.y + 0.3)))).flat().flat()
+assert spotAt(eighteenAround(), 3, 7) == [Spot(row=3, loop=7)]
+assert spotAt(eighteenAround(), 2, 11) == [Spot(row=2, loop=11)]
+assert spotAt(shell(), 1, 4) == [Spot(row=1, loop=4)]
+
+// === 残して、開き直す ===
+
+fn reopened(work: Crochet) -> Crochet = crochetIn(chartText(work, "")).map(w => settledRow(settledRow(settledRow(w)))).at(0) ?? flatOf(1)
+assert sentences(reopened(shell())) == sentences(shell())
+assert feetAt(reopened(eighteenAround()), 3) == feetAt(eighteenAround(), 3)
+assert headsAt(reopened(eighteenAround()), 3, 18) == headsAt(eighteenAround(), 3, 18)
+assert chartText(reopened(regrown()), "") == chartText(regrown(), "")
+assert crochetIn("crochet\tround\t6\t\nfljh 1 ring-0\nfljh 1 zz/r/0") == []

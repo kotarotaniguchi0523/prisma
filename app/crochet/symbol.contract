@@ -1,0 +1,114 @@
+// かぎ針の記号辞書。domain/crochet/symbols.sou を写したもの。
+// 名前に日本語が使えないので、識別子は英語（US 表記）、JIS の呼び名は nameOf に持つ
+
+// 上から、わの作り目、鎖、引き抜き、細編みの仲間、背の高い目、ピコット
+enum Base = Ring | Chain | SlipStitch | Single | Crab | HalfDouble | Double | Treble | DoubleTreble | Picot
+// 何目かを1つにまとめる編み方。together は足元が目の数だけあり、cluster と popcorn は足元が1か所
+enum Gather = Plain | Together | Cluster | Popcorn
+// count は、まとめる目の数。鎖では、鎖の数。わの作り目では、鎖の輪の数で、0なら糸のわ
+type HookSymbol = { base: Base, gather: Gather, count: number }
+
+fn plain(base: Base) -> HookSymbol = HookSymbol(base=base, gather=Gather.Plain, count=1)
+fn chain(count: number) -> HookSymbol = HookSymbol(base=Base.Chain, gather=Gather.Plain, count=count)
+fn gathered(base: Base, gather: Gather, count: number) -> HookSymbol = HookSymbol(base=base, gather=gather, count=count)
+fn isChain(symbol: HookSymbol) -> bool = symbol.base == Base.Chain
+fn isRing(symbol: HookSymbol) -> bool = symbol.base == Base.Ring
+
+// 下の段のどこをすくうか。半目と足は、編み地を表から見た言い方
+enum Into = Top | BackLoop | FrontLoop | FrontPost | BackPost | Space | InRing
+// 目を1つずつ区別せずに、鎖やわの全体を編みくるむ
+fn isAround(into: Into) -> bool = into == Into.Space || into == Into.InRing
+
+// 下の段をすくう数。鎖とピコットは、どこもすくわない
+fn loopsUsed(symbol: HookSymbol) -> number = symbol.gather == Gather.Together ? symbol.count : match symbol.base { case Ring => 0, case Chain => 0, case Picot => 0, case _ => 1 }
+// 上の段がすくえる目の数
+fn loopsMade(symbol: HookSymbol) -> number = match symbol.base { case Ring => 1, case Chain => symbol.count, case Picot => 0, case _ => 1 }
+// 鎖1目を1とした高さ。その目の立ち上がりに編む鎖の数と同じ
+fn heightOf(symbol: HookSymbol) -> number = match symbol.base {
+  case Single => 1,
+  case Crab => 1,
+  case HalfDouble => 2,
+  case Double => 3,
+  case Treble => 4,
+  case DoubleTreble => 5,
+  case Ring => 1,
+  case _ => 0,
+}
+
+fn baseName(base: Base) -> string = match base {
+  case Ring => "わの作り目",
+  case Chain => "鎖",
+  case SlipStitch => "引き抜き編み",
+  case Single => "細編み",
+  case Crab => "バック細編み",
+  case HalfDouble => "中長編み",
+  case Double => "長編み",
+  case Treble => "長々編み",
+  case DoubleTreble => "三つ巻き長編み",
+  case Picot => "鎖3目のピコット",
+}
+fn nameOf(symbol: HookSymbol) -> string = match symbol.gather {
+  case Together => `${baseName(symbol.base)}${symbol.count}目一度`,
+  case Cluster => `${baseName(symbol.base)}${symbol.count}目の玉編み`,
+  case Popcorn => `${baseName(symbol.base)}${symbol.count}目のパプコーン編み`,
+  case Plain => symbol.base == Base.Chain ? `鎖${symbol.count}目` : symbol.base == Base.Ring && symbol.count > 0 ? `鎖${symbol.count}目の輪` : baseName(symbol.base),
+}
+
+// 裏を見て編む段で、手がすくう所。記号の形は、裏を見て編んでも変わらない
+fn backOf(into: Into) -> Into = match into {
+  case BackLoop => Into.FrontLoop,
+  case FrontLoop => Into.BackLoop,
+  case FrontPost => Into.BackPost,
+  case BackPost => Into.FrontPost,
+  case _ => into,
+}
+// すくう所も入れた呼び名
+fn workName(symbol: HookSymbol, into: Into) -> string = match into {
+  case Top => nameOf(symbol),
+  case BackLoop => `向こう半目に${nameOf(symbol)}`,
+  case FrontLoop => `手前半目に${nameOf(symbol)}`,
+  case FrontPost => `${nameOf(symbol)}の表引き上げ編み`,
+  case BackPost => `${nameOf(symbol)}の裏引き上げ編み`,
+  case Space => `束に${nameOf(symbol)}`,
+  case InRing => `わに${nameOf(symbol)}`,
+}
+
+// === 台から選んで、手に持つ物 ===
+
+// 1つの絵で、記号とすくう所と、同じ所に編む数まで決まる。times が5なら松編み
+type Tool = { symbol: HookSymbol, into: Into, times: number }
+fn toolOf(symbol: HookSymbol) -> Tool = Tool(symbol=symbol, into=Into.Top, times=1)
+fn toolName(tool: Tool) -> string = `${workName(tool.symbol, tool.into)}${tool.times > 1 ? `${tool.times}目編み入れる` : ""}`
+
+// === 短い書き方 ===
+
+fn bases() -> Base[] = [Base.Ring, Base.Chain, Base.SlipStitch, Base.Single, Base.Crab, Base.HalfDouble, Base.Double, Base.Treble, Base.DoubleTreble, Base.Picot]
+fn baseCode(base: Base) -> string = match base {
+  case Ring => "ring",
+  case Chain => "ch",
+  case SlipStitch => "sl",
+  case Single => "sc",
+  case Crab => "crab",
+  case HalfDouble => "hdc",
+  case Double => "dc",
+  case Treble => "tr",
+  case DoubleTreble => "dtr",
+  case Picot => "picot",
+}
+fn gatherCode(gather: Gather) -> string = match gather { case Plain => "", case Together => "tog", case Cluster => "cl", case Popcorn => "pop" }
+fn codeOf(symbol: HookSymbol) -> string = symbol.gather == Gather.Plain && symbol.count == 1 ? baseCode(symbol.base) : `${baseCode(symbol.base)}-${symbol.count}${gatherCode(symbol.gather)}`
+// 知らない書き方なら空
+fn symbolsIn(code: string) -> HookSymbol[]:
+  let parts = code.split("-")
+  let rest = parts.at(1) ?? "1"
+  let gather = [Gather.Together, Gather.Cluster, Gather.Popcorn].find(g => rest.endsWith(gatherCode(g))) ?? Gather.Plain
+  bases().filter(b => some(baseCode(b)) == parts.at(0)).map(b => HookSymbol(base=b, gather=gather, count=parseNumber(rest.replaceAll(gatherCode(gather), "")) ?? 1))
+fn intos() -> Into[] = [Into.Top, Into.BackLoop, Into.FrontLoop, Into.FrontPost, Into.BackPost, Into.Space, Into.InRing]
+fn intoCode(into: Into) -> string = match into { case Top => "t", case BackLoop => "b", case FrontLoop => "f", case FrontPost => "p", case BackPost => "q", case Space => "s", case InRing => "r" }
+fn intoIn(code: string) -> Into = intos().find(i => intoCode(i) == code) ?? Into.Top
+
+assert nameOf(gathered(Base.Double, Gather.Together, 2)) == "長編み2目一度"
+assert symbolsIn(codeOf(gathered(Base.HalfDouble, Gather.Cluster, 3))) == [gathered(Base.HalfDouble, Gather.Cluster, 3)]
+assert symbolsIn(codeOf(chain(12))) == [chain(12)]
+assert symbolsIn("zz") == []
+assert toolName(Tool(symbol=plain(Base.Double), into=Into.Top, times=5)) == "長編み5目編み入れる"

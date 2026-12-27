@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../app"
 failed=0
-for file in *.contract chart/*.contract screens/*.contract ui/*.contract; do
+for file in *.contract */*.contract; do
   result=$(exact fmt ${1:+"$1"} "$file" 2>&1) || { echo "$result"; failed=1; }
 done
 exit $failed
