@@ -301,22 +301,75 @@ component ChartEditor:
   view:
     column width="100%" height="100%":
       Troubles()
-      TopBar(show=show, undo=undo, redo=redo, undoable=(lastDraft != none || isChanging || !canvas.past.isEmpty()), redoable=(nextDraft != none || !canvas.future.isEmpty()))
+      TopBar(
+        show=show,
+        undo=undo,
+        redo=redo,
+        undoable=(lastDraft != none || isChanging || !canvas.past.isEmpty()),
+        redoable=(nextDraft != none || !canvas.future.isEmpty())
+      )
       row flex=1 min-height=0:
         column width=toolsWide() flex-shrink=0 box-sizing="border-box" padding="12px 8px" gap=8 background-color="panel" border-right-style="solid" border-right-width=1 border-right-color="rule":
-          ToolKey(label="記号", chosen=tool == Tool.Symbols, on=start(Doing.Drawing), id="tool-symbols", d="M6 6L18 18M18 6L12 12L6 18")
-          ToolKey(label="糸の色", chosen=tool == Tool.Yarns, on=start(Doing.Dyeing(yarn)), id="tool-yarns", d="M12 3C7 10 5 12.500 5 15.500A7 6.500 0 0 0 19 15.500C19 12.500 17 10 12 3Z")
-          ToolKey(label="下書き", chosen=tool == Tool.Sketch, on=start(Doing.Sketching), id="tool-sketch", d="M4 20L5 15L16 4L20 8L9 19ZM14 6L18 10")
-          ToolKey(label="囲む", chosen=tool == Tool.Range, on=start(Doing.Enclosing), id="tool-range", d="M4 8V4H8M16 4H20V8M20 16V20H16M8 20H4V16")
-          ToolKey(label="端", chosen=tool == Tool.EdgeShape, on=start(Doing.Shaping(Side.Right)), id="tool-edge", d="M6 21V12H9V8H12V4H18", waits=!locked && !(drafts.now.right.isEmpty() && drafts.now.left.isEmpty()))
+          ToolKey(
+            label="記号",
+            chosen=tool == Tool.Symbols,
+            on=start(Doing.Drawing),
+            id="tool-symbols",
+            d="M6 6L18 18M18 6L12 12L6 18"
+          )
+          ToolKey(
+            label="糸の色",
+            chosen=tool == Tool.Yarns,
+            on=start(Doing.Dyeing(yarn)),
+            id="tool-yarns",
+            d="M12 3C7 10 5 12.500 5 15.500A7 6.500 0 0 0 19 15.500C19 12.500 17 10 12 3Z"
+          )
+          ToolKey(
+            label="下書き",
+            chosen=tool == Tool.Sketch,
+            on=start(Doing.Sketching),
+            id="tool-sketch",
+            d="M4 20L5 15L16 4L20 8L9 19ZM14 6L18 10"
+          )
+          ToolKey(
+            label="囲む",
+            chosen=tool == Tool.Range,
+            on=start(Doing.Enclosing),
+            id="tool-range",
+            d="M4 8V4H8M16 4H20V8M20 16V20H16M8 20H4V16"
+          )
+          ToolKey(
+            label="端",
+            chosen=tool == Tool.EdgeShape,
+            on=start(Doing.Shaping(Side.Right)),
+            id="tool-edge",
+            d="M6 21V12H9V8H12V4H18",
+            waits=!locked && !(drafts.now.right.isEmpty() && drafts.now.left.isEmpty())
+          )
           // ペン先のまわりの道具を、指でしまう
           if !summoned.isEmpty():
-            ToolKey(label="閉じる", chosen=false, on=dismiss, id="ring-close", d="M7 7L17 17M17 7L7 17")
+            ToolKey(
+              label="閉じる",
+              chosen=false,
+              on=dismiss,
+              id="ring-close",
+              d="M7 7L17 17M17 7L7 17"
+            )
         // ほかの道具の間も出しておく。隠すと、そのたびに編み図が横に動く
         if tool == Tool.Yarns:
-          YarnPalette(narrow=isNarrow(screen), yarns=work.yarns, yarn=yarn, on=pickYarn, add=addYarn)
+          YarnPalette(
+            narrow=isNarrow(screen),
+            yarns=work.yarns,
+            yarn=yarn,
+            on=pickYarn,
+            add=addYarn
+          )
         else:
-          SymbolPalette(narrow=isNarrow(screen), chosen=(tool == Tool.Symbols ? some(symbol) : none), on=pickSymbol)
+          SymbolPalette(
+            narrow=isNarrow(screen),
+            chosen=(tool == Tool.Symbols ? some(symbol) : none),
+            on=pickSymbol
+          )
         column flex=1 min-width=0 position="relative":
           box flex=1 min-height=0 position="relative":
             scroll width="100%" height="100%" overflow-x="auto" overflow-y="auto":
@@ -328,17 +381,40 @@ component ChartEditor:
                     path d=selected fill="chosen" fill-opacity=0.16 stroke="chosen" stroke-width=2
                   box style=Over(sheet) pointer-events="none":
                     for band in turnedBack.filter(b => b.work == work.id && b.chart == chart.id) key=band.nth:
-                      box id="changed-rows" testId="changed-rows" position="absolute" left=-1 * aroundWide() / 2 top=topOf(sheet, band.first + band.count - 1) width=sheetWide(sheet) + aroundWide() height=band.count * sheet.tall background-color="chosen" opacity=(screen.prefersReducedMotion ? 0.16 : 0) animation="fade-out 500ms ease-out"
+                      box id="changed-rows"
+                        testId="changed-rows"
+                        position="absolute"
+                        left=-1 * aroundWide() / 2
+                        top=topOf(sheet, band.first + band.count - 1)
+                        width=sheetWide(sheet) + aroundWide()
+                        height=band.count * sheet.tall
+                        background-color="chosen"
+                        opacity=(screen.prefersReducedMotion ? 0.16 : 0)
+                        animation="fade-out 500ms ease-out"
                   // ペンが動くたびに変わる。部品にしたり、ほかの物と並べたりすると、編み図も全部描き直しになる
                   box style=Over(sheet):
                     for preview in [previewOf(sheet, fabric, held, symbol, yarn, trail)] key=0:
                       svg style=Over(sheet):
-                        path d=(tool == Tool.Symbols ? preview.changed : "") fill="paper" fill-opacity=0.85
-                        path d=(tool == Tool.Yarns ? preview.changed : "") fill=tintOf(dye.tint) fill-opacity=0.6
-                        path d=`${preview.changed}${preview.touched}` fill="chosen" fill-opacity=0.16
+                        path d=(tool == Tool.Symbols ? preview.changed : "")
+                          fill="paper"
+                          fill-opacity=0.85
+                        path d=(tool == Tool.Yarns ? preview.changed : "")
+                          fill=tintOf(dye.tint)
+                          fill-opacity=0.6
+                        path d=`${preview.changed}${preview.touched}`
+                          fill="chosen"
+                          fill-opacity=0.16
                         // 幅の広い記号の中に、なぞったマスの線を引かない
-                        path d=(preview.changed == "" ? preview.touched : preview.changed) fill="none" stroke="chosen" stroke-width=2
-                        path d=preview.line fill="none" stroke="chosen" stroke-width=inkWidth(sheet) stroke-linecap="round" stroke-linejoin="round"
+                        path d=(preview.changed == "" ? preview.touched : preview.changed)
+                          fill="none"
+                          stroke="chosen"
+                          stroke-width=2
+                        path d=preview.line
+                          fill="none"
+                          stroke="chosen"
+                          stroke-width=inkWidth(sheet)
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
                         path d=preview.dot fill="chosen"
                   if !locked && tool == Tool.EdgeShape:
                     // なぞっている間も、減らす段が止まる所を見せる。これも、ほかの物と並べない
@@ -347,18 +423,60 @@ component ChartEditor:
                         CutCover(sheet=sheet, right=shape.right, left=shape.left)
                   RowNumbers(sheet=sheet, rows=fabric.rows, picked=pickedRow(doing), on=pickRow)
                   StitchNumbers(sheet=sheet)
-                  box id="chart-start" position="absolute" left=sheetWide(sheet) top=sheetTall(sheet) width=56 height=24 + panelOver(screen)
-                  pen-canvas testId="pen" position="absolute" left=0 top=0 width=sheetWide(sheet) height=sheetTall(sheet) sketching=(tool == Tool.Sketch) erasing=erasing sketch=canvas.now.sketch originX=leftOf(sheet, 1, 0) originY=topOf(sheet, 0) cellWidth=sheet.wide cellHeight=sheet.tall hovered=hovered tracing=tracing traced=traced cancelled=cancelled summoned=summon sketched=sketched zoomed=zoomBy undoing=undo redoing=redo
+                  box id="chart-start"
+                    position="absolute"
+                    left=sheetWide(sheet)
+                    top=sheetTall(sheet)
+                    width=56
+                    height=24 + panelOver(screen)
+                  pen-canvas testId="pen"
+                    position="absolute"
+                    left=0
+                    top=0
+                    width=sheetWide(sheet)
+                    height=sheetTall(sheet)
+                    sketching=(tool == Tool.Sketch)
+                    erasing=erasing
+                    sketch=canvas.now.sketch
+                    originX=leftOf(sheet, 1, 0)
+                    originY=topOf(sheet, 0)
+                    cellWidth=sheet.wide
+                    cellHeight=sheet.tall
+                    hovered=hovered
+                    tracing=tracing
+                    traced=traced
+                    cancelled=cancelled
+                    summoned=summon
+                    sketched=sketched
+                    zoomed=zoomBy
+                    undoing=undo
+                    redoing=redo
                   if !summoned.isEmpty():
                     if tool == Tool.Yarns:
-                      RingYarns(x=summoned.at(0) ?? 0, y=summoned.at(1) ?? 0, yarns=work.yarns, yarn=yarn, on=pickYarn)
+                      RingYarns(
+                        x=summoned.at(0) ?? 0,
+                        y=summoned.at(1) ?? 0,
+                        yarns=work.yarns,
+                        yarn=yarn,
+                        on=pickYarn
+                      )
                     else:
-                      RingSymbols(x=summoned.at(0) ?? 0, y=summoned.at(1) ?? 0, recent=recent, symbol=symbol, on=pickSymbol)
+                      RingSymbols(
+                        x=summoned.at(0) ?? 0,
+                        y=summoned.at(1) ?? 0,
+                        recent=recent,
+                        symbol=symbol,
+                        on=pickSymbol
+                      )
             // ペン先のいる所。広げていて段と目の数字が見えない時も、本と見比べられる。上の見本と同じ理由で、ここだけで描き直す
             box position="absolute" left=10 top=10 pointer-events="none":
               for at in trail.slice(-1) key=0:
                 box height=32 padding="0 12px" border-radius="radius.key" background-color="panel" border-style="solid" border-width=1 border-color="rule" display="flex" align-items="center":
-                  text penWords(fabric, held, trail, at) testId="pen-place" font-size=15 color="ink" white-space="nowrap" font-variant-numeric="tabular-nums"
+                  text penWords(fabric, held, trail, at) testId="pen-place"
+                    font-size=15
+                    color="ink"
+                    white-space="nowrap"
+                    font-variant-numeric="tabular-nums"
             if isBrokenChart:
               box position="absolute" inset=0 display="flex" align-items="center" justify-content="center" testId="broken-chart":
                 Problem(words="この図を読めませんでした。中身は、そのまま残してあります。")
@@ -377,24 +495,75 @@ component ChartEditor:
               case Dyeing(chosen)
                 YarnPanel(yarn=dye)
               case Sketching
-                SketchPanel(erasing=erasing, pick=setErasing, clear=sketched(""), blank=canvas.now.sketch == "")
+                SketchPanel(
+                  erasing=erasing,
+                  pick=setErasing,
+                  clear=sketched(""),
+                  blank=canvas.now.sketch == ""
+                )
               case Enclosing
                 EnclosePanel()
               case Enclosed(block)
-                BlockPanel(fabric=fabric, block=block, unplaced=placeProblem, go=start, apply=editThen)
+                BlockPanel(
+                  fabric=fabric,
+                  block=block,
+                  unplaced=placeProblem,
+                  go=start,
+                  apply=editThen
+                )
               case Placing(block, copying)
-                PlacePanel(copying=copying, cancel=start(Doing.Enclosed(block)), problem=placeProblem)
+                PlacePanel(
+                  copying=copying,
+                  cancel=start(Doing.Enclosed(block)),
+                  problem=placeProblem
+                )
               case RowPicked(id)
                 let number = numberOf(fabric.rows, id)
                 for row in rowAt(fabric.rows, number - 1) key=row.id:
-                  RowPanel(row=row, number=number, top=fabric.rows.length, insert=insertAbove(fabric, number), remove=removeAt(fabric, number), move=pickNumber, close=start(held), rest=held, apply=editThen)
+                  RowPanel(
+                    row=row,
+                    number=number,
+                    top=fabric.rows.length,
+                    insert=insertAbove(fabric, number),
+                    remove=removeAt(fabric, number),
+                    move=pickNumber,
+                    close=start(held),
+                    rest=held,
+                    apply=editThen
+                  )
               case Shaping(side)
-                ShapePanel(blank=(drafts.now.right.isEmpty() && drafts.now.left.isEmpty()), side=side, stages=draftStages(drafts.now, side), drops=(side == Side.Right ? cut.right : cut.left).drops, keep=drafts.now.keep, locked=locked, pick=pickSide, setKeep=setKeep(side), add=addStep(side), back=undo, blankBack=lastDraft == none, decide=decideShape, skip=start(Doing.Drawing), problem=shapeRefusal(fabric, cut))
+                ShapePanel(
+                  blank=(drafts.now.right.isEmpty() && drafts.now.left.isEmpty()),
+                  side=side,
+                  stages=draftStages(drafts.now, side),
+                  drops=(side == Side.Right ? cut.right : cut.left).drops,
+                  keep=drafts.now.keep,
+                  locked=locked,
+                  pick=pickSide,
+                  setKeep=setKeep(side),
+                  add=addStep(side),
+                  back=undo,
+                  blankBack=lastDraft == none,
+                  decide=decideShape,
+                  skip=start(Doing.Drawing),
+                  problem=shapeRefusal(fabric, cut)
+                )
               case TornPicked(at)
-                TornPanel(name=nameOf(stitchAt(fabric, at)?.torn ?? Symbol.Knit), at=at, go=start, apply=editThen)
+                TornPanel(
+                  name=nameOf(stitchAt(fabric, at)?.torn ?? Symbol.Knit),
+                  at=at,
+                  go=start,
+                  apply=editThen
+                )
               case Noticed(id)
                 let number = numberOf(fabric.rows, id)
-                NoticePanel(number=number, notices=noticesAt(fabric.rows, number), remedies=remedies(fabric, number), apply=applyRemedy, close=start(Doing.RowPicked(id)))
+                NoticePanel(
+                  number=number,
+                  notices=noticesAt(fabric.rows, number),
+                  remedies=remedies(fabric, number),
+                  apply=applyRemedy,
+                  close=start(Doing.RowPicked(id))
+                )
 
 fn previewOf(sheet: Sheet, fabric: Fabric, doing: Doing, symbol: Symbol, yarn: number, cells: At[]) -> Preview = match toolOf(doing) {
   case Symbols => symbolPreview(sheet, fabric, cells, symbol),
@@ -427,7 +596,15 @@ component RowNumbers(sheet: Sheet, rows: Row[], picked: number, on: action(numbe
   view:
     box position="absolute" left=sheetWide(sheet) top=0 width=56 height=sheetTall(sheet):
       for row, i in rows key=row.id:
-        RowNumber(row=row, isPicked=(row.id == picked), below=rows.slice(max(0, i - 1), i), number=i + 1, top=topOf(sheet, i + 1), tall=sheet.tall, on=on(i + 1, row.id))
+        RowNumber(
+          row=row,
+          isPicked=(row.id == picked),
+          below=rows.slice(max(0, i - 1), i),
+          number=i + 1,
+          top=topOf(sheet, i + 1),
+          tall=sheet.tall,
+          on=on(i + 1, row.id)
+        )
 
 fn numberId(row: number) -> string = `number-${row}`
 
@@ -441,7 +618,9 @@ component RowNumber(row: Row, isPicked: bool, below: Row[], number: number, top:
     if isAlone || labelled(tall, number):
       button id=numberId(row.id) aria-label=`${number}段め${notices.map(n => `。${noticeWords(n)}`).join("")}` press=on testId=`row-${number}` position="absolute" left=0 top=top width=56 height=(isAlone ? max(16, tall) : tall * labelStep(tall)) z-index=(isAlone ? 1 : 0) class=Pressable justify-content="flex-start" align-items="flex-start" box-sizing="border-box" padding="0 6px" border-radius=6 background-color=(wrong ? "alert.wash" : "transparent"):
         row height=max(16, tall) gap=4 align-items="center":
-          text `${number}` font-size=12 color=(wrong ? "alert" : "ink.quiet") font-variant-numeric="tabular-nums"
+          text `${number}` font-size=12
+            color=(wrong ? "alert" : "ink.quiet")
+            font-variant-numeric="tabular-nums"
           if wrong:
             text "!" font-size=13 font-weight=700 color="alert"
 
@@ -450,10 +629,21 @@ component ToolKey(label: string, chosen: bool, on: action(), id: string, d: stri
   view:
     button aria-label=label aria-pressed=chosen press=on testId=id position="relative" width=56 height=56 box-sizing="border-box" border-radius="radius.key" background-color=(chosen ? "chosen.wash" : "panel") border-style="solid" border-width=1 border-color=(chosen ? "chosen" : "panel") class=Pressable flex-direction="column" gap=2:
       svg width=24 height=24 aria-hidden=true:
-        path d=d fill="none" stroke=(chosen ? "chosen" : "ink") stroke-width=1.8 stroke-linecap="round" stroke-linejoin="round"
+        path d=d
+          fill="none"
+          stroke=(chosen ? "chosen" : "ink")
+          stroke-width=1.8
+          stroke-linecap="round"
+          stroke-linejoin="round"
       text label font-size=12 font-weight=(chosen ? 600 : 400) color=(chosen ? "chosen" : "ink")
       if waits:
-        box position="absolute" right=6 top=6 width=8 height=8 border-radius=4 background-color="chosen"
+        box position="absolute"
+          right=6
+          top=6
+          width=8
+          height=8
+          border-radius=4
+          background-color="chosen"
 
 component TopBar(show: action(number), undo: action(), redo: action(), undoable: bool, redoable: bool):
   inject:
@@ -468,11 +658,22 @@ component TopBar(show: action(number), undo: action(), redo: action(), undoable:
     scroll width="100%" height=barTall() flex-shrink=0 overflow-x="auto" overflow-y="hidden" box-sizing="border-box" background-color="panel" border-bottom-style="solid" border-bottom-width=1 border-bottom-color="rule":
       row min-width="100%" height="100%" box-sizing="border-box" padding="0 0 0 16px" gap=8 align-items="center":
         Key(label="一覧", on=close, id="back")
-        text work.name role="heading" aria-level=1 font-size=17 font-weight=700 color="ink" padding="0 12px 0 8px" white-space="nowrap"
+        text work.name role="heading"
+          aria-level=1
+          font-size=17
+          font-weight=700
+          color="ink"
+          padding="0 12px 0 8px"
+          white-space="nowrap"
         scroll flex=1 min-width=120 overflow-x="auto" overflow-y="hidden":
           row gap=6 align-items="center" height=barTall():
             for one in keptCharts(work) key=one.id:
-              Key(label=one.name, on=show(one.id), id=`chart-${one.id}`, chosen=(one.id == chart.id))
+              Key(
+                label=one.name,
+                on=show(one.id),
+                id=`chart-${one.id}`,
+                chosen=(one.id == chart.id)
+              )
             Key(label="図を足す", on=openNewChart, id="add-chart")
         Key(label="取り消し", on=undo, id="undo", off=!undoable, keys="Mod+Z")
         Key(label="やり直し", on=redo, id="redo", off=!redoable, keys="Mod+Shift+Z")
@@ -485,13 +686,22 @@ component TopBar(show: action(number), undo: action(), redo: action(), undoable:
 component NoticeKey(count: number, on: action()):
   view:
     button aria-label=`注意のある段が${count}段。次の段を見る` press=on testId="next-notice" width=46 height=44 box-sizing="border-box" border-radius="radius.key" background-color="alert.wash" border-style="solid" border-width=1 border-color="alert" class=Pressable:
-      text `! ${count}` font-size=15 font-weight=600 color="alert" font-variant-numeric="tabular-nums"
+      text `! ${count}` font-size=15
+        font-weight=600
+        color="alert"
+        font-variant-numeric="tabular-nums"
 
 // 図のまわりの余白に収まる、縦に細い形。図に重ならないようにする
 component ZoomKeys(zoom: number, on: action(number), whole: action()):
   view:
     column width=46 box-sizing="border-box" border-radius="radius.key" background-color="panel" border-style="solid" border-width=1 border-color="rule" overflow="hidden":
-      ZoomKey(label="広げる", mark="+", on=on(1.25), id="zoom-in", keys="Mod+= Mod+Plus Mod+Shift+Plus")
+      ZoomKey(
+        label="広げる",
+        mark="+",
+        on=on(1.25),
+        id="zoom-in",
+        keys="Mod+= Mod+Plus Mod+Shift+Plus"
+      )
       button aria-label="全体を見る" aria-keyshortcuts="Mod+0" press=whole testId="zoom-whole" width=44 height=44 background-color="panel" class=Pressable:
         text `${round(zoom * 100)}%` font-size=12 color="ink" testId="zoom"
       ZoomKey(label="縮める", mark="−", on=on(0.8), id="zoom-out", keys="Mod+-")

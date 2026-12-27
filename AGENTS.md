@@ -22,7 +22,8 @@
 1. **土台は [Exact](https://github.com/expo/exact)。** 画面も編み地の計算も、Exact の言語 Contract（`*.contract`）で書きます。TypeScript は使いません。全部を Swift で書き直しもしません。
 2. **Swift を書くのは、Contract でできない所だけ。** ペン（PencilKit）、ファイルの保存、PDF などのファイル作りと、Contract では重すぎる描画です。
 3. **設計の元は、[Souther](https://github.com/souther-lang/souther) で書いてコンパイルを通したモデル（`docs/model/`）。** 仕様を変える時は、先にモデルを直します。Souther は設計の道具で、アプリには入れず、アプリの中でも動かしません。
-4. **決まっていないことは、決まっていないと書く。** 推測で埋めません。`docs/model/**/undecided.sou` にあります。仮の答えは [docs/design-doc.md](docs/design-doc.md) にあります。
+4. **決まっていないことは、決まっていないと書く。** 推測で埋めません。全部の一覧は `docs/model/app-state/figures/decisions.mjs` にあり、モデルのどのファイルの未定かも書いてあります。
+   **アプリは、未定の所を [docs/design-doc.md](docs/design-doc.md) の仮の答えで作っています。** その所だけは、モデルとアプリの動きが違っていて正しいので、直さないでください。
 5. **ペンで描き、指で図を動かす。** 指では図に描けません。図の外のボタンは、指でも押せます。
 6. **編み図はマス目の表ではない。** 目と、下の段へのつながりを持ちます。マスの位置は、そこから計算します。
 7. **棒針、かぎ針の「目」と、タティングの「リングとチェイン」は、別のデータ。** 共通にするのは、ペンと指、取り消し、保存、書き出しだけです。
@@ -57,7 +58,7 @@ Souther の名前（日本語）と Contract の名前（英語）の対応は�
 
 Exact は毎日変わるので、版を固定しています。**固定した版は、この下のコミットだけです。** ほかの文書には書きません。
 
-要る物は、Git、[rustup](https://rustup.rs)、[Bun](https://bun.sh) 1.4.5 以上、C のコンパイラです。Rust の版は、Exact の `rust-toolchain.toml` が選びます。
+要る物は、Git、[rustup](https://rustup.rs)、[Bun](https://bun.sh) 1.4.5 以上、C のコンパイラです。下の確かめには、Python 3 と Node も使います。Rust の版は、Exact の `rust-toolchain.toml` が選びます。
 
 ```sh
 git clone https://github.com/kotarotaniguchi0523/prisma.git
@@ -80,16 +81,16 @@ exact setup --check
 | `exact check ios` | `pass`。`lower-termination-bound` の注意は残ってよい |
 | `exact test` | `35 tests, 0 failed` |
 | `exact test pen.test.contract` | `27 tests, 0 failed` |
-| `exact fmt --check` | 直す所がない |
 
 `exact verify` は、画面を全部たどって行き止まりを探します。7分ほどかかります。`false` の行がなければ大丈夫です。自作の部品と、長さの上限がないリストは調べきれないので、`unknown` の行が5つほど残り、終了コードは1になります。
 
-リポジトリの一番上で実行します。
+次は、リポジトリの一番上で実行します。
 
 | コマンド | 確かめること |
 | --- | --- |
+| `tools/fmt.sh --check` | 書き方がそろっている。直す時は `--check` を外す |
 | `python3 tools/unused-uses.py` | 使っていない名前がない |
-| `node tools/swift-syntax.mjs app/modules/*/ios/*.swift` | Swift の構文だけ。型は見ない |
+| `node tools/swift-syntax.mjs app/modules/*/ios/*.swift` | Swift の構文だけ。型は見ない。先に `npm install --prefix /tmp/swift-parsers tree-sitter tree-sitter-swift` で部品を入れる。Mac でビルドできるなら要らない |
 | `tools/steps.sh` | 段の途中の増減と、引き返し編みを続けて直す |
 | `python3 tools/steps-random.py 1 40` | でたらめに直しても、注意の案で必ず片づく |
 | `python3 tools/steps-undo.py 1 35` | 減らした所を戻すと、元の図に戻る |
@@ -113,7 +114,7 @@ exact setup --check
 | --- | --- |
 | 編み地の規則、道具の動き | `docs/model/`（先に直してコンパイル）、`docs/spec.md` |
 | 画面の置き方、色、ペンの反応 | `docs/design-doc.md`、`docs/screenshots/` |
-| 仮の答えが本当に決まった | `undecided.sou` から外し、`docs/model/app-state/figures/decisions.mjs`、`docs/spec.md`、`docs/design-doc.md` |
+| 仮の答えが本当に決まった | `docs/model/app-state/figures/decisions.mjs` にあるモデルのファイルを直し、その一覧、`docs/spec.md`、`docs/design-doc.md` からも外す |
 | Swift、Mac の手順、残っている不具合 | `MAC.md`、`docs/handover.md` |
 | Exact の版、テストの本数 | この文書の「用意する」と「確かめる」 |
 

@@ -49,7 +49,12 @@ component Glyph(symbol: Symbol, size: number):
   derive glyph = glyphOf(symbol, size / 2, 18, size / 44)
   view:
     svg width=size * cellsWide(symbol) height=36 aria-hidden=true:
-      path d=glyph.line fill="none" stroke="ink" stroke-width=max(1.2, size / 20) stroke-linecap="round" stroke-linejoin="round"
+      path d=glyph.line
+        fill="none"
+        stroke="ink"
+        stroke-width=max(1.2, size / 20)
+        stroke-linecap="round"
+        stroke-linejoin="round"
       path d=glyph.dot fill="ink"
 
 // ペン先のまわりに出す道具。8つを丸く並べ、いつも同じ向きに同じ物が来るようにする。画面からはみ出さない所は、Pen.swift が選ぶ
@@ -69,21 +74,41 @@ component RingKey(x: number, y: number, place: number, name: string, chosen: boo
 component RingSymbols(x: number, y: number, recent: Recent[], symbol: Symbol, on: action(Symbol)):
   view:
     for one, i in recent key=nameOf(one.symbol):
-      RingKey(x=x, y=y, place=i, name=nameOf(one.symbol), chosen=one.symbol == symbol, on=on(one.symbol)):
+      RingKey(
+        x=x,
+        y=y,
+        place=i,
+        name=nameOf(one.symbol),
+        chosen=one.symbol == symbol,
+        on=on(one.symbol)
+      ):
         Glyph(symbol=one.symbol, size=glyphSize(one.symbol, 36, 40))
 
 component RingYarns(x: number, y: number, yarns: Yarn[], yarn: number, on: action(number)):
   view:
     for one, i in yarns key=one.id:
       RingKey(x=x, y=y, place=i, name=one.name, chosen=one.id == yarn, on=on(one.id)):
-        box width=28 height=28 border-radius=14 border-style="solid" border-width=1 border-color="rule.strong" background-color=tintOf(one.tint)
+        box width=28
+          height=28
+          border-radius=14
+          border-style="solid"
+          border-width=1
+          border-color="rule.strong"
+          background-color=tintOf(one.tint)
 
 component YarnPalette(narrow: bool, yarns: Yarn[], yarn: number, on: action(number), add: action()):
   view:
     Palette(narrow=narrow, gap=6):
       for choice in yarns key=choice.id:
         button aria-label=choice.name aria-pressed=(choice.id == yarn) press=on(choice.id) testId=`yarn-${choice.id}` height=(narrow ? 56 : 48) padding=(narrow ? "0" : "0 10px") gap=(narrow ? 4 : 10) style=[Pressable, Choice(choice.id == yarn)] justify-content=(narrow ? "center" : "flex-start") flex-direction=(narrow ? "column" : "row"):
-          box width=24 height=24 box-sizing="border-box" border-radius=6 border-style="solid" border-width=1 border-color="rule.strong" background-color=tintOf(choice.tint)
+          box width=24
+            height=24
+            box-sizing="border-box"
+            border-radius=6
+            border-style="solid"
+            border-width=1
+            border-color="rule.strong"
+            background-color=tintOf(choice.tint)
           text choice.name font-size=(narrow ? 12 : 15) color="ink"
       if !nextYarn(yarns).isEmpty():
         Key(label=(narrow ? "足す" : "糸を足す"), on=add, id="add-yarn")

@@ -23,7 +23,7 @@ rustup target add aarch64-apple-ios-sim
 exact setup --check    # ios ready と出る
 ```
 
-- 点検の道具。画面に線を引く [AXe](https://github.com/cameroncooke/AXe) も使う
+- 点検の道具。[Homebrew](https://brew.sh) で入れる。画面に線を引く [AXe](https://github.com/cameroncooke/AXe) も使う
 
 ```sh
 brew install swiftlint cameroncooke/axe/axe
@@ -35,27 +35,38 @@ brew install swiftlint cameroncooke/axe/axe
 
 ## 2. Linux と同じ確認をする
 
-`prisma/app` で、AGENTS.md の「確かめる」の表の上4つを実行します。本数まで同じか見ます。
+`prisma/app` で、AGENTS.md の「確かめる」の1つめの表を実行します。本数まで同じか見ます。
 
 ここで落ちたら、先に Exact の版を疑います。
 
 ## 3. ビルドする
 
-`prisma/app` で実行します。
+`prisma/app` で実行します。このアプリは iPad 専用なので、iPad のシミュレータを名前で選びます。選ばないと、iPhone が使われることがあります。
 
 ```sh
-exact build ios --sdk simulator --json
+exact dev ios --once --sim "iPad Pro 13-inch (M4)"   # 名前は simctl の一覧にある物にする
 ```
+
+これで、画面を開かずに Swift までコンパイルします。初めは、Exact の部品を作るので何分もかかります。
 
 Swift の3つのファイルは、まだ一度もコンパイルしていません。エラーがなくなるまで直します。つまずきそうな所は [docs/handover.md](docs/handover.md) にあります。
 
-通ったら、iPad のシミュレータで開きます。このアプリは iPad 専用なので、iPad を名前で選びます。何も選ばないと、iPhone が使われることがあります。
+通ったら、動かします。直すたびに作り直して、開き直してくれます。`l` で記録、`q` で終わりです。
 
 ```sh
-exact dev ios --sim "iPad Pro 13-inch (M4)"   # simctl の一覧にある名前にする
+exact dev ios --sim "iPad Pro 13-inch (M4)"
 ```
 
-手で選ぶ時は `exact dev ios --pick`、画面を開かずに作るだけなら `--once` を付けます。
+### Exact から切り離したアプリを作る
+
+`exact dev` を止めても動くアプリは、`exact build ios` で作ります。先に、Exact のフォルダーで土台を固めます。Exact の版を変えたら、作り直します。
+
+```sh
+(cd ../../exact && cargo run --locked --release -p exact-apple-tool -- pack-dev-sim ../ios-host-simulator)
+exact build ios --sdk simulator --host-pack ../../ios-host-simulator
+xcrun simctl install <UDID> .exact/build/ios/simulator/<出てきた名前>.app
+xcrun simctl launch <UDID> jp.tamat.tsukurime
+```
 
 ## 4. Swift を点検する
 
@@ -70,18 +81,23 @@ swift format lint --recursive modules
 
 ## 5. シミュレータで動かして確かめる
 
-ボタンは `exact press ios <testId>`、線や座標での操作は `axe` で行います。`axe` の座標は画面の点で、画像の画素ではありません。
+`exact dev ios` で開いたまま、`axe` で触ります。`exact open ios` と `exact press ios` は、自分の Swift を持つアプリでは使えません。`axe` の座標は画面の点で、画像の画素ではありません。
 
 ```sh
-exact open ios / --live
 axe list-simulators
+axe describe-ui --udid <UDID>            # 部品の名前と場所
 axe screenshot --udid <UDID> --output list.png
+axe tap -x 600 -y 400 --udid <UDID>
 axe draw 600,400 800,400 --udid <UDID>   # 線を1本引く
+axe tap -x 600 -y 400 --touches 2 --udid <UDID>
+axe gesture pinch -x 600 -y 400 --radius 60 --scale 2 --udid <UDID>
 ```
+
+`axe` の書き方が違ったら、`axe --help` で確かめてください。
 
 1. **画面：** 一覧、編集、設定、書き出しを、明るい画面、暗い画面、縦向きで撮り、`docs/screenshots/` と比べる
 2. **ペンの線：** シミュレータでは、指の線もペンとして扱う。記号を選んでなぞり、通ったマスに記号が入るか。「下書き」で PencilKit の線が残るか
-3. **2本指と3本指のタップ：** 取り消しと、やり直し
+3. **2本指：** 軽くたたくと取り消せるか。広げると拡大し、図が指の下からずれないか。手で行う時は、Option キーを押しながらマウスを使う
 4. **保存：** 1目直してすぐホームに戻り、アプリを終わらせてから開き直しても、直した所が残っているか
 5. **キーボード：** Command と +、-、0 で大きさが変わるか。Command+Z で取り消せるか
 6. **書き出し：** 「PDFにする」「画像にする」「SVGにする」で共有の画面が出るか。紙の中身が `docs/screenshots/PDFの1枚.png` と同じか
@@ -92,15 +108,18 @@ axe draw 600,400 800,400 --udid <UDID>   # 線を1本引く
 ここからは、自分の Apple の開発者用の証明書と、iPad を登録したプロファイルが要ります。`exact` は、どちらも作りません。証明書を選ぶのと、iPad を登録するのは、持ち主が行います。
 
 ```sh
-(cd ../../exact && rustup target add aarch64-apple-ios)
-exact build ios --sdk device --sign-identity <証明書の指紋> --provisioning-profile <プロファイルの場所>
+(cd ../../exact && rustup target add aarch64-apple-ios && cargo run --locked --release -p exact-apple-tool -- pack-dev-device ../ios-host-device)
+exact build ios --sdk device --host-pack ../../ios-host-device --sign-identity <証明書の指紋> --provisioning-profile <プロファイルの場所>
 ```
+
+証明書の指紋は、`security find-identity -v -p codesigning` で分かります。
 
 アプリの ID は `app/app.json` の `app.id` です。プロファイルの ID と合わない時は、`--bundle-id` で渡します。
 
 できたアプリは、Xcode の Devices and Simulators の画面から iPad に入れます。Exact の説明では、この入れ方はまだ実機で確かめられていません。
 
 - 指では描けず、ペンだけで描けるか
+- 2本指のタップで取り消し、3本指のタップでやり直せるか
 - 書き味と遅れ
 - 手のひらを置いた時の誤動作
 - ペンを近づけた時に、置かれる記号の見本が出るか

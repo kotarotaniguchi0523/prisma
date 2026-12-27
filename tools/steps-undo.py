@@ -94,7 +94,7 @@ for t,nm,r,dec,cr in tests:
     L+=[f'  tap "{r}-{c}-{b}"' for c,a,b in dec]+['  tap "fix"']*4+['  expect text "notices" == "0"','  expect text "bad" == ""']
     out.append('\n'.join(L))
 open(d+'/app.test.contract','w').write('\n\n'.join(out)+'\n')
-o=subprocess.run('timeout 100 exact test',shell=True,cwd=d,capture_output=True,text=True); o=o.stdout+o.stderr
+o=subprocess.run(['exact','test'],cwd=d,capture_output=True,text=True,timeout=100); o=o.stdout+o.stderr
 print(re.findall(r'\d+ tests.*',o)[:1]); 
 if 'refused' in o: print(o[:1200])
 for m in re.finditer(r'  (\d+-\d+-\S+): expected text "(\w+)" to be "[^"]*", got Some\("(.*?)"\)',o): print(m[1],m[2],m[3])

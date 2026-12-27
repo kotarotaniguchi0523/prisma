@@ -8,17 +8,17 @@ fn panelTall() -> number = 136
 
 // 押せるもの。中身を真ん中に置き、押している間は薄くする
 style Pressable:
-  display="flex"  align-items="center"  justify-content="center"
+  display="flex" align-items="center" justify-content="center"
   :active:
     opacity=0.55
 
 // 紙から浮いて見える、枠のある押せるもの
 style Raised = Pressable with:
-  box-sizing="border-box"  border-style="solid"  border-width=1  border-color="rule"
-  border-radius="radius.key"  background-color="panel.raised"
+  box-sizing="border-box" border-style="solid" border-width=1 border-color="rule"
+  border-radius="radius.key" background-color="panel.raised"
 
 style Choice(chosen: bool):
-  box-sizing="border-box"  border-style="solid"  border-width=1  border-radius="radius.key"
+  box-sizing="border-box" border-style="solid" border-width=1 border-radius="radius.key"
   background-color=(chosen ? "chosen.wash" : "panel.raised")
   border-color=(chosen ? "chosen" : "rule")
 
@@ -30,7 +30,13 @@ component Dialog(title: string, done: string, off: bool, on: action(), close: ac
       row height=64 box-sizing="border-box" padding="0 20px" gap=12 align-items="center" flex-shrink=0 border-bottom-style="solid" border-bottom-width=1 border-bottom-color="rule":
         if cancels:
           Key(label="やめる", on=close, id="close")
-        text title role="heading" aria-level=2 flex=1 text-align=(cancels ? "center" : "left") font-size=17 font-weight=600 color="ink"
+        text title role="heading"
+          aria-level=2
+          flex=1
+          text-align=(cancels ? "center" : "left")
+          font-size=17
+          font-weight=600
+          color="ink"
         MainKey(label=done, on=on, id="done", off=off)
       scroll flex=1 min-height=0:
         column padding=24 gap=24:
@@ -40,13 +46,19 @@ component Dialog(title: string, done: string, off: bool, on: action(), close: ac
 component Key(label: string, on: action(), id: string, chosen: bool = false, wide: number = 0, off: bool = false, keys: string = ""):
   view:
     button aria-label=label aria-keyshortcuts=keys aria-pressed=chosen disabled=off press=on testId=id min-width=(wide > 0 ? wide : 44) height=44 flex-shrink=0 padding="0 14px" style=[Pressable, Choice(chosen)]:
-      text label font-size=15 font-weight=(chosen ? 600 : 400) color=(off ? "ink.quiet" : chosen ? "chosen" : "ink") white-space="nowrap"
+      text label font-size=15
+        font-weight=(chosen ? 600 : 400)
+        color=(off ? "ink.quiet" : chosen ? "chosen" : "ink")
+        white-space="nowrap"
 
 // その画面でいちばん大事な1つだけに使う
 component MainKey(label: string, on: action(), id: string, off: bool = false):
   view:
     button aria-label=label disabled=off press=on testId=id height=44 box-sizing="border-box" padding="0 20px" border-radius="radius.key" background-color=(off ? "rule" : "chosen") class=Pressable:
-      text label font-size=15 font-weight=600 color=(off ? "ink.quiet" : "chosen.on") white-space="nowrap"
+      text label font-size=15
+        font-weight=600
+        color=(off ? "ink.quiet" : "chosen.on")
+        white-space="nowrap"
 
 // 打った文字の中の、整数。全角の数字も、「目」などが混じっていても読む
 fn wholeIn(text: string) -> number? = parseNumber((text.split("．").join(".").split(".").at(0) ?? "").split("").map(c => plainDigit(c)).join(""))
@@ -75,10 +87,30 @@ component Stepper(label: string, value: number, unit: string, least: number, mos
         button aria-label=`${label}を減らす` disabled=(value <= least) press=step(-1) testId=`${id}-less` width=44 height=42 background-color="panel.raised" class=Pressable:
           text "−" font-size=20 color=(value <= least ? "rule.strong" : "ink")
         if types:
-          input value=(typed ?? `${value}`) input=write change=settle inputmode="numeric" aria-label=`${label}の数` testId=id width=64 height=42 font-size=17 font-weight=600 color="ink" text-align="center" font-variant-numeric="tabular-nums" background-color="paper"
+          input value=(typed ?? `${value}`)
+            input=write
+            change=settle
+            inputmode="numeric"
+            aria-label=`${label}の数`
+            testId=id
+            width=64
+            height=42
+            font-size=17
+            font-weight=600
+            color="ink"
+            text-align="center"
+            font-variant-numeric="tabular-nums"
+            background-color="paper"
           text unit font-size=15 color="ink" padding="0 10px 0 4px"
         else:
-          text `${value}${unit}` font-size=15 font-weight=600 color="ink" min-width=44 text-align="center" white-space="nowrap" font-variant-numeric="tabular-nums" testId=id
+          text `${value}${unit}` font-size=15
+            font-weight=600
+            color="ink"
+            min-width=44
+            text-align="center"
+            white-space="nowrap"
+            font-variant-numeric="tabular-nums"
+            testId=id
         button aria-label=`${label}を増やす` disabled=(value >= most) press=step(1) testId=`${id}-more` width=44 height=42 background-color="panel.raised" class=Pressable:
           text "+" font-size=20 color=(value >= most ? "rule.strong" : "ink")
 

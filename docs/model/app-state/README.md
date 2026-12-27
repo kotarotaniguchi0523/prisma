@@ -64,6 +64,8 @@ java -jar souther.jar compile --lang ja *.sou \
 
 `figures/*.sou` が状態と操作の全部の組をモデルに答えさせ、`figures/*.mjs` がその答えから図を描きます。線を手で足す所はありません。
 
+ブラウザーは `@sparticuz/chromium` を使うので、Linux でだけ動きます。文字の幅は Noto Sans JP で測ります。
+
 ```sh
 cp -r figures /tmp/figures && cd /tmp/figures && npm install
 node main.mjs <java -jar souther.jar を呼ぶ実行ファイル> <docs/model の場所> <出力先>

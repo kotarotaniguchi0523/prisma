@@ -18,8 +18,8 @@ fn tintOf(tint: Tint) -> string = match tint {
 
 // 紙と同じ大きさで重ねる
 style Over(sheet: Sheet):
-  position="absolute"  left=0  top=0
-  width=sheetWide(sheet)  height=sheetTall(sheet)
+  position="absolute" left=0 top=0
+  width=sheetWide(sheet) height=sheetTall(sheet)
 
 // 編み地の輪郭の太さ
 fn edgeWidth(sheet: Sheet) -> number = max(1, sheet.wide / 20)
@@ -31,14 +31,17 @@ component ChartSheet(fabric: Fabric, sheet: Sheet, yarns: Yarn[], marks: bool = 
   derive border = outline(sheet, fabric.rows)
   view:
     box position="relative" width=sheetWide(sheet) height=sheetTall(sheet) flex-shrink=0:
-      svg style=Over(sheet):
+      svg style = Over(sheet):
         path d=border fill="paper"
       for row, i in fabric.rows key=row.id:
         ChartRow(sheet=sheet, row=row, number=i + 1, yarns=yarns, marks=marks)
       for repeat, k in fabric.repeats key=k:
-        svg style=Over(sheet):
-          path d=frameOf(fabric, repeat).map(b => blockBox(sheet, b)).join("") fill="none" stroke="chosen" stroke-width=2
-      svg style=Over(sheet):
+        svg style = Over(sheet):
+          path d=frameOf(fabric, repeat).map(b => blockBox(sheet, b)).join("")
+            fill="none"
+            stroke="chosen"
+            stroke-width=2
+      svg style = Over(sheet):
         path d=border fill="none" stroke="ink" stroke-width=edgeWidth(sheet) stroke-linejoin="round"
 
 component ChartRow(sheet: Sheet, row: Row, number: number, yarns: Yarn[], marks: bool):
@@ -47,21 +50,40 @@ component ChartRow(sheet: Sheet, row: Row, number: number, yarns: Yarn[], marks:
       for yarn in yarns.slice(1, 9).filter(y => row.stitches.some(s => s.yarn == y.id)) key=yarn.id:
         svg position="absolute" left=0 top=0 width=sheetWide(sheet) height=sheet.tall:
           path d=rowDye(sheet, row, yarn.id) fill=tintOf(yarn.tint)
-          path d=(marks ? rowMarks(sheet, row, yarn.id) : "") fill="none" stroke="ink.quiet" stroke-width=1.5
+          path d=(marks ? rowMarks(sheet, row, yarn.id) : "")
+            fill="none"
+            stroke="ink.quiet"
+            stroke-width=1.5
       svg position="absolute" left=0 top=0 width=sheetWide(sheet) height=sheet.tall:
         path d=(hasGrid(sheet) ? rowGrid(sheet, row) : "") fill="none" stroke="rule" stroke-width=1
         path d=rowTens(sheet, row, number) fill="none" stroke="rule.strong" stroke-width=1.5
         path d=rowRest(sheet, row) fill="none" stroke="rule.strong" stroke-width=1
         path d=rowTorn(sheet, row) fill="alert"
-        path d=(hasInk(sheet) ? rowLines(sheet, row, 0) : "") fill="none" stroke="ink" stroke-width=inkWidth(sheet) stroke-linecap="round" stroke-linejoin="round"
+        path d=(hasInk(sheet) ? rowLines(sheet, row, 0) : "")
+          fill="none"
+          stroke="ink"
+          stroke-width=inkWidth(sheet)
+          stroke-linecap="round"
+          stroke-linejoin="round"
         path d=(hasInk(sheet) ? rowDots(sheet, row, 0) : "") fill="ink"
-        path d=rowLedges(sheet, row, 0, edgeWidth(sheet)) fill="none" stroke="ink" stroke-width=edgeWidth(sheet) stroke-linecap="round"
+        path d=rowLedges(sheet, row, 0, edgeWidth(sheet))
+          fill="none"
+          stroke="ink"
+          stroke-width=edgeWidth(sheet)
+          stroke-linecap="round"
 
 component StitchNumbers(sheet: Sheet):
   view:
     box position="absolute" left=0 top=sheetTall(sheet) width=sheetWide(sheet) height=24:
       for column in range(sheet.columns).map(i => i + 1).filter(c => labelled(sheet.wide - 4, c)) key=column:
-        text `${column}` position="absolute" left=leftOf(sheet, column, 1) + sheet.wide / 2 - 14 top=6 width=28 text-align="center" font-size=12 color="ink.quiet" font-variant-numeric="tabular-nums"
+        text `${column}` position="absolute"
+          left=leftOf(sheet, column, 1) + sheet.wide / 2 - 14
+          top=6
+          width=28
+          text-align="center"
+          font-size=12
+          color="ink.quiet"
+          font-variant-numeric="tabular-nums"
 
 // 小さく見ている時は、5つごとか10ごとに出す
 fn labelStep(size: number) -> number = size >= 16 ? 1 : size >= 3 ? 5 : 10
@@ -72,4 +94,9 @@ component PrintedRowNumbers(sheet: Sheet):
   view:
     box position="absolute" left=sheetWide(sheet) top=0 width=40 height=sheetTall(sheet):
       for number in range(sheet.rows).map(i => i + 1).filter(n => labelled(sheet.tall, n)) key=number:
-        text `${number}` position="absolute" left=6 top=topOf(sheet, number) + sheet.tall / 2 - 8 font-size=12 color="ink" font-variant-numeric="tabular-nums"
+        text `${number}` position="absolute"
+          left=6
+          top=topOf(sheet, number) + sheet.tall / 2 - 8
+          font-size=12
+          color="ink"
+          font-variant-numeric="tabular-nums"

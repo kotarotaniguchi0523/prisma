@@ -45,7 +45,13 @@ component Export:
   action close:
     nav = back(nav)
   view:
-    Dialog(title="書き出し", done=(printer == "busy" ? "作っています" : `${nameOfForm(form)}にする`), off=(printer == "busy" || ready.isEmpty() || ready.length + unreadable.length < charts.length), on=print, close=close):
+    Dialog(
+      title="書き出し",
+      done=(printer == "busy" ? "作っています" : `${nameOfForm(form)}にする`),
+      off=(printer == "busy" || ready.isEmpty() || ready.length + unreadable.length < charts.length),
+      on=print,
+      close=close
+    ):
       row gap=8:
         Key(label="見ている図だけ", on=setAll(false), id="this", chosen=!all)
         Key(label="全部の図", on=setAll(true), id="all", chosen=all)
@@ -64,7 +70,14 @@ component Export:
         Problem(words=`注意のある段が${sum(wrong)}段あります。このまま書き出すこともできます。`)
       Quiet(words="A4 の紙に合わせます。1マスが4ミリより小さくなる大きい図は、何枚かに分けます。")
       for printed, i in ready key=i:
-        Paper(work=work, name=printed.name, fabric=printed.fabric, numbers=numbers, legend=legend, words=words)
+        Paper(
+          work=work,
+          name=printed.name,
+          fabric=printed.fabric,
+          numbers=numbers,
+          legend=legend,
+          words=words
+        )
 
 component Paper(work: Work, name: string, fabric: Fabric, numbers: bool, legend: bool, words: bool):
   derive sheet = sheetOf(fabric, work.ratio, min(0.6, zoomToFit(fabric, work.ratio, 480, 4000)))
@@ -90,7 +103,10 @@ component Paper(work: Work, name: string, fabric: Fabric, numbers: bool, legend:
           if fabric.rows.some(r => waiting(r) > 0):
             row gap=8 align-items="center":
               svg width=22 height=16:
-                path d="M1 1h20v14h-20zM1 15L21 1M1 8L11 1M11 15L21 8" fill="none" stroke="rule.strong" stroke-width=1
+                path d="M1 1h20v14h-20zM1 15L21 1M1 8L11 1M11 15L21 8"
+                  fill="none"
+                  stroke="rule.strong"
+                  stroke-width=1
               text "編まずに休ませる目" font-size=12 color="ink"
       if words:
         column gap=2 width="100%":

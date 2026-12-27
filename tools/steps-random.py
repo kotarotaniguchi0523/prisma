@@ -89,13 +89,13 @@ if len(sys.argv)>3:
         out.append(l)
         if 'tap' in l: out.append(f'  expect text "dump" == "{k}"'); k+=1
     open(d+'/app.test.contract','w').write('\n'.join(l for l in out if 'stuck' not in l)+'\n')
-    o=subprocess.run('timeout 100 exact test',shell=True,cwd=d,capture_output=True,text=True); o=o.stdout+o.stderr
+    o=subprocess.run(['exact','test'],cwd=d,capture_output=True,text=True,timeout=100); o=o.stdout+o.stderr
     taps=[l.strip() for l in t.split('\n') if 'tap' in l]; last=''
     for i,m in enumerate(re.findall(r'expected text "dump" to be "\d+", got Some\("(.*?)"\)',o)):
         if m!=last: print(taps[i],'\n    ',m)
         last=m
     sys.exit()
-o=subprocess.run('timeout 100 exact test',shell=True,cwd=d,capture_output=True,text=True); o=o.stdout+o.stderr
+o=subprocess.run(['exact','test'],cwd=d,capture_output=True,text=True,timeout=100); o=o.stdout+o.stderr
 print(re.findall(r'\d+ tests.*',o)[:1]); 
 if 'refused' in o: print(o[:1500])
 seen=set()

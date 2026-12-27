@@ -9,11 +9,13 @@ columns=$1; rows=$2; shift 2
 folder=$(mktemp -d); trap '(cd "$folder" && exact close) >/dev/null 2>&1 || true; cd /; rm -r "$folder"' EXIT
 cp -r "$here/app/chart" "$here/app/app.json" "$here/app/app.forma" "$folder"; cp -r "$here/app/modules" "$folder"; cd "$folder"
 # 小さい見本の確かめは、ここでは要らない。複数行の物は残る
-sed -i '/^assert .*[^[]$/d' chart/*.contract
+# macOS の sed でも動く書き方
+sed -i.bak '/^assert .*[^[]$/d' chart/*.contract; rm chart/*.bak
+milliseconds() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
 press() { exact press "$1" 2>&1 | grep -o 'refused because.*' | cut -c1-110 | sed "s/^/  $1: /" || true; }
 # 終わったと出るまで押し続ける
 repeat() {
-  local from=$(date +%s%N) count=0 over=0
+  local from=$(milliseconds) count=0 over=0
   while [ $count -lt 400 ]; do
     # アプリと同じに、進めるたびに数え、上限を超えたら少なくしてやり直す
     press again; refused=$(press "$1"); count=$((count + 1))
@@ -23,7 +25,7 @@ repeat() {
     press settle
     exact show --json 2>/dev/null | grep -q "→$1 done" && break
   done
-  echo "  $1: $count 回（やり直し $over 回）、$((($(date +%s%N) - from) / 1000000)) ms"
+  echo "  $1: $count 回（やり直し $over 回）、$(($(milliseconds) - from)) ms"
 }
 for edit in "$@"; do
 for kind in ${KINDS:-plain mix lace cross}; do
@@ -145,8 +147,8 @@ P
   for stroke in 横 縦 斜め 塗りつぶし; do
     press draw
     for tool in symbols dyes; do
-      from=$(date +%s%N); press $tool
-      echo "  ペン $stroke $tool: $((($(date +%s%N) - from) / 1000000)) ms、$(exact show --json 2>/dev/null | grep -o '→seen [0-9]*' | head -1)"
+      from=$(milliseconds); press $tool
+      echo "  ペン $stroke $tool: $(($(milliseconds) - from)) ms、$(exact show --json 2>/dev/null | grep -o '→seen [0-9]*' | head -1)"
     done
   done
   press ask; repeat edit; press take; press hand; repeat write; press put; press open; repeat read; press paper; repeat print

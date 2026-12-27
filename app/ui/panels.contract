@@ -17,7 +17,12 @@ component Panel(title: string):
   view:
     column min-height=panelTall() flex-shrink=0 box-sizing="border-box" padding="12px 24px" gap=10 background-color="panel" border-top-style="solid" border-top-width=1 border-top-color="rule" justify-content="center":
       if title != "":
-        text title role="heading" aria-level=2 testId="panel-title" font-size=15 font-weight=600 color="ink"
+        text title role="heading"
+          aria-level=2
+          testId="panel-title"
+          font-size=15
+          font-weight=600
+          color="ink"
       children
 
 component SymbolPanel(symbol: Symbol):
@@ -27,17 +32,36 @@ component SymbolPanel(symbol: Symbol):
         box width=88 height=64 box-sizing="border-box" border-radius="radius.key" background-color="paper" border-style="solid" border-width=1 border-color="rule" display="flex" align-items="center" justify-content="center":
           Glyph(symbol=symbol, size=(loopsUsed(symbol) > 3 ? 13 : loopsMade(symbol) > 1 ? 30 : 48))
         column gap=4:
-          text nameOf(symbol) role="heading" aria-level=2 font-size=17 font-weight=600 color="ink" testId="symbol-name"
-          Quiet(words=loopsUsed(symbol) == 0 ? "下の段の目を使わずに、目が増えます。" : loopsMade(symbol) == 0 ? "下の段の目を1目使い、上の段へは渡しません。" : `下の段の目を${loopsUsed(symbol)}目使い、${loopsMade(symbol)}目になります。`)
+          text nameOf(symbol) role="heading"
+            aria-level=2
+            font-size=17
+            font-weight=600
+            color="ink"
+            testId="symbol-name"
+          Quiet(
+            words=loopsUsed(symbol) == 0 ? "下の段の目を使わずに、目が増えます。" : loopsMade(symbol) == 0 ? "下の段の目を1目使い、上の段へは渡しません。" : `下の段の目を${loopsUsed(symbol)}目使い、${loopsMade(symbol)}目になります。`
+          )
           Quiet(words="ペンで、マスをなぞってください。")
 
 component YarnPanel(yarn: Yarn):
   view:
     Panel(title=""):
       row gap=20 align-items="center":
-        box width=88 height=64 box-sizing="border-box" border-radius="radius.key" background-color=tintOf(yarn.tint) border-style="solid" border-width=1 border-color="rule"
+        box width=88
+          height=64
+          box-sizing="border-box"
+          border-radius="radius.key"
+          background-color=tintOf(yarn.tint)
+          border-style="solid"
+          border-width=1
+          border-color="rule"
         column gap=4:
-          text yarn.name role="heading" aria-level=2 testId="yarn-name" font-size=17 font-weight=600 color="ink"
+          text yarn.name role="heading"
+            aria-level=2
+            testId="yarn-name"
+            font-size=17
+            font-weight=600
+            color="ink"
           Quiet(words="ペンで、マスをなぞってください。編み方は変わりません。")
 
 component SketchPanel(erasing: bool, pick: action(bool), clear: action(), blank: bool):
@@ -82,12 +106,24 @@ component BlockPanel(fabric: Fabric, block: Block, unplaced: string, go: action(
     // 横向きの iPad で、欄が高くならないように2行に収める
     Panel(title=""):
       row gap=8 align-items="center" flex-wrap="wrap":
-        text sizeOf(block) role="heading" aria-level=2 testId="panel-title" font-size=15 font-weight=600 color="ink" padding="0 8px 0 0" white-space="nowrap"
+        text sizeOf(block) role="heading"
+          aria-level=2
+          testId="panel-title"
+          font-size=15
+          font-weight=600
+          color="ink"
+          padding="0 8px 0 0"
+          white-space="nowrap"
         Key(label="移す", on=go(Doing.Placing(block, false)), id="block-move")
         Key(label="写す", on=go(Doing.Placing(block, true)), id="block-copy")
         Key(label="左右反転", on=flip, id="block-flip", off=(problem != ""))
         Key(label="表目に戻す", on=clear, id="block-clear")
-        Key(label="編まずに残す", on=rest, id="block-rest", off=(refusalOf(fabric, Edit.Rest(block)) != ""))
+        Key(
+          label="編まずに残す",
+          on=rest,
+          id="block-rest",
+          off=(refusalOf(fabric, Edit.Rest(block)) != "")
+        )
         if hasWaiting:
           Key(label="残した目も編む", on=unrest, id="block-unrest")
       row gap=8 align-items="center" flex-wrap="wrap":
@@ -121,7 +157,12 @@ component RowPanel(row: Row, number: number, top: number, insert: Edit, remove: 
   view:
     Panel(title=""):
       row gap=8 align-items="center":
-        text sentenceOf(row, number) flex=1 min-width=0 font-size=15 color="ink" line-height=1.5 testId="sentence"
+        text sentenceOf(row, number) flex=1
+          min-width=0
+          font-size=15
+          color="ink"
+          line-height=1.5
+          testId="sentence"
         Key(label="下の段", on=move(number - 1), id="row-below", off=number < 2)
         Key(label="上の段", on=move(number + 1), id="row-above", off=number >= top)
       row gap=8 align-items="center":
@@ -149,7 +190,11 @@ component ShapePanel(blank: bool, side: Side, stages: Stage[], drops: Drop[], ke
         row gap=8 align-items="center":
           Key(label="右端", on=pick(Side.Right), id="side-right", chosen=side == Side.Right)
           Key(label="左端", on=pick(Side.Left), id="side-left", chosen=side == Side.Left)
-          text (stages.isEmpty() ? "数字はまだありません" : stages.map(s => stepLabel(s.step)).join("、")) font-size=17 font-weight=600 color=(stages.isEmpty() ? "ink.quiet" : "chosen") flex=1 testId="steps"
+          text (stages.isEmpty() ? "数字はまだありません" : stages.map(s => stepLabel(s.step)).join("、")) font-size=17
+            font-weight=600
+            color=(stages.isEmpty() ? "ink.quiet" : "chosen")
+            flex=1
+            testId="steps"
           Key(label="1つ戻す", on=back, id="step-undo", off=blankBack)
           Key(label="飛ばす", on=skip, id="shape-skip")
           MainKey(label="この形に切る", on=decide, id="shape-decide", off=(problem != "" || blank))

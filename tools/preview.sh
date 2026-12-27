@@ -35,7 +35,8 @@ case $1 in
     swap screens/editor.contract ' aria-keyshortcuts=keys' ''
     swap screens/editor.contract ' aria-keyshortcuts="Mod+0"' ''
     # Linux 版は、動きを付けられない。色を付けたままにする
-    swap screens/editor.contract 'opacity=(screen.prefersReducedMotion ? 0.16 : 0) animation="fade-out 500ms ease-out"' 'opacity=0.16'
+    swap screens/editor.contract 'opacity=(screen.prefersReducedMotion ? 0.16 : 0)
+                        animation="fade-out 500ms ease-out"' 'opacity=0.16'
     swap screens/editor.contract 'keyframes fade-out:
   from, 60% opacity=0.16
   to opacity=0

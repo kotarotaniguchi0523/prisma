@@ -13,11 +13,26 @@ component Troubles:
     closeGaveUp: action()
   view:
     if gaveUp:
-      Trouble(words="この直しは、一度に計算できる量を超えたので、できませんでした。編み図は、直す前のままです。何回かに分けてやってみてください。", label="閉じる", on=closeGaveUp, id="gave-up")
+      Trouble(
+        words="この直しは、一度に計算できる量を超えたので、できませんでした。編み図は、直す前のままです。何回かに分けてやってみてください。",
+        label="閉じる",
+        on=closeGaveUp,
+        id="gave-up"
+      )
     if shelf == Shelf.Unreadable:
-      Trouble(words="前に作った作品を読めませんでした。作品のファイルは、そのまま残してあります。", label="もう一度読む", on=readAgain, id="shelf-again")
+      Trouble(
+        words="前に作った作品を読めませんでした。作品のファイルは、そのまま残してあります。",
+        label="もう一度読む",
+        on=readAgain,
+        id="shelf-again"
+      )
     if shelf == Shelf.NotSaved:
-      Trouble(words="直した所を保存できていません。iPad の空き容量を確かめてください。", label="もう一度保存する", on=saveAgain, id="shelf-again")
+      Trouble(
+        words="直した所を保存できていません。iPad の空き容量を確かめてください。",
+        label="もう一度保存する",
+        on=saveAgain,
+        id="shelf-again"
+      )
 
 component Trouble(words: string, label: string, on: action(), id: string):
   view:
