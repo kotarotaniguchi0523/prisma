@@ -23,3 +23,4 @@ for path in sorted(glob.glob(f"{root}/**/*.contract", recursive=True)):
     if result != text and "--fix" in sys.argv:
         open(path, "w").write(result)
 print(f"使っていない名前: {changed}")
+sys.exit(1 if changed and "--fix" not in sys.argv else 0)

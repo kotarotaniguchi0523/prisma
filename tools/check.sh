@@ -10,6 +10,6 @@ echo "exact check ios: 通った"
 for file in *.test.contract; do
   wanted="$(grep -c '^test ' "$file") tests, 0 failed"
   result=$(exact test "$file" 2>&1) || true
-  grep -qx "$wanted" <<< "$result" || { echo "$result"; echo "$file: 「$wanted」にならない"; exit 1; }
-  echo "$file: $wanted"
+  grep -qx "$wanted" <<< "$result" || { echo "$result"; echo "${file}: 「${wanted}」にならない"; exit 1; }
+  echo "${file}: ${wanted}"
 done

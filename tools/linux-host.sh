@@ -15,7 +15,7 @@ git -c core.quotePath=false ls-files | grep -vE '^(apps|docs|issues|llp|trials)/
 find "$sdk" -type l -delete
 # 自作の部品を組み立てる時の、クレートの版を固定する
 lock=$(mktemp -d); trap 'rm -r "$lock"' EXIT
-mkdir "$lock/src"; echo 'fn main() {}' > "$lock/src/main.rs"; cp Cargo.lock "$lock"
+mkdir "$lock/src"; echo 'fn main() {}' > "$lock/src/main.rs"; cp Cargo.lock rust-toolchain.toml "$lock"
 python3 - "$sdk/host/linux" > "$lock/Cargo.toml" <<'P'
 import re, sys
 source = open('cli/src/ops/linux/providers.rs').read()

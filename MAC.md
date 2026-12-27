@@ -23,6 +23,8 @@ rustup target add aarch64-apple-ios-sim
 exact setup --check    # ios ready と出る
 ```
 
+  Xcode があるのに `ios unavailable` と出たら、使う Xcode が選ばれていません。`sudo xcode-select -s /Applications/Xcode.app` で選びます。Xcode を初めて開く時の利用規約への同意は、Mac の持ち主が行います。
+
 - 点検の道具。[Homebrew](https://brew.sh) で入れる。画面に線を引く [AXe](https://github.com/cameroncooke/AXe) も使う
 
 ```sh
@@ -61,6 +63,7 @@ exact dev ios --sim "iPad Pro 13-inch (M4)"   # 名前は simctl の一覧にあ
 `exact dev` を使わずに開く時は、上でビルドした物を入れます。
 
 ```sh
+xcrun simctl boot <UDID>; open -a Simulator
 xcrun simctl install <UDID> .exact/build/ios/simulator/<出てきた名前>.app
 xcrun simctl launch <UDID> jp.tamat.tsukurime
 ```
