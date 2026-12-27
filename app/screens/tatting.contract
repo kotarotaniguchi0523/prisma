@@ -1,23 +1,22 @@
-use { Plane, Point, pointsIn, isTap } from "../chart/line.contract"
-use { Work, nextYarn } from "../chart/work.contract"
+use { Plane, Point, pointsIn, isTap, scaled } from "../chart/line.contract"
+use { Work } from "../chart/work.contract"
 use { Page } from "../chart/board.contract"
 use { Figure } from "../chart/figure.contract"
 use { PicotSize, Tatting, lapAt, lapOf, outerLap, partsOf, foldIn } from "../tatting/lace.contract"
-use { LaceChoice, knotsOf, laceBodies, lineNear, partNear, partsWithin, copyOf } from "../tatting/touch.contract"
+use { LaceChoice, knotsOf, laceBodies, lineNear, partNear, partsWithin, placedOf, soleId } from "../tatting/touch.contract"
 use { counted, dyedPart, reordered, swappedKind, turnedOver, withFold, withNextLap, withoutParts } from "../tatting/edit.contract"
 use { LacePlan, Reach, gripsOf, inkOfParts, laceGhost, lacePlanOf, lacePlanned, lacePull, laceRubbed, laceSpan, rubbedOff, rubbedParts } from "../tatting/preview.contract"
-use { fitLace, laceInk, laceSheetOf, offPaper } from "../tatting/draw.contract"
+use { laceInk, laceSheetOf, offPaper } from "../tatting/draw.contract"
 use { lacePlanWords, noticedParts } from "../tatting/words.contract"
 use { firstRing } from "../tatting/samples.contract"
-use { Viewing } from "../ui/doing.contract"
+use { Viewing, wholeToggled, zoomedBy } from "../ui/doing.contract"
 use { Dock, SketchRow, YarnRow } from "../ui/palette.contract"
-use { FoldStepper, HookInk, hookWidth } from "../ui/hook.contract"
+use { FoldStepper, HookInk, hookWidth, FoldLines, Lasso, Traced } from "../ui/hook.contract"
 use { LaceBubble, LaceCounts, LacePaper, PicotRow, RingPicots } from "../ui/lace.contract"
 use { Divider, IconKey, Pill } from "../ui/controls.contract"
-use { Handle, NoticeKey, OverPlane, PenPlace, PlaneDesk, Screen, TopPills, ZoomKeys, aroundBottom, aroundTop, aroundWide, numbersIn } from "../ui/frame.contract"
+use { Handle, NoticeKey, OverPlane, PenPlace, PlaneDesk, Screen, TopPills, ZoomKeys, numbersIn, screenZoom, spareOver, isEndless, putsAway } from "../ui/frame.contract"
 use { Icon } from "../ui/icons.contract"
 use { Troubles } from "../ui/shelf.contract"
-use { lassoOf } from "./crochet.contract"
 
 // タティングの編集画面。画面の形は、棒針とかぎ針と同じ。引いた線が、そのままリングとチェインになり、線に触れるとピコが付く
 
@@ -26,7 +25,7 @@ enum LaceDoing = Lining | LaceRubbing | LaceEnclosing | LaceChosen(choice: LaceC
 
 // いま線をなぞったら、どうなるか。見本を出す時も、離した時も、ここで決める
 fn laceLinePlan(work: Tatting, reach: Reach, sheet: Plane, doing: LaceDoing, size: PicotSize, line: Point[]) -> LacePlan = line.isEmpty() ? LacePlan.Nothing : match doing {
-  case LaceChosen(choice) => lacePull(work, reach, sheet, choice, line) ?? lacePlanOf(work, reach, sheet, size, line, choice.ids.length == 1 ? choice.ids.at(0) ?? 0 : 0),
+  case LaceChosen(choice) => lacePull(work, reach, sheet, choice, line) ?? lacePlanOf(work, reach, sheet, size, line, soleId(choice)),
   case Lining => lacePlanOf(work, reach, sheet, size, line, 0),
   case _ => LacePlan.Nothing,
 }
@@ -56,10 +55,11 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
 
   resource screen = exactViewport() as shape Screen
 
-  derive whole = max(0.05, fitLace(lace, screen.width - aroundWide() - 24, screen.height - aroundTop() - aroundBottom() - 8))
+  derive full = laceSheetOf(lace, 1)
+  derive whole = screenZoom(full, screen)
   derive zoom = viewing.zoom ?? max(0.5, min(1.4, whole))
-  derive sheet = laceSheetOf(lace, zoom)
-  derive spare = max(0, (screen.height - aroundTop() - aroundBottom() - sheet.tall) / 2)
+  derive sheet = scaled(full, zoom)
+  derive spare = spareOver(sheet, screen)
   // なぞっている間に何度も使う。図が変わった時だけ求め直す
   derive reach = Reach(knots=knotsOf(lace), bodies=laceBodies(lace))
   derive noticed = noticedParts(lace)
@@ -69,6 +69,9 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
   derive isRubbing = doing == LaceDoing.LaceRubbing
   derive dyeing = match doing { case LaceDyeing(yarn) => yarn, case _ => 0 }
   derive isBoxing = isEnclosing || isHolding && dyeing == 0 && !isRubbing
+  // ペンが動くたびに変わる。下の「ここだけで描き直す」所と、左上の言葉でだけ使う
+  derive trail = pointsIn(stroke)
+  derive plan = isBoxing ? LacePlan.Nothing : laceLinePlan(lace, reach, sheet, doing, size, trail)
   derive blank = partsOf(lace).isEmpty() && !undoable && page.sketch == ""
   // 模様の数を変える周。選んだ物のある周か、いちばん外
   derive lap = chosen.map(c => lapOf(lace, c.ids.at(0) ?? 0)).at(0) ?? outerLap(lace)
@@ -93,10 +96,10 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
     step(1)
   action zoomBy(scale: number):
     summoned = []
-    putViewing(viewing with { zoom: some(max(min(0.4, whole), min(4, round(zoom * scale * 100) / 100))) })
+    putViewing(zoomedBy(viewing, whole, zoom, scale))
   action showWhole:
     summoned = []
-    putViewing(viewing with { zoom: viewing.zoom == none && whole < zoom ? some(whole) : none })
+    putViewing(wholeToggled(viewing, whole, zoom))
   action toggleFold:
     choosesFold = !choosesFold
   action setFold(count: number):
@@ -110,8 +113,6 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
   action pickYarn(yarn: number):
     setYarn(yarn)
     start(LaceDoing.LaceDyeing(yarn))
-  action addYarn:
-    putWork(work with { yarns: work.yarns.concat(nextYarn(work.yarns)) })
   action sketched(drawing: string):
     putPage(page with { sketch: drawing })
 
@@ -121,21 +122,18 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
     else:
       drawLine("", false)
       summoned = summoned.isEmpty() ? numbersIn(point) : []
-  action hovered(point: string):
-    drawLine(isSketching ? "" : point, false)
-  action tracing(points: string):
-    drawLine(points, true)
-  action cancelled:
-    drawLine("", false)
-  action traced(points: string):
-    let line = points.length > 36000 ? [] : pointsIn(points)
-    drawLine("", false)
+  action dismiss:
     summoned = []
-    if points.length > 36000:
+  action traced(points: string):
+    let drawn = isEndless(points) ? [] : pointsIn(points)
+    let isPutAway = putsAway(summoned, drawn)
+    drawLine("", false)
+    dismiss()
+    if isEndless(points):
       stopStroke()
     else:
-      if !line.isEmpty():
-        passLine(line)
+      if !drawn.isEmpty() && !isPutAway:
+        passLine(drawn)
   action passLine(line: Point[]):
     if isBoxing:
       enclose((isTap(line) ? partNear(lace, reach.bodies, offPaper(sheet, line.at(0) ?? Point(x=0, y=0))) : partsWithin(lace, reach.bodies, line.map(p => offPaper(sheet, p)))).at(0))
@@ -148,7 +146,7 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
             case none
               summoned = []
         case LaceDyeing(yarn)
-          match lineNear(lace, reach.bodies, offPaper(sheet, line.at(0) ?? Point(x=0, y=0)), 1.5).at(0):
+          match lineNear(reach.bodies, offPaper(sheet, line.at(0) ?? Point(x=0, y=0)), 1.5).at(0):
             case some(on)
               put(dyedPart(lace, on.part, yarn))
             case none
@@ -191,10 +189,7 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
         sketching=isSketching,
         erasing=erasing,
         sketch=page.sketch,
-        hovered=hovered,
-        tracing=tracing,
         traced=traced,
-        cancelled=cancelled,
         summon=summon,
         sketched=sketched,
         zoomed=zoomBy,
@@ -216,42 +211,23 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
             )
         LacePaper(work=lace, sheet=sheet, yarns=work.yarns)
         LaceCounts(work=lace, sheet=sheet, chosen=chosen)
-        svg style=OverPlane(sheet):
-          path d=(choosesFold && sheet.isRound ? sectors(sheet, foldIn(lace, lap)) : "")
-            fill="none"
-            stroke="chosen"
-            stroke-width=1.5
-            stroke-dasharray="4 6"
+        FoldLines(sheet=sheet, fold=(choosesFold && sheet.isRound ? foldIn(lace, lap) : 0))
         // ペンが動くたびに変わる。ここだけで描き直す
         box style=OverPlane(sheet) pointer-events="none":
-          for line in [pointsIn(stroke)] key=0:
-            svg style=OverPlane(sheet):
-              path d=(isBoxing ? lassoOf(line) : "")
-                fill="chosen"
-                fill-opacity=0.12
-                stroke="chosen"
-                stroke-width=2
-            if isRubbing:
-              for rubbed in laceRubbed(lace, reach, sheet, line) key=0:
-                HookInk(
-                  ghost=inkOfParts(sheet, lace, rubbedParts(lace, rubbed)),
-                  wide=sheet.wide,
-                  tall=sheet.tall,
-                  color="alert",
-                  width=hookWidth(sheet) * 2
-                )
-            for plan in [isBoxing ? LacePlan.Nothing : laceLinePlan(lace, reach, sheet, doing, size, line)] key=0:
-              HookInk(
-                ghost=laceGhost(sheet, lace, size, plan),
-                wide=sheet.wide,
-                tall=sheet.tall,
-                color="chosen",
-                width=hookWidth(sheet) * 2
+          Lasso(sheet=sheet, line=(isBoxing ? trail : []))
+          if isRubbing:
+            for rubbed in laceRubbed(lace, reach, sheet, trail) key=0:
+              Traced(
+                ghost=inkOfParts(sheet, lace, rubbedParts(lace, rubbed)),
+                sheet=sheet,
+                color="alert",
+                thick=2
               )
+          Traced(ghost=laceGhost(sheet, lace, size, plan), sheet=sheet, color="chosen", thick=2)
         if blank && stroke == "":
           FirstRing(sheet=sheet)
       box position="absolute" left=16 top=76 pointer-events="none":
-        for words in [stroke == "" || isBoxing ? "" : lacePlanWords(laceLinePlan(lace, reach, sheet, doing, size, pointsIn(stroke)), size)].filter(w => w != "") key=0:
+        for words in [lacePlanWords(plan, size)].filter(w => w != "") key=0:
           PenPlace(words=words)
       TopPills(show=show, undo=undo, redo=redo, undoable=undoable, redoable=redoable):
         if !noticed.isEmpty():
@@ -299,16 +275,13 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
           IconKey(name="糸の色", say="糸の色", on=pickYarn(lastYarn), id="tool-yarns")
           IconKey(name="下書き", say="下書き", on=start(LaceDoing.LaceSketching), id="tool-sketch")
         if dyeing > 0:
-          YarnRow(yarns=work.yarns, yarn=dyeing, on=pickYarn, add=addYarn)
+          YarnRow(yarns=work.yarns, yarn=dyeing, on=pickYarn)
         if isSketching:
           SketchRow(erasing=erasing, pick=setErasing, clear=sketched(""), blank=page.sketch == "")
         if !summoned.isEmpty():
           IconKey(name="閉じる", say="閉じる", on=start(doing), id="ring-close")
       box position="absolute" left=0 right=0 top=72 z-index=4:
         Troubles()
-
-// 1周を模様の数で分ける線
-fn sectors(sheet: Plane, fold: number) -> string = range(fold).map(n => 2 * 3.14159265 * n / fold).map(a => `M${sheet.centerX} ${sheet.centerY}L${sheet.centerX - sin(a) * (sheet.centerX - 8)} ${sheet.centerY - cos(a) * (sheet.centerY - 8)}`).join("")
 
 component ChosenLace(work: Tatting, sheet: Plane, spare: number, choice: LaceChoice, put: action(Tatting), pickRun: action(number), leave: action()):
   derive id = choice.ids.at(0) ?? 0
@@ -324,15 +297,13 @@ component ChosenLace(work: Tatting, sheet: Plane, spare: number, choice: LaceCho
     put(withoutParts(work, choice.ids))
     leave()
   view:
-    for one in partsOf(work).filter(p => choice.ids.includes(p.id)) key=one.id:
-      box style=OverPlane(sheet) pointer-events="none":
-        HookInk(
-          ghost=laceInk(sheet, work, one, [copyOf(work, choice, one.id)]),
-          wide=sheet.wide,
-          tall=sheet.tall,
-          color="chosen",
-          width=hookWidth(sheet) * 2.2
-        )
+    for one in placedOf(work, choice) key=one.part.id:
+      Traced(
+        ghost=laceInk(sheet, work, one.part, [one.copy]),
+        sheet=sheet,
+        color="chosen",
+        thick=2.2
+      )
     for grip in gripsOf(sheet, work, choice) key=`${grip.at.x} ${grip.at.y}`:
       // Handle は、右下の角を x と y に合わせて置く
       Handle(x=grip.at.x + 10, y=grip.at.y + 10)

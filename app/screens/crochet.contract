@@ -1,22 +1,22 @@
 use { Figure } from "../chart/figure.contract"
-use { Plane, Point, isOver, isTap, pointsIn, Ghost } from "../chart/line.contract"
+use { Plane, Point, isOver, isTap, pointsIn } from "../chart/line.contract"
 use { Area } from "../chart/draw.contract"
 use { Base, Into, HookTool, plain, hookName, hookOf } from "../crochet/symbol.contract"
 use { Counts, Crochet, Ending, HookRow, rowAt } from "../crochet/fabric.contract"
-use { pointAt, hookSheetOf, fitHook } from "../crochet/draw.contract"
+use { pointAt, hookSheetOf } from "../crochet/draw.contract"
 use { dyed, erased, hookedInto, inserted, removed, restarted, swapped, withCounts, withEnding, chained, loopCount } from "../crochet/edit.contract"
 use { Choice, spotNear, stitchNear, stitchesIn } from "../crochet/touch.contract"
 use { Plan, chosenInk, ghostOf, gripOf, planOf, planWords, planned, pullOf, rubbedIn, spanOf, spotsOf, belowOf, standsOf } from "../crochet/preview.contract"
 use { hookNotices, hookNoticesAt, hookNoticeWords, hooksUsed } from "../crochet/words.contract"
-use { Chart, Work, nextYarn } from "../chart/work.contract"
+use { Chart, Work } from "../chart/work.contract"
 use { Page } from "../chart/board.contract"
-use { Viewing } from "../ui/doing.contract"
+use { Viewing, wholeToggled, zoomedBy } from "../ui/doing.contract"
 use { labelStep, labelled } from "../ui/chart.contract"
 
 use { Dock, SketchRow, YarnRow } from "../ui/palette.contract"
-use { AllTools, HookPaper, HookRowBubble, OverPlane, RingTools, StitchBubble, ToolRow, hookWidth, toolsAtHand, FoldStepper, HookInk } from "../ui/hook.contract"
+use { AllTools, HookPaper, HookRowBubble, OverPlane, RingTools, StitchBubble, ToolRow, hookWidth, toolsAtHand, FoldStepper, HookInk, FoldLines, Lasso, Traced } from "../ui/hook.contract"
 use { Divider, IconKey, Pill, Pressable } from "../ui/controls.contract"
-use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, aroundBottom, aroundTop, aroundWide, numbersIn, PenPlace, PlaneDesk } from "../ui/frame.contract"
+use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, numbersIn, PenPlace, PlaneDesk, screenZoom, spareOver, isEndless, putsAway } from "../ui/frame.contract"
 use { Icon } from "../ui/icons.contract"
 use { Troubles } from "../ui/shelf.contract"
 
@@ -25,7 +25,6 @@ use { Troubles } from "../ui/shelf.contract"
 // いま何をしているか。app-state/tools-crochet.sou の「かぎ針の画面」にあたる。row は段の名札
 enum HookDoing = Hooking | Rubbing | Enclosing | Chosen(choice: Choice) | RowSeen(row: number) | Dyeing(yarn: number) | Sketching
 
-fn hookZoom(work: Crochet, screen: Screen) -> number = max(0.05, fitHook(work, screen.width - aroundWide() - 24, screen.height - aroundTop() - aroundBottom() - 8))
 // いま線をなぞったら、どうなるか。見本を出す時も、離した時も、ここで決める
 fn linePlan(work: Crochet, sheet: Plane, doing: HookDoing, tool: HookTool, points: Point[]) -> Plan = points.isEmpty() ? Plan.Nothing : match doing {
   case Chosen(choice) => chosenPlan(work, sheet, choice, tool, points, pullOf(work, sheet, choice, points)),
@@ -65,12 +64,11 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
 
   resource screen = exactViewport() as shape Screen
 
-  derive whole = hookZoom(fabric, screen)
+  derive whole = screenZoom(hookSheetOf(fabric, 1), screen)
   // 小さい図は、ペンで1目ずつ触れられる大きさで開く。育って画面に入らなくなるまでは、大きさを変えない
   derive zoom = viewing.zoom ?? max(0.5, min(1.6, whole))
   derive sheet = hookSheetOf(fabric, zoom)
-  // 小さい図は画面の真ん中に置くので、上にも場所が空く
-  derive spare = max(0, (screen.height - aroundTop() - aroundBottom() - sheet.tall) / 2)
+  derive spare = spareOver(sheet, screen)
   derive noticed = hookNotices(fabric)
   derive isSketching = doing == HookDoing.Sketching
   derive isEnclosing = doing == HookDoing.Enclosing
@@ -105,10 +103,10 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
     step(1)
   action zoomBy(scale: number):
     dismiss()
-    putViewing(viewing with { zoom: some(max(min(0.4, whole), min(4, round(zoom * scale * 100) / 100))) })
+    putViewing(zoomedBy(viewing, whole, zoom, scale))
   action showWhole:
     dismiss()
-    putViewing(viewing with { zoom: viewing.zoom == none && whole < zoom ? some(whole) : none })
+    putViewing(wholeToggled(viewing, whole, zoom))
   action toggle:
     let next = !isOpen
     dismiss()
@@ -130,8 +128,6 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
   action pickYarn(chosen: number):
     setYarn(chosen)
     start(HookDoing.Dyeing(chosen))
-  action addYarn:
-    putWork(work with { yarns: work.yarns.concat(nextYarn(work.yarns)) })
   action sketched(drawing: string):
     putPage(page with { sketch: drawing })
 
@@ -141,23 +137,16 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
     else:
       drawLine("", false)
       summoned = summoned.isEmpty() ? numbersIn(point) : []
-  action hovered(point: string):
-    drawLine(isSketching ? "" : point, false)
-  action tracing(points: string):
-    drawLine(points, true)
-  action cancelled:
-    drawLine("", false)
   action traced(points: string):
-    let line = points.length > 36000 ? [] : pointsIn(points)
-    // ペン先の道具を出している時に軽く触れたら、しまうだけにする
-    let isPutAway = isTap(line) && !summoned.isEmpty()
+    let drawn = isEndless(points) ? [] : pointsIn(points)
+    let isPutAway = putsAway(summoned, drawn)
     drawLine("", false)
     dismiss()
-    if points.length > 36000:
+    if isEndless(points):
       stopStroke()
     else:
-      if !line.isEmpty() && !isPutAway:
-        passLine(line)
+      if !drawn.isEmpty() && !isPutAway:
+        passLine(drawn)
   action passLine(line: Point[]):
     if isBoxing:
       enclose((isTap(line) ? line.slice(0, 1).map(p => stitchNear(fabric, sheet, p)).flat() : stitchesIn(fabric, sheet, line)).at(0))
@@ -215,10 +204,7 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
         sketching=isSketching,
         erasing=erasing,
         sketch=page.sketch,
-        hovered=hovered,
-        tracing=tracing,
         traced=traced,
-        cancelled=cancelled,
         summon=summon,
         sketched=sketched,
         zoomed=zoomBy,
@@ -253,21 +239,11 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
             case _
               box
         HookPaper(work=fabric, sheet=sheet, yarns=work.yarns)
-        svg style=OverPlane(sheet):
-          path d=(choosesFold ? spokes(fabric, sheet) : "")
-            fill="none"
-            stroke="chosen"
-            stroke-width=1.5
-            stroke-dasharray="4 6"
+        FoldLines(sheet=sheet, fold=(choosesFold ? fabric.fold : 0))
         // ペンが動くたびに変わる。ここだけで描き直す
         box style=OverPlane(sheet):
           for line in [pointsIn(stroke)] key=0:
-            svg style=OverPlane(sheet):
-              path d=(isBoxing ? lassoOf(line) : "")
-                fill="chosen"
-                fill-opacity=0.12
-                stroke="chosen"
-                stroke-width=2
+            Lasso(sheet=sheet, line=(isBoxing ? line : []))
             if isRubbing:
               for rubbed in rubbedIn(fabric, sheet, line) key=0:
                 Traced(ghost=chosenInk(fabric, sheet, rubbed), sheet=sheet, color="alert")
@@ -325,7 +301,7 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
           )
           Divider()
         if dyeing > 0:
-          YarnRow(yarns=work.yarns, yarn=dyeing, on=pickYarn, add=addYarn)
+          YarnRow(yarns=work.yarns, yarn=dyeing, on=pickYarn)
         if isSketching:
           SketchRow(erasing=erasing, pick=setErasing, clear=sketched(""), blank=page.sketch == "")
         if dyeing == 0 && !isSketching:
@@ -351,26 +327,10 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
       box position="absolute" left=0 right=0 top=72 z-index=4:
         Troubles()
 
-// 目の線を、上から色で重ねる
-component Traced(ghost: Ghost, sheet: Plane, color: string):
-  view:
-    box style=OverPlane(sheet) pointer-events="none":
-      HookInk(
-        ghost=ghost,
-        wide=sheet.wide,
-        tall=sheet.tall,
-        color=color,
-        width=hookWidth(sheet) * 1.8
-      )
-
-fn lassoOf(line: Point[]) -> string = line.length < 2 ? "" : `M${line.map(p => `${p.x} ${p.y}`).join("L")}Z`
 fn placeWords(work: Crochet, sheet: Plane, doing: HookDoing, tool: HookTool, line: Point[], boxing: bool) -> string = line.isEmpty() || boxing ? "" : planWords(linePlan(work, sheet, doing, tool, line))
 
 fn indexOfRow(work: Crochet, id: number) -> number = work.rows.map(r => r.id).indexOf(id)
 fn seenRow(work: Crochet, doing: HookDoing) -> number = match doing { case RowSeen(id) => indexOfRow(work, id), case _ => -1 }
-// 1周を模様の数で分ける線
-fn spokes(work: Crochet, sheet: Plane) -> string = range(work.fold).map(n => pointAt(sheet, n / work.fold, sheet.centerX / sheet.unit - 0.4)).map(p => `M${sheet.centerX} ${sheet.centerY}L${p.x} ${p.y}`).join("")
-
 component ChosenStitches(work: Crochet, sheet: Plane, spare: number, choice: Choice, put: action(Crochet), leave: action()):
   derive span = spanOf(work, sheet, choice)
   action erase:

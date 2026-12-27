@@ -1,7 +1,7 @@
-use { Area } from "../chart/draw.contract"
-use { Point, apart, heading, isWithin, thinned, boundsOf, isOver } from "../chart/line.contract"
+use { totalsBefore } from "../chart/fabric.contract"
+use { Point, apart, heading, isWithin, thinned, boundsOf, isOver, grown } from "../chart/line.contract"
 use { Knot, knotNear, knotsIn, onLine } from "./touch.contract"
-use { Lap, Link, Part, PicotSize, Tatting, ending, isClosed, lapAt, lapOf, origin, outerLap, partOf, partsOf, seated, shiftOf, shifted, tipOf, unshifted, guessed, Shift, wayRound } from "./lace.contract"
+use { Lap, Link, Part, PicotSize, Tatting, ending, isClosed, lapAt, lapOf, origin, outerLap, partOf, partsOf, seated, shiftOf, shifted, tipOf, unshifted, guessed, Shift, wayRound, trailOf } from "./lace.contract"
 
 // タティングの図の直し。domain/tatting/laps.sou と edit.sou を写したもの。1つの模様を直すと、周の全部が変わる
 
@@ -35,8 +35,9 @@ fn chainFrom(points: Point[], start: Point, end: Point) -> Part:
   // 端が吸い付いた分だけ、真ん中も動かす
   partFrom(false, start, Point(x=half.x + (start.x - first.x + end.x - last.x) / 2, y=half.y + (start.y - first.y + end.y - last.y) / 2), end, 0)
 fn halfway(points: Point[]) -> Point:
-  let half = lengthOf(points) / 2
-  points.find((p, i) => lengthOf(points.slice(0, i + 1)) >= half) ?? origin()
+  let walked = totalsBefore(points.map((p, i) => i == 0 ? 0 : apart(p, points.at(i - 1) ?? p)).slice(1).concat([0]))
+  let half = (walked.at(-1) ?? 0) / 2
+  points.find((p, i) => (walked.at(i) ?? 0) >= half) ?? origin()
 
 // 引いた線の答え。部品 part を足し、links でつなぐ。lap は入る周で、周の数と同じなら新しい周
 type Drawing = { part: Part, links: Link[], lap: number, after: number }
@@ -84,10 +85,10 @@ fn lapFor(work: Tatting, after: number) -> number = after > 0 ? lapOf(work, afte
 fn reachedPicot(part: Part, knots: Knot[]) -> Part:
   let line = seated(part)
   let box = boundsOf(line.trail)
-  let near = knots.filter(k => k.isPicot && isOver(Area(left=box.left - 0.8, top=box.top - 0.8, wide=box.wide + 1.6, tall=box.tall + 1.6), k.at)).map(k => onLine(line, 0, k.at))
+  let near = knots.filter(k => k.isPicot && isOver(grown(box, 0.8), k.at)).map(k => onLine(line, 0, k.at))
   sortBy(near, o => o.away).slice(0, 1).filter(o => o.away < 0.8 && o.share > 0.08 && o.share < 0.92).map(o => pickedPart(line, 0, o.share, PicotSize.Small)).at(0) ?? part
 // 結び目1つは、ほぼ長さ1
-fn lengthInStitches(shape: Part) -> number = max(2, round(lengthOf(seated(shape).trail)))
+fn lengthInStitches(shape: Part) -> number = max(2, round(lengthOf(trailOf(shape))))
 // 同じ種類の、すぐ前に描いた物と同じ目数とピコで始める
 fn alikeOf(work: Tatting, shape: Part) -> Part = match partsOf(work).filter(p => p.isRing == shape.isRing && p.isMiddle == shape.isMiddle).at(-1) {
   case some(before) => (before.picots.isEmpty() && before.counts.every(c => c <= 0) ? shape : shape with { counts: before.counts, picots: before.picots }) with { yarn: before.yarn },
@@ -221,7 +222,8 @@ fn slidParts(work: Tatting, ids: number[], by: Point) -> Tatting:
 fn nudged(part: Part, by: Point) -> Part = part with { start: plus(part.start, by), middle: plus(part.middle, by), end: plus(part.end, by) }
 fn plus(a: Point, b: Point) -> Point = Point(x=a.x + b.x, y=a.y + b.y)
 // 動いた物の端に付いていたチェインの端を、付いたままにする
-fn followed(before: Tatting, after: Tatting, ids: number[]) -> Tatting = after with { laps: after.laps.map((l, i) => l with { parts: l.parts.map(p => ids.includes(p.id) || p.isRing ? p : followedChain(p, endsMoved(before, after, i, ids))) }) }
+fn followed(before: Tatting, after: Tatting, ids: number[]) -> Tatting = after with { laps: after.laps.map((l, i) => followedLap(l, endsMoved(before, after, i, ids), ids)) }
+fn followedLap(lap: Lap, ends: Moved[], ids: number[]) -> Lap = ends.isEmpty() ? lap : lap with { parts: lap.parts.map(p => ids.includes(p.id) || p.isRing ? p : followedChain(p, ends)) }
 type Moved = { from: Point, to: Point }
 fn endsMoved(before: Tatting, after: Tatting, lap: number, ids: number[]) -> Moved[]:
   let was = lapAt(before, lap)

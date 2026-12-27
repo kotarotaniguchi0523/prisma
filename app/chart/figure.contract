@@ -7,7 +7,7 @@ use { Tatting, partsOf } from "../tatting/lace.contract"
 use { laceFrame, laceHead, laceLineCount, laceLines, laceRead } from "../tatting/saved.contract"
 use { allCopies, laceInk, trimmedLace } from "../tatting/draw.contract"
 use { laceSentences } from "../tatting/words.contract"
-use { Ghost, Plane } from "./line.contract"
+use { Ghost, Plane, fitPlane } from "./line.contract"
 
 // マス目のない図（かぎ針、タティング）の中身。開く、写す、書き出すを、編み方によらず同じ手順で進めるために、違う所をここに集める。
 // かぎ針は段を、タティングはリングかチェインを、1つの部分として、順に描いて順に残す
@@ -33,9 +33,7 @@ fn skippedFigure(figure: Figure) -> Figure = match figure { case Hook(work) => F
 // === 描く ===
 
 fn planeOf(figure: Figure, zoom: number) -> Plane = match figure { case Hook(work) => hookSheetOf(work, zoom), case Tat(work) => trimmedLace(work, zoom) }
-fn fitFigure(figure: Figure, width: number, height: number) -> number:
-  let whole = planeOf(figure, 1)
-  min(width / whole.wide, height / whole.tall)
+fn fitFigure(figure: Figure, width: number, height: number) -> number = fitPlane(planeOf(figure, 1), width, height)
 fn pieceInk(figure: Figure, sheet: Plane, i: number) -> Ghost = match figure {
   case Hook(work) => Ghost(ink=hookInkOf(sheet, work, i), dots=hookDotsOf(sheet, work, i)),
   case Tat(work) => partsOf(work).slice(i, i + 1).map(p => laceInk(sheet, work, p, allCopies(work, p.id))).at(0) ?? Ghost(ink="", dots=""),

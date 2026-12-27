@@ -1,3 +1,4 @@
+use { pi } from "../chart/line.contract"
 use { Base, Into, HookSymbol, chain, heightOf, isChain, isRing, loopsMade, plain, HookTool } from "./symbol.contract"
 use { totalsBefore } from "../chart/fabric.contract"
 
@@ -63,7 +64,6 @@ fn crochetOf(isRound: bool, fold: number, rows: HookRow[], nextId: number) -> Cr
 // 円は糸のわから、平らな図は鎖の作り目から始める
 fn roundOf(fold: number) -> Crochet = crochetOf(true, fold, [startedWith(plain(Base.Ring) with { count: 0 }, true)], 2)
 fn flatOf(chains: number) -> Crochet = crochetOf(false, 1, [startedWith(chain(chains), false)], 2)
-fn pi() -> number = 3.141592653589793
 
 // 次に編む段。往復編みでは、表裏と進む向きが入れ替わる
 fn above(row: HookRow, id: number) -> HookRow = turnedIn(row) with { id: id, stitches: [], loops: [], base: row.top, top: row.top + 1, kinds: [], notices: [] }

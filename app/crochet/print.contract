@@ -3,7 +3,7 @@ use { HookTool, hookName, isChain } from "./symbol.contract"
 use { Crochet, HookRow } from "./fabric.contract"
 use { hookGlyph } from "./preview.contract"
 use { hooksUsed } from "./words.contract"
-use { chartTop, drawnLines, isNumbered, Pane } from "../chart/paper.contract"
+use { chartTop, isNumbered, Pane, legendLine } from "../chart/paper.contract"
 
 // 紙に書き出す時の、かぎ針の段の数字と凡例。指図の書き方は chart/paper.contract
 
@@ -18,7 +18,4 @@ fn numberOf(sheet: Plane, row: HookRow, i: number, pane: Pane, right: number, is
 
 // 凡例。すくう所が違う物は、別の記号として並べる
 fn legendName(tool: HookTool) -> string = isChain(tool.symbol) ? "鎖編み" : hookName(tool)
-fn hookLegend(work: Crochet) -> string[][] = hooksUsed(work).map(t => legendItem(t))
-fn legendItem(tool: HookTool) -> string[]:
-  let glyph = hookGlyph(tool, 40, 18)
-  drawnLines([`line\t#1b2024\t0.7\t${glyph.ink}`, `fill\t#1b2024\t${glyph.dots}`]).concat([`text\tstart\t9\t46\t12\t${legendName(tool)}`])
+fn hookLegend(work: Crochet) -> string[][] = hooksUsed(work).map(t => legendLine(hookGlyph(t, 40, 18), legendName(t)))

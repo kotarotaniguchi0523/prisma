@@ -14,6 +14,13 @@ fn boundsOf(points: Point[]) -> Area:
   let xs = sortBy(points.map(p => p.x), n => n)
   let ys = sortBy(points.map(p => p.y), n => n)
   Area(left=xs.at(0) ?? 0, top=ys.at(0) ?? 0, wide=(xs.at(-1) ?? 0) - (xs.at(0) ?? 0), tall=(ys.at(-1) ?? 0) - (ys.at(0) ?? 0))
+// 図の中身を変えずに、大きさだけを変えた紙
+fn scaled(sheet: Plane, by: number) -> Plane = sheet with { unit: sheet.unit * by, wide: sheet.wide * by, tall: sheet.tall * by, centerX: sheet.centerX * by, centerY: sheet.centerY * by }
+fn pi() -> number = 3.141592653589793
+// 幅と高さに収まる大きさ。whole は、100%の時の紙
+fn fitPlane(whole: Plane, width: number, height: number) -> number = min(width / whole.wide, height / whole.tall)
+// まわりに by だけ広げた四角
+fn grown(area: Area, by: number) -> Area = Area(left=area.left - by, top=area.top - by, wide=area.wide + by * 2, tall=area.tall + by * 2)
 fn isOver(area: Area, p: Point) -> bool = p.x >= area.left && p.x <= area.left + area.wide && p.y >= area.top && p.y <= area.top + area.tall
 // ペンの線。「x,y x,y」と点を並べた文字を読む
 fn pointsIn(line: string) -> Point[] = line == "" ? [] : line.split(" ").map(p => p.split(",").map(n => parseNumber(n) ?? 0)).map(p => Point(x=p.at(0) ?? 0, y=p.at(1) ?? 0))

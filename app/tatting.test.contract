@@ -385,6 +385,37 @@ test "周ごとに模様の数が違う、大きいドイリーも開ける":
   clock +600
   expect enabled "done"
 
+test "大きいドイリーでも、消しゴムと、いくつも囲む操作が使える":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\t花\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ntatting\tround\t24\t\nlap 24\nring 0,6 0,12 0,6 3 4,4,4,4 nln f 1\nchain 0,6 -0.491,7.484 -0.783,5.949 0 5,5 n b 1\nring -0.783,5.949 -1.566,11.897 -0.783,5.949 3 4,4,4,4 nln f 1\nchain -0.783,5.949 -1.463,7.356 -1.553,5.796 0 5,5 n b 1\nlap 24\nring 0,16 0,22 0,16 3 4,4,4,4 nln f 1\nchain 0,16 -1.145,17.463 -2.088,15.863 0 5,5 n b 1\nring -2.088,15.863 -2.872,21.812 -2.088,15.863 3 4,4,4,4 nln f 1\nchain -2.088,15.863 -3.414,17.164 -4.141,15.455 0 5,5 n b 1\nlap 24\nring 0,26 0,32 0,26 3 4,4,4,4 nln f 1\nchain 0,26 -1.799,27.441 -3.394,25.778 0 5,5 n b 1\nring -3.394,25.778 -4.177,31.726 -3.394,25.778 3 4,4,4,4 nln f 1\nchain -3.394,25.778 -5.365,26.972 -6.729,25.114 0 5,5 n b 1\nlap 24\nring 0,36 0,42 0,36 3 4,4,4,4 nln f 1\nchain 0,36 -2.453,37.42 -4.699,35.692 0 5,5 n b 1\nring -4.699,35.692 -5.482,41.641 -4.699,35.692 3 4,4,4,4 nln f 1\nchain -4.699,35.692 -7.316,36.779 -9.317,34.773 0 5,5 n b 1\nlap 24\nring 0,46 0,52 0,46 3 4,4,4,4 nln f 1\nchain 0,46 -3.107,47.398 -6.004,45.606 0 5,5 n b 1\nring -6.004,45.606 -6.787,51.555 -6.004,45.606 3 4,4,4,4 nln f 1\nchain -6.004,45.606 -9.267,46.587 -11.906,44.433 0 5,5 n b 1\nlap 24\nring 0,56 0,62 0,56 3 4,4,4,4 nln f 1\nchain 0,56 -3.761,57.377 -7.309,55.521 0 5,5 n b 1\nring -7.309,55.521 -8.093,61.47 -7.309,55.521 3 4,4,4,4 nln f 1\nchain -7.309,55.521 -11.218,56.395 -14.494,54.092 0 5,5 n b 1\nlap 24\nring 0,66 0,72 0,66 3 4,4,4,4 nln f 1\nchain 0,66 -4.415,67.355 -8.615,65.435 0 5,5 n b 1\nring -8.615,65.435 -9.398,71.384 -8.615,65.435 3 4,4,4,4 nln f 1\nchain -8.615,65.435 -13.169,66.203 -17.082,63.751 0 5,5 n b 1\nlap 24\nring 0,76 0,82 0,76 3 4,4,4,4 nln f 1\nchain 0,76 -5.069,77.334 -9.92,75.35 0 5,5 n b 1\nring -9.92,75.35 -10.703,81.298 -9.92,75.35 3 4,4,4,4 nln f 1\nchain -9.92,75.35 -15.119,76.011 -19.67,73.41 0 5,5 n b 1\nlink 3 1 1 3 0\nlink 1 1 3 3 -1\nlink 7 1 5 3 0\nlink 5 1 7 3 -1\nlink 5 2 1 2 0\nlink 11 1 9 3 0\nlink 9 1 11 3 -1\nlink 9 2 5 2 0\nlink 15 1 13 3 0\nlink 13 1 15 3 -1\nlink 13 2 9 2 0\nlink 19 1 17 3 0\nlink 17 1 19 3 -1\nlink 17 2 13 2 0\nlink 23 1 21 3 0\nlink 21 1 23 3 -1\nlink 21 2 17 2 0\nlink 27 1 25 3 0\nlink 25 1 27 3 -1\nlink 25 2 21 2 0\nlink 31 1 29 3 0\nlink 29 1 31 3 -1\nlink 29 2 25 2 0"
+  clock +300
+  clock +600
+  tap "tool-rub"
+  emit "pen" traced with "920,160"
+  clock +600
+  expect tree missing "broken-chart"
+  tap "undo"
+  clock +600
+  emit "pen" tracing with "720,320 820,320 920,320 1020,320 1120,320"
+  clock +300
+  emit "pen" cancelled
+  tap "tool-rub"
+  emit "pen" tracing with "830,870"
+  clock +500
+  emit "pen" traced with "830,870 830,20 1010,20 1010,870"
+  clock +600
+  expect tree has "bubble"
+  tap "lace-close"
+  expect tree missing "bubble"
+
+test "ペン先の道具を出している時に触れたら、しまうだけにする":
+  clock +300
+  emit "pen" summoned with "354.2,261.8"
+  expect tree has "ring-close"
+  emit "pen" traced with "308,138.6"
+  clock +400
+  expect tree missing "ring-close"
+  expect disabled "undo"
+
 test "ドイリーを、始めから書き出しまで描き切る":
   at "/new"
   answer call "sharePaper" with true

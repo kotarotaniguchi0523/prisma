@@ -1,6 +1,5 @@
-use { Line, Point, apart, between, curve, heading, moved } from "../chart/line.contract"
+use { Line, Point, apart, between, curve, heading, moved, pi } from "../chart/line.contract"
 use { totalsBefore } from "../chart/fabric.contract"
-use { pi } from "../crochet/fabric.contract"
 
 // タティングの図。domain/tatting/motif.sou と laps.sou を写したもの。
 // リングとチェインを、作る順に並べて持つ。1目ずつは持たず、ピコとピコの間の目数だけを持つ。
@@ -53,6 +52,7 @@ fn lapAt(work: Tatting, i: number) -> Lap = work.laps.at(i) ?? Lap(fold=1, parts
 fn lapOf(work: Tatting, id: number) -> number:
   let i = work.laps.map(l => l.parts.some(p => p.id == id)).indexOf(true)
   i < 0 ? work.laps.length - 1 : i
+fn lapWith(work: Tatting, id: number) -> Lap = lapAt(work, lapOf(work, id))
 fn outerLap(work: Tatting) -> number = work.laps.length - 1
 
 // === 線の形 ===
@@ -75,11 +75,14 @@ fn alongCurve(l: Line, t: number) -> Point:
   let d = t * t * t
   Point(x=a * l.a.x + b * l.by1.x + c * l.by2.x + d * l.b.x, y=a * l.a.y + b * l.by1.y + c * l.by2.y + d * l.b.y)
 
-// 線を細かく分けて、ピコと数字の置き場所を求める。線か、目数か、ピコを直したら、必ず通す
-fn seated(part: Part) -> Part:
+// 線を細かく分けた点
+fn trailOf(part: Part) -> Point[]:
   let curves = curvesOf(part)
   let steps = part.isRing ? 14 : 20
-  let trail = curves.map((l, i) => range(steps + (i == curves.length - 1 ? 1 : 0)).map(n => alongCurve(l, n / steps))).flat()
+  curves.map((l, i) => range(steps + (i == curves.length - 1 ? 1 : 0)).map(n => alongCurve(l, n / steps))).flat()
+// 線を細かく分けて、ピコと数字の置き場所を求める。線か、目数か、ピコを直したら、必ず通す
+fn seated(part: Part) -> Part:
+  let trail = trailOf(part)
   let walked = totalsBefore(trail.map((p, i) => i == 0 ? 0 : apart(p, trail.at(i - 1) ?? p)).slice(1).concat([0]))
   let fars = farsOf(part.counts)
   // リングの根元の近くは狭いので、始めと終わりの区間の数字は、根元から離して置く

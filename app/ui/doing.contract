@@ -111,6 +111,10 @@ fn draggedCut(fabric: Fabric, draft: Draft, cut: Shaping, cells: At[]) -> Shapin
 // zoom は、まだ広げても縮めてもいない時は none
 type Viewing = { work: number, chart: number, doing: Doing, held: Doing, drafts: Drafts, zoom: number?, seenRow: number }
 fn firstViewing(work: number, chart: number, doing: Doing) -> Viewing = Viewing(work=work, chart=chart, doing=doing, held=doing, drafts=emptyDrafts(), zoom=none, seenRow=0)
+// 広げる、縮める。whole は、全体が収まる大きさ
+fn zoomedBy(viewing: Viewing, whole: number, zoom: number, scale: number) -> Viewing = viewing with { zoom: some(max(min(0.4, whole), min(4, round(zoom * scale * 100) / 100))) }
+// 全体を見る。もう一度触れると、開いた時の大きさに戻る
+fn wholeToggled(viewing: Viewing, whole: number, zoom: number) -> Viewing = viewing with { zoom: viewing.zoom == none && whole < zoom ? some(whole) : none }
 fn heldIn(viewing: Viewing) -> Doing = isLooking(viewing.doing) ? viewing.held : viewing.doing
 fn turnedTo(viewing: Viewing, next: Doing) -> Viewing = viewing with { doing: next, held: heldIn(viewing) }
 // いちど切った編み地は、もう一度は切れない。切った所までやり直した時も、端の道具は手放す

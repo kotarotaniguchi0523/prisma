@@ -1,10 +1,10 @@
 use { OverPlane } from "./frame.contract"
-use { Plane, Ghost } from "../chart/line.contract"
+use { Plane, Ghost, Point } from "../chart/line.contract"
 use { Area } from "../chart/draw.contract"
 use { hookGlyph } from "../crochet/preview.contract"
 use { Base, Gather, HookSymbol, Into, HookTool, chain, gathered, heightOf, isChain, plain, hookName, hookOf } from "../crochet/symbol.contract"
 use { Counts, Crochet, Ending, HookRow, isPost, rowAt } from "../crochet/fabric.contract"
-use { lineInk, rowDots } from "../crochet/draw.contract"
+use { lineInk, rowDots, pointAt } from "../crochet/draw.contract"
 use { groupOf } from "../crochet/edit.contract"
 use { hookNoticeWords, hookNoticesAt, hookSentence } from "../crochet/words.contract"
 use { Choice } from "../crochet/touch.contract"
@@ -75,6 +75,36 @@ component HookInk(ghost: Ghost, wide: number, tall: number, color: string, width
         stroke-linecap="round"
         stroke-linejoin="round"
       path d=ghost.dots fill=color fill-opacity=opacity
+
+// 目や線を、図の上から色で重ねる
+component Traced(ghost: Ghost, sheet: Plane, color: string, thick: number = 1.8):
+  view:
+    box style=OverPlane(sheet) pointer-events="none":
+      HookInk(
+        ghost=ghost,
+        wide=sheet.wide,
+        tall=sheet.tall,
+        color=color,
+        width=hookWidth(sheet) * thick
+      )
+// 囲んでいる線
+component Lasso(sheet: Plane, line: Point[]):
+  view:
+    svg style=OverPlane(sheet):
+      path d=(line.length < 2 ? "" : `M${line.map(p => `${p.x} ${p.y}`).join("L")}Z`)
+        fill="chosen"
+        fill-opacity=0.12
+        stroke="chosen"
+        stroke-width=2
+// 1周を模様の数で分ける線
+component FoldLines(sheet: Plane, fold: number):
+  view:
+    svg style=OverPlane(sheet):
+      path d=range(fold).map(n => pointAt(sheet, n / fold, sheet.centerX / sheet.unit - 0.4)).map(p => `M${sheet.centerX} ${sheet.centerY}L${p.x} ${p.y}`).join("")
+        fill="none"
+        stroke="chosen"
+        stroke-width=1.5
+        stroke-dasharray="4 6"
 
 component ToolKey(tool: HookTool, chosen: bool, on: action(), place: string = "hook"):
   view:

@@ -1,7 +1,6 @@
-use { pi } from "../crochet/fabric.contract"
-use { Point, apart, boundsOf, isOver, isWithin, thinned } from "../chart/line.contract"
-use { totalsBefore } from "../chart/fabric.contract"
-use { Lap, Link, Part, Tatting, ending, lapAt, lapOf, partOf, partsOf, shiftOf, shifted, tipOf, unshifted, pitchOf } from "./lace.contract"
+use { Point, apart, boundsOf, isOver, isWithin, thinned, pi } from "../chart/line.contract"
+use { totalsBefore, largest } from "../chart/fabric.contract"
+use { Lap, Link, Part, Tatting, ending, lapAt, lapOf, partsOf, shiftOf, shifted, tipOf, unshifted, pitchOf, Shift } from "./lace.contract"
 
 // 図の上の点が、どの模様の、どのリングやピコを指しているか
 
@@ -19,17 +18,19 @@ fn copiedKnots(work: Tatting, lap: Lap, copy: number, first: Knot[]) -> Knot[]:
 fn placesOf(part: Part) -> number[] = range(part.picots.length + 1).concat(part.isRing ? [] : [ending()])
 fn knotNear(knots: Knot[], p: Point, within: number) -> Knot[] = sortBy(knots.filter(k => k.at.x > p.x - within && k.at.x < p.x + within && k.at.y > p.y - within && k.at.y < p.y + within), k => apart(k.at, p)).slice(0, 1).filter(k => apart(k.at, p) < within)
 
-// 描いてあるリングとチェインの、おおよその真ん中と大きさ
-type LaceBody = { lap: number, part: number, copy: number, at: Point, reach: number }
-fn laceBodies(work: Tatting) -> LaceBody[] = work.laps.map((l, i) => l.parts.map(p => bodyCopies(work, l, i, p)).flat()).flat()
-fn bodyCopies(work: Tatting, lap: Lap, i: number, part: Part) -> LaceBody[]:
+// 描いてあるリングとチェインの、おおよその真ん中と大きさ。shift は、その模様へ動かす回し方
+type LaceBody = { lap: number, part: Part, copy: number, shift: Shift, at: Point, reach: number }
+fn laceBodies(work: Tatting) -> LaceBody[] = work.laps.map((l, i) => bodiesIn(l, i, range(l.fold).map(c => shiftOf(work, l, c)))).flat()
+fn bodiesIn(lap: Lap, i: number, shifts: Shift[]) -> LaceBody[] = lap.parts.map(p => bodyCopies(p, i, shifts)).flat()
+fn bodyCopies(part: Part, lap: number, shifts: Shift[]) -> LaceBody[]:
   let box = boundsOf(part.trail)
   let at = Point(x=box.left + box.wide / 2, y=box.top + box.tall / 2)
-  range(lap.fold).map(c => LaceBody(lap=i, part=part.id, copy=c, at=shifted(shiftOf(work, lap, c), at), reach=max(box.wide, box.tall) * 0.75))
+  let reach = max(box.wide, box.tall) * 0.75
+  shifts.map((s, c) => LaceBody(lap=lap, part=part, copy=c, shift=s, at=shifted(s, at), reach=reach))
 
 // 線の上の、触れた所。run は何番めの区間か、share は、その区間のどこか（0から1）
 type OnLine = { part: number, copy: number, run: number, share: number, away: number }
-fn lineNear(work: Tatting, bodies: LaceBody[], p: Point, within: number) -> OnLine[] = sortBy(bodies.filter(b => apart(b.at, p) < b.reach + within).map(b => partOf(work, b.part).map(one => onLine(one, b.copy, unshifted(shiftOf(work, lapAt(work, b.lap), b.copy), p)))).flat(), o => o.away).slice(0, 1).filter(o => o.away < within)
+fn lineNear(bodies: LaceBody[], p: Point, within: number) -> OnLine[] = sortBy(bodies.filter(b => apart(b.at, p) < b.reach + within).map(b => onLine(b.part, b.copy, unshifted(b.shift, p))), o => o.away).slice(0, 1).filter(o => o.away < within)
 fn onLine(part: Part, copy: number, p: Point) -> OnLine:
   let gaps = part.trail.map(q => apart(q, p))
   let i = gaps.indexOf(sortBy(gaps, g => g).at(0) ?? 0)
@@ -49,51 +50,53 @@ fn labelNear(work: Tatting, p: Point) -> OnLabel[] = sortBy(partsOf(work).map(on
 // copy は、選んだ時に触れた模様。run は、目数を直している区間
 type LaceChoice = { ids: number[], copy: number, run: number }
 fn partNear(work: Tatting, bodies: LaceBody[], p: Point) -> LaceChoice[]:
-  let inside = sortBy(bodies.filter(b => apart(b.at, p) < b.reach * 0.6), b => apart(b.at, p)).slice(0, 1).map(b => LaceChoice(ids=[b.part], copy=b.copy, run=0))
-  labelNear(work, p).map(l => LaceChoice(ids=[l.part], copy=0, run=l.run)).concat(lineNear(work, bodies, p, 1.2).map(o => LaceChoice(ids=[o.part], copy=o.copy, run=o.run))).concat(inside).slice(0, 1)
+  let inside = sortBy(bodies.filter(b => apart(b.at, p) < b.reach * 0.6), b => apart(b.at, p)).slice(0, 1).map(b => LaceChoice(ids=[b.part.id], copy=b.copy, run=0))
+  labelNear(work, p).map(l => LaceChoice(ids=[l.part], copy=0, run=l.run)).concat(lineNear(bodies, p, 1.2).map(o => LaceChoice(ids=[o.part], copy=o.copy, run=o.run))).concat(inside).slice(0, 1)
 // 線で囲んだ物。いくつもの模様に掛かったら、周ごとに、いちばん多く入った模様の物だけを選ぶ
 fn partsWithin(work: Tatting, bodies: LaceBody[], line: Point[]) -> LaceChoice[]:
   let ring = thinned(line, 24)
   let box = boundsOf(ring)
   let inside = bodies.filter(b => isOver(box, b.at)).filter(b => isWithin(ring, b.at))
   let best = work.laps.map((l, i) => mostOf(inside.filter(b => b.lap == i))).flat()
-  let ids = best.map(b => b.part)
+  let ids = best.map(b => b.part.id)
   sortBy(best, b => -1 * lapAt(work, b.lap).fold).slice(0, 1).map(b => LaceChoice(ids=ids, copy=b.copy, run=0))
 fn mostOf(bodies: LaceBody[]) -> LaceBody[]:
   let count = bodies.map(b => bodies.filter(o => o.copy == b.copy).length)
   let copy = sortBy(bodies.map((b, i) => Point(x=b.copy, y=-1 * (count.at(i) ?? 0))), p => p.y).at(0)?.x ?? 0
   bodies.filter(b => b.copy == copy)
-// 選んだ物 id の、選んだ所にある模様。copy は、選んだ中で模様のいちばん多い周で数えてある
-fn copyOf(work: Tatting, choice: LaceChoice, id: number) -> number:
-  let most = sortBy(choice.ids.map(n => lapAt(work, lapOf(work, n)).fold), f => -1 * f).at(0) ?? 1
-  let fold = lapAt(work, lapOf(work, id)).fold
-  fold == most ? choice.copy : round(choice.copy * fold / most) % fold
+// 選んだ物と、選んだ所にある模様への回し方。copy は、選んだ中で模様のいちばん多い周で数えてある
+type PlacedPart = { part: Part, copy: number, shift: Shift }
+fn placedOf(work: Tatting, choice: LaceChoice) -> PlacedPart[]:
+  let laps = work.laps.filter(l => l.parts.some(p => choice.ids.includes(p.id)))
+  let most = largest(laps.map(l => l.fold))
+  laps.map(l => placedIn(work, l, choice.ids, l.fold == most ? choice.copy : round(choice.copy * l.fold / most) % l.fold)).flat()
+fn placedIn(work: Tatting, lap: Lap, ids: number[], copy: number) -> PlacedPart[]:
+  let shift = shiftOf(work, lap, copy)
+  lap.parts.filter(p => ids.includes(p.id)).map(p => PlacedPart(part=p, copy=copy, shift=shift))
+// 1つだけ選んでいる時の、その名札。いくつも選んでいれば 0
+fn soleId(choice: LaceChoice) -> number = choice.ids.length == 1 ? choice.ids.at(0) ?? 0 : 0
 
 // === つなぎの行き先 ===
 
-// 何番めかの模様から出たつなぎが、行き着く点。平らな図の端などで、相手がなければ空
-fn landing(work: Tatting, link: Link, copy: number) -> Point[]:
-  let from = lapOf(work, link.part)
-  let to = lapOf(work, link.to)
-  let lap = lapAt(work, to)
-  let fold = lapAt(work, from).fold
-  let isEven = from == to || work.isRound && lap.fold == fold
-  let at = link.turn + (isEven ? copy : 0)
-  let tips = isEven && !work.isRound && (at < 0 || at >= lap.fold) ? [] : partOf(work, link.to).map(p => shifted(shiftOf(work, lap, at), tipOf(p, link.toPlace)))
-  isEven || copy == 0 ? tips : tips.map(t => meeting(work, lap, partners(work, lap, t), shifted(shiftOf(work, lapAt(work, from), copy), t))).flat()
+// copies のそれぞれの模様から出たつなぎが、行き着く点。平らな図の端などで、相手がなければ空
+fn landings(work: Tatting, link: Link, copies: number[]) -> Point[][]:
+  let mine = lapOf(work, link.part)
+  let theirs = lapOf(work, link.to)
+  let from = lapAt(work, mine)
+  let to = lapAt(work, theirs)
+  let tips = to.parts.filter(p => p.id == link.to).map(p => tipOf(p, link.toPlace))
+  mine == theirs || work.isRound && from.fold == to.fold ? evenLandings(work, to, link.turn, tips, copies) : unevenLandings(work, from, to, tips.map(t => shifted(shiftOf(work, to, link.turn), t)), copies)
+fn evenLandings(work: Tatting, to: Lap, turn: number, tips: Point[], copies: number[]) -> Point[][] = copies.map(c => !work.isRound && (turn + c < 0 || turn + c >= to.fold) ? [] : tips.map(t => shifted(shiftOf(work, to, turn + c), t)))
+// firsts は、1つめの模様から出たつなぎの、行き着く点
+fn unevenLandings(work: Tatting, from: Lap, to: Lap, firsts: Point[], copies: number[]) -> Point[][]:
+  let tips = firsts.map(t => partners(work, to, t)).flat()
+  copies.map(c => c == 0 ? firsts : firsts.map(t => meeting(work, to, tips, shifted(shiftOf(work, from, c), t))).flat())
 // 模様の数が違う周では、回した所にある点を探す。tips は、1つめの模様の、つながるかもしれない点
 fn meeting(work: Tatting, lap: Lap, tips: Point[], p: Point) -> Point[] = sortBy(tips.map(t => shifted(shiftOf(work, lap, copyToward(work, lap, t, p)), t)).filter(t => apart(t, p) < 0.7), t => apart(t, p)).slice(0, 1)
 // 回しても、中心からの離れは変わらない。同じくらい離れた点だけを残す
 fn partners(work: Tatting, lap: Lap, p: Point) -> Point[]:
   let far = apart(Point(x=0, y=0), p)
   lap.parts.map(part => placesOf(part).map(n => tipOf(part, n))).flat().filter(t => !work.isRound || max(apart(Point(x=0, y=0), t) - far, far - apart(Point(x=0, y=0), t)) < 0.7)
-// 相手のない模様があるか。円の図の、模様の数が違う周へのつなぎに使う
-fn hasLonely(work: Tatting, link: Link) -> bool:
-  let from = lapAt(work, lapOf(work, link.part))
-  let lap = lapAt(work, lapOf(work, link.to))
-  let first = landing(work, link, 0)
-  let tips = first.map(p => partners(work, lap, p)).flat()
-  from.fold != lap.fold && first.some(p => range(from.fold).some(c => meeting(work, lap, tips, shifted(shiftOf(work, from, c), p)).isEmpty()))
 // 1つめの模様の点 t は、何番めの模様で p にいちばん近づくか。1つずつ試さずに、角度か間隔から求める
 fn copyToward(work: Tatting, lap: Lap, t: Point, p: Point) -> number:
   let pitch = pitchOf(lap)

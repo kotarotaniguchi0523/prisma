@@ -1,13 +1,17 @@
+use { Point } from "../chart/line.contract"
 use { LaceMark } from "./draw.contract"
 use { Lap, Part, PicotSize, Tatting, lapAt, lapOf, partsOf, Link, ending } from "./lace.contract"
 use { LacePlan } from "./preview.contract"
-use { landing, hasLonely } from "./touch.contract"
+use { landings } from "./touch.contract"
 
 // タティングの言葉。読み上げ、書き出す文章、注意に使う
 
 fn picotName(size: PicotSize) -> string = match size { case Small => "つなぐピコ", case Normal => "ピコ", case Long => "長いピコ" }
 fn kindName(part: Part) -> string = part.isRing ? "リング" : "チェイン"
-fn countWords(count: number) -> string = count > 0 ? `${count}目` : "？目"
+// 決めていない所は「？」
+fn countText(count: number) -> string = count > 0 ? `${count}` : "？"
+fn countWords(count: number) -> string = `${countText(count)}目`
+fn picotSizes() -> PicotSize[] = [PicotSize.Normal, PicotSize.Small, PicotSize.Long]
 // 「リング：4目、ピコ、5目」。つなぐ所は、ピコの代わりに「つなぐ」と書く
 fn partSentence(work: Tatting, part: Part) -> string:
   let joined = work.links.filter(l => l.part == part.id).map(l => l.place)
@@ -23,7 +27,7 @@ fn lapSentences(work: Tatting, i: number) -> string[]:
 fn laceSentences(work: Tatting) -> string[] = range(work.laps.length).map(i => lapSentences(work, i)).flat()
 
 // 図に、輪として出てくるピコ。先へつないだピコは、輪を描かない。凡例に使う
-fn picotsUsed(work: Tatting) -> PicotSize[] = [PicotSize.Normal, PicotSize.Small, PicotSize.Long].filter(s => partsOf(work).some(p => p.picots.some((q, i) => q == s && !work.links.some(l => l.part == p.id && l.place == i + 1))))
+fn picotsUsed(work: Tatting) -> PicotSize[] = picotSizes().filter(s => partsOf(work).some(p => p.picots.some((q, i) => q == s && !work.links.some(l => l.part == p.id && l.place == i + 1))))
 // ピコのほかに、図に出てくる印
 fn marksUsed(work: Tatting) -> LaceMark[] = (work.links.isEmpty() ? [] : [LaceMark.Joined]).concat(partsOf(work).isEmpty() ? [] : [LaceMark.Begun])
 fn markName(mark: LaceMark) -> string = match mark { case Joined => "つなぐ所", case Begun => "作り始め" }
@@ -46,7 +50,8 @@ fn misses(work: Tatting, link: Link) -> bool:
   let lap = lapOf(work, link.part)
   let fold = lapAt(work, lap).fold
   let isSame = lapOf(work, link.to) == lap
-  isSame && work.isRound ? false : isSame ? max(link.turn, -1 * link.turn) >= fold : work.isRound ? hasLonely(work, link) : range(fold).every(c => landing(work, link, c).isEmpty())
+  isSame ? !work.isRound && max(link.turn, -1 * link.turn) >= fold : isLonely(work.isRound, landings(work, link, range(fold)))
+fn isLonely(isRound: bool, found: Point[][]) -> bool = isRound ? found.some(t => t.isEmpty()) : found.every(t => t.isEmpty())
 fn laceNoticeWords(notice: LaceNotice) -> string = match notice { case Unmet => "つなぐ相手のない模様があります。", case Forgotten => "つなぐピコが、どこにもつながっていません。" }
 fn undecided(work: Tatting) -> number = sum(partsOf(work).map(p => p.counts.filter(c => c <= 0).length))
 

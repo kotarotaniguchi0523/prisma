@@ -1,4 +1,4 @@
-use { Plane, Point } from "../chart/line.contract"
+use { Plane, Point, fitPlane, isTap } from "../chart/line.contract"
 use { pen-canvas } from "local/pen"
 use { Chart, Work, keptCharts } from "../chart/work.contract"
 use { Divider, Floating, IconKey, NameKey, Pill, Pressable, Unseen, Problem } from "./controls.contract"
@@ -129,12 +129,29 @@ style OverPlane(sheet: Plane):
   position="absolute" left=0 top=0
   width=sheet.wide height=sheet.tall
 
+// 1本の線の文字の数の上限。1つの点が、およそ12文字
+fn isEndless(points: string) -> bool = points.length > 36000
+// ペン先の道具を出している時に軽く触れたら、しまうだけにする
+fn putsAway(summoned: number[], line: Point[]) -> bool = !summoned.isEmpty() && isTap(line)
+// 図の全体が、画面に収まる大きさ。whole は、100%の時の紙
+fn screenZoom(whole: Plane, screen: Screen) -> number = max(0.05, fitPlane(whole, screen.width - aroundWide() - 24, screen.height - aroundTop() - aroundBottom() - 8))
+// 小さい図は画面の真ん中に置くので、上にも場所が空く
+fn spareOver(sheet: Plane, screen: Screen) -> number = max(0, (screen.height - aroundTop() - aroundBottom() - sheet.tall) / 2)
+
 // マス目のない図の、紙とペンの面。children はペンの面の下に、over は上に重ねる。
 // fine は、図の長さ1を、いくつに分けてペンの点を拾うか
 // 開いた時に、画面の右下に合わせる点。円の図は、真ん中から見せる
 fn startOf(sheet: Plane, screen: Screen) -> Point = sheet.isRound ? Point(x=min(sheet.wide, sheet.centerX + screen.width / 2 - 64), y=min(sheet.tall, sheet.centerY + screen.height / 2 - 104)) : Point(x=sheet.wide, y=sheet.tall)
-component PlaneDesk(sheet: Plane, screen: Screen, fine: number, sketching: bool, erasing: bool, sketch: string, hovered: action(string), tracing: action(string), traced: action(string), cancelled: action(), summon: action(string), sketched: action(string), zoomed: action(number), undo: action(), redo: action(), @over: view):
+component PlaneDesk(sheet: Plane, screen: Screen, fine: number, sketching: bool, erasing: bool, sketch: string, traced: action(string), summon: action(string), sketched: action(string), zoomed: action(number), undo: action(), redo: action(), @over: view):
   slot
+  inject:
+    drawLine: action(string, bool)
+  action hovered(point: string):
+    drawLine(sketching ? "" : point, false)
+  action tracing(points: string):
+    drawLine(points, true)
+  action cancelled:
+    drawLine("", false)
   view:
     box position="absolute" inset=0:
       scroll width="100%" height="100%" overflow-x="auto" overflow-y="auto" scroll-padding="72px 8px 88px":

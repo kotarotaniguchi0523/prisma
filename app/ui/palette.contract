@@ -1,7 +1,7 @@
 use { Symbol, codeOf, nameOf, cellsWide } from "../chart/symbol.contract"
 use { glyphOf } from "../chart/draw.contract"
 use { Recent, firstRecent, withRecent } from "./doing.contract"
-use { Yarn, nextYarn, Tint } from "../chart/work.contract"
+use { Yarn, nextYarn, Tint, Work } from "../chart/work.contract"
 use { Centered } from "./icons.contract"
 use { tintOf } from "./chart.contract"
 use { Pressable, IconKey, Divider, Floating, Problem, Stepper, Unseen } from "./controls.contract"
@@ -171,7 +171,12 @@ component Swatch(tint: Tint, size: number):
       border-color="rule.strong"
       background-color=tintOf(tint)
 
-component YarnRow(yarns: Yarn[], yarn: number, on: action(number), add: action()):
+component YarnRow(yarns: Yarn[], yarn: number, on: action(number)):
+  inject:
+    work: Work
+    putWork: action(Work)
+  action add:
+    putWork(work with { yarns: yarns.concat(nextYarn(yarns)) })
   view:
     DockRow():
       for choice in yarns key=choice.id:

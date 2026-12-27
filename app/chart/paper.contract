@@ -1,3 +1,4 @@
+use { Ghost } from "./line.contract"
 // 紙の割り付け。A4 の紙に何をどこへ描くかを、1行に1つずつの文字にする。ファイルにするのは modules/paper。
 //
 //   page 幅 高さ                     新しい紙。ここから先の at は、紙の左上から
@@ -27,6 +28,8 @@ fn isNumbered(hasRoom: bool, number: number) -> bool = hasRoom || number % 5 == 
 type Pane = { left: number, top: number, wide: number, tall: number }
 // 形のない線は書かない
 fn drawnLines(lines: string[]) -> string[] = lines.filter(l => !l.endsWith("\t"))
+// 凡例の1つ。絵と名前
+fn legendLine(ghost: Ghost, name: string) -> string[] = drawnLines([`line\t#1b2024\t0.7\t${ghost.ink}`, `fill\t#1b2024\t${ghost.dots}`]).concat([`text\tstart\t9\t46\t12\t${name}`])
 // 紙の全体に描けるように戻す
 fn wholePage(wide: number, tall: number) -> string[] = [`clip\t0\t0\t${wide}\t${tall}`, "at\t0\t0"]
 

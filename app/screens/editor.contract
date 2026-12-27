@@ -14,7 +14,7 @@ use { ChartSheet, inkWidth, Over, StitchNumbers, labelled, labelStep, tintOf } f
 use { AllSymbols, Dock, RingSymbols, RingYarns, ShapeRow, SketchRow, SymbolRow, YarnRow, symbolsAtHand } from "../ui/palette.contract"
 use { BlockBubble, NoticeBubble, PlaceBubble, RowBubble, TornBubble, sizeOf } from "../ui/bubbles.contract"
 use { Divider, IconKey, Pill, Pressable } from "../ui/controls.contract"
-use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, aroundBottom, aroundTop, aroundWide, numbersIn, BrokenChart, ChartStart, PenPlace } from "../ui/frame.contract"
+use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, aroundBottom, aroundTop, aroundWide, numbersIn, BrokenChart, ChartStart, PenPlace, isEndless } from "../ui/frame.contract"
 use { Troubles } from "../ui/shelf.contract"
 use { pen-canvas } from "local/pen"
 
@@ -230,8 +230,8 @@ component ChartEditor:
   action cancelled:
     follow([])
   action traced(points: string):
-    // 1つの点が、およそ12文字。3000マスほどを1本で塗ると、マスに直すだけで上限を超える
-    if points.length > 36000:
+    // 3000マスほどを1本で塗ると、マスに直すだけで上限を超える
+    if isEndless(points):
       stopStroke()
     else:
       let cells = cellsAlong(sheet, numbersIn(points))
@@ -505,7 +505,7 @@ component ChartEditor:
           Divider()
         match tool:
           case Yarns
-            YarnRow(yarns=work.yarns, yarn=yarn, on=pickYarn, add=addYarn)
+            YarnRow(yarns=work.yarns, yarn=yarn, on=pickYarn)
           case Sketch
             SketchRow(
               erasing=erasing,

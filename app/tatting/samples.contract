@@ -1,12 +1,11 @@
-use { Point, Ghost, Plane } from "../chart/line.contract"
-use { Knot, knotsOf, laceBodies, landing, partNear, partsWithin, copyOf, OnLine } from "./touch.contract"
+use { Point, Ghost, Plane, pi } from "../chart/line.contract"
+use { Knot, knotsOf, laceBodies, partNear, partsWithin, OnLine, landings, placedOf } from "./touch.contract"
 use { counted, drawnFrom, linkOf, linkedAll, reordered, slidParts, withDrawing, withPicot, withoutParts, withoutPicot, swappedKind, facing, homed, linkFrom, withFold } from "./edit.contract"
 use { PicotSize, Tatting, isClosed, lapAt, partOf, partsOf, tattingOf, tipOf, pitchOf, Link, foldIn, wayRound } from "./lace.contract"
 use { LacePlan, Reach, lacePlanOf, withPicotOn } from "./preview.contract"
 use { laceSheetOf, onPaper, laceInk } from "./draw.contract"
 use { laceIn, laceText } from "./saved.contract"
 use { laceNotices, laceSentences } from "./words.contract"
-use { pi } from "../crochet/fabric.contract"
 
 // 設計の実例（domain/tatting/drawing-samples.examples.sou）と同じことが、アプリの計算でも起きるかを確かめる
 
@@ -64,7 +63,7 @@ assert isClosed(flower(), lapAt(flower(), 0))
 assert flower().laps.length == 1
 // 1本のつなぎが、4つの模様の全部に入る
 assert flower().links.length == 1
-assert range(4).map(c => flower().links.map(l => landing(flower(), l, c).length)).flat() == [1, 1, 1, 1]
+assert flower().links.map(l => landings(flower(), l, range(4)).map(t => t.length)).flat() == [1, 1, 1, 1]
 // 1周が閉じた後に描くと、外の周になる
 assert drew(flower(), dropAt(0, 14)).laps.map(l => l.parts.length) == [2, 1]
 assert laceSentences(flower()) == ["次を4回くり返す。", "リング：4目、つなぐ、5目、長いピコ、5目、ピコ、4目。裏返す。", "チェイン：？目。裏返す。"]
@@ -157,7 +156,7 @@ fn unevenLaps() -> Tatting = readSample("tatting\tround\t6\t\nlap 4\nring 0,2 0,
 assert linkOf(unevenLaps(), Knot(lap=1, part=2, place=1, copy=1, at=p(-8, 5), isPicot=true), Knot(lap=0, part=1, place=1, copy=1, at=p(-7, 0), isPicot=true)) == []
 fn eightSixteen() -> Tatting = readSample("tatting\tround\t16\t\nlap 8\nring 0,5 0,9 0,5 2 9 - f 1\nlap 16\nring 0,11 0,15 0,11 2 9 - f 1")
 // 囲んだ物は、周ごとに選ぶ
-assert partsWithin(eightSixteen(), laceBodies(eightSixteen()), [p(-17, 1.5), p(-4, 1.5), p(-4, -1.5), p(-17, -1.5)]).map(c => [c.ids.length, copyOf(eightSixteen(), c, 1), copyOf(eightSixteen(), c, 2)]) == [[2, 2, 4]]
+assert partsWithin(eightSixteen(), laceBodies(eightSixteen()), [p(-17, 1.5), p(-4, 1.5), p(-4, -1.5), p(-17, -1.5)]).map(c => placedOf(eightSixteen(), c).map(o => [o.part.id, o.copy])) == [[[1, 2], [2, 4]]]
 
 // となりへのつなぎは、近い方へ数える。模様の数が変わっても、となりのまま
 assert linkFrom(sampleFlower(), 9, 1, Knot(lap=0, part=1, place=1, copy=3, at=p(0, 0), isPicot=true)).turn == -1

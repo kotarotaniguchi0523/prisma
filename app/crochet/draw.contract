@@ -1,4 +1,4 @@
-use { between, Line, Oval, Plane, Point, apart, curve, heading, moved, oval, penned, rounded, segment } from "../chart/line.contract"
+use { between, Line, Oval, Plane, Point, apart, curve, heading, moved, oval, penned, rounded, segment, fitPlane } from "../chart/line.contract"
 use { Base, Gather, Into, HookSymbol, heightOf, isChain, isRing } from "./symbol.contract"
 use { Counts, Crochet, Ending, Loop, Mate, matesOf, HookRow, HookStitch, isPost, pi, rowAt, has } from "./fabric.contract"
 use { totalsBefore } from "../chart/fabric.contract"
@@ -21,9 +21,7 @@ fn flatSheet(work: Crochet, unit: number) -> Plane:
   let tall = max(5, highestTop(work) + room())
   Plane(isRound=false, unit=unit, wide=(left - right + 3) * unit, tall=(tall + 0.4) * unit, centerX=(left + 1.5) * unit, centerY=tall * unit)
 fn highestTop(work: Crochet) -> number = work.rows.at(-1)?.top ?? 1
-fn fitHook(work: Crochet, width: number, height: number) -> number:
-  let whole = hookSheetOf(work, 1)
-  min(width / whole.wide, height / whole.tall)
+fn fitHook(work: Crochet, width: number, height: number) -> number = fitPlane(hookSheetOf(work, 1), width, height)
 
 fn pointAt(sheet: Plane, x: number, y: number) -> Point = sheet.isRound ? Point(x=sheet.centerX - y * sheet.unit * sin(2 * pi() * x), y=sheet.centerY - y * sheet.unit * cos(2 * pi() * x)) : Point(x=sheet.centerX - x * sheet.unit, y=sheet.centerY - y * sheet.unit)
 
