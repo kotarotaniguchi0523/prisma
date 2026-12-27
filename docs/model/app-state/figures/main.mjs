@@ -1,5 +1,5 @@
 // 図を全部作る。使い方: node main.mjs <souther> <docs/model の場所> <出力先> [図の名前...]
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { check } from './check.mjs';
 import { flowSheet } from './flow.mjs';
@@ -23,11 +23,14 @@ const { browser, page } = await openRenderer();
 const words = JSON.stringify([transitions, [...Object.values(types)].map((t) => [...t.values()]), statePlans, domainPlans, Object.values(wireframes).map((w) => [w.title, w.parts])]);
 const measure = await measurer(page, words);
 
+// スケッチのボタンは、アプリと同じ絵で描く
+const icons = Object.fromEntries([...readFileSync(join(app, '../../app/ui/icons.contract'), 'utf8').matchAll(/case "(.+?)" => "(.+?)"/g)].map(([, name, d]) => [name, d]));
+
 const narrow = { 'elk.aspectRatio': '0.5' };
 const jobs = {
   ...Object.fromEntries(Object.entries(statePlans).map(([key, plan]) => [`state-${key}`, () => stateSheet(measure, { layout: narrow, ...plan, rows: transitions[plan.rows] })])),
   ...Object.fromEntries(Object.entries(domainPlans).map(([key, plan]) => [key, () => domainSheet(measure, types[plan.group], { layout: narrow, ...plan })])),
-  ...Object.fromEntries(Object.entries(wireframes).map(([key, frame]) => [`screen-${key}`, () => wireSheet(measure, sleeve, frame)])),
+  ...Object.fromEntries(Object.entries(wireframes).map(([key, frame]) => [`screen-${key}`, () => wireSheet(measure, sleeve, icons, frame)])),
   flow: () => flowSheet(measure, transitions),
 };
 

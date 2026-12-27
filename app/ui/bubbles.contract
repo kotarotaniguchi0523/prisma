@@ -68,7 +68,7 @@ component BlockBubble(sheet: Sheet, fabric: Fabric, block: Block, unplaced: stri
   action clear:
     apply(Edit.Clear(block), rest)
   action repeat:
-    apply(Edit.RepeatBlock(block, across, up), rest)
+    apply(Edit.RepeatBlock(block, across, up), Doing.Enclosed(block))
   view:
     Bubble(sheet=sheet, block=block, wide=360, away=28):
       row gap=2 align-items="center" justify-content="center":
