@@ -1,0 +1,63 @@
+use { Crochet, isSettled } from "../crochet/fabric.contract"
+use { settledRow, skippedRow } from "../crochet/settle.contract"
+use { hookDotsOf, hookInkOf, hookSheetOf } from "../crochet/draw.contract"
+use { frameIn, headText, rowText, sketchIn, stackedLines } from "../crochet/saved.contract"
+use { hookSentence } from "../crochet/words.contract"
+use { Tatting, partsOf } from "../tatting/lace.contract"
+use { laceFrame, laceHead, laceLineCount, laceLines, laceRead } from "../tatting/saved.contract"
+use { allCopies, laceInk, laceSheetOf } from "../tatting/draw.contract"
+use { laceSentences } from "../tatting/words.contract"
+use { Ghost, Plane } from "./line.contract"
+
+// マス目のない図（かぎ針、タティング）の中身。開く、写す、書き出すを、編み方によらず同じ手順で進めるために、違う所をここに集める。
+// かぎ針は段を、タティングはリングかチェインを、1つの部分として、順に描いて順に残す
+
+enum Figure = Hook(work: Crochet) | Tat(work: Tatting)
+
+// 覚える時の重さ。かぎ針の1目を1とする
+fn weightOf(figure: Figure) -> number = match figure { case Hook(work) => sum(work.rows.map(r => r.stitches.length)), case Tat(work) => partsOf(work).length * 30 }
+fn pieceCount(figure: Figure) -> number = match figure { case Hook(work) => work.rows.length, case Tat(work) => partsOf(work).length }
+// 名札の続きと、位置を求め直す所だけの違いは、違いに入れない
+fn isSameFigure(a: Figure, b: Figure) -> bool = match a {
+  case Hook(work) => (match b { case Hook(was) => work with { nextId: was.nextId, loose: was.loose, stale: was.stale } == was, case _ => false }),
+  case Tat(work) => (match b { case Tat(was) => work with { nextId: was.nextId } == was, case _ => false }),
+}
+
+// 位置を求め直している途中か。タティングは、直した時に全部求め終わる
+fn isMoving(figure: Figure) -> bool = match figure { case Hook(work) => !isSettled(work), case _ => false }
+fn settledFigure(figure: Figure) -> Figure = match figure { case Hook(work) => Figure.Hook(settledRow(work)), case _ => figure }
+fn skippedFigure(figure: Figure) -> Figure = match figure { case Hook(work) => Figure.Hook(skippedRow(work)), case _ => figure }
+
+// === 描く ===
+
+fn planeOf(figure: Figure, zoom: number) -> Plane = match figure { case Hook(work) => hookSheetOf(work, zoom), case Tat(work) => laceSheetOf(work, zoom) }
+fn fitFigure(figure: Figure, width: number, height: number) -> number:
+  let whole = planeOf(figure, 1)
+  min(width / whole.wide, height / whole.tall)
+fn pieceInk(figure: Figure, sheet: Plane, i: number) -> Ghost = match figure {
+  case Hook(work) => Ghost(ink=hookInkOf(sheet, work, i), dots=hookDotsOf(sheet, work, i)),
+  case Tat(work) => partsOf(work).slice(i, i + 1).map(p => laceInk(sheet, work, p, allCopies(work, p.id))).at(0) ?? Ghost(ink="", dots=""),
+}
+fn pieceYarn(figure: Figure, i: number) -> number = match figure { case Hook(work) => work.rows.at(i)?.yarn ?? 1, case Tat(work) => partsOf(work).at(i)?.yarn ?? 1 }
+
+// === 文章 ===
+
+fn sentenceCount(figure: Figure) -> number = match figure { case Hook(work) => work.rows.length, case Tat(work) => laceSentences(work).length }
+fn sentencesFrom(figure: Figure, from: number, count: number) -> string[] = match figure { case Hook(work) => work.rows.slice(from, from + count).map((r, i) => hookSentence(r, from + i)), case Tat(work) => laceSentences(work).slice(from, from + count) }
+
+// === 残す ===
+
+// 1行めと、続きの行。i 番めの部分を描く時に、一緒に書く行
+fn figureHead(figure: Figure, sketch: string) -> string = match figure { case Hook(work) => headText(work, sketch), case Tat(work) => laceHead(work, sketch) }
+fn pieceLines(figure: Figure, i: number) -> string[] = match figure { case Hook(work) => work.rows.slice(i, i + 1).map(r => rowText(r)), case Tat(work) => [] }
+// 部分ごとに分けて書かない行
+fn restLines(figure: Figure) -> string[] = match figure { case Hook(work) => [], case Tat(work) => laceLines(work) }
+// 小さい図の全部を1回で書く
+fn figureText(figure: Figure, sketch: string) -> string = [figureHead(figure, sketch)].concat(range(pieceCount(figure)).map(i => pieceLines(figure, i)).flat()).concat(restLines(figure)).join("\n")
+// 1行めから、中身のない図を作る。下書きは、どの編み方でも4つめにある
+fn framesIn(head: string) -> Figure[] = frameIn(head).map(w => Figure.Hook(w)).concat(laceFrame(head).map(w => Figure.Tat(w)))
+fn sketchOf(head: string) -> string = sketchIn(head)
+fn linesRead(figure: Figure) -> number = match figure { case Hook(work) => work.rows.length, case Tat(work) => laceLineCount(work) }
+fn withLinesRead(figure: Figure, lines: string[]) -> Figure = match figure { case Hook(work) => Figure.Hook(stackedLines(work, lines)), case Tat(work) => Figure.Tat(laceRead(work, lines)) }
+// 1行を読む重さ
+fn weightOfLine(figure: Figure, line: string) -> number = match figure { case Hook(work) => line.split(" ").length, case Tat(work) => 150 }

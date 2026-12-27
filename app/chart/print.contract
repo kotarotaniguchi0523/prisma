@@ -1,9 +1,8 @@
 use { Plane } from "./line.contract"
-use { Paper, withLines, chartTop, edgeOfPaper, numberSize, oneLine, turnedOver, withLegend, withSentences, drawnLines, isBetterSideways, isNumbered, roomTall, roomWide, wholePage } from "./paper.contract"
-use { HookLayout, Pane, hookLayoutOf, hookLegend, paneBegun, paneEnded, rowOnPaper, stitchesPerRow } from "../crochet/print.contract"
-use { hookSentence } from "../crochet/words.contract"
+use { Paper, withLines, chartTop, edgeOfPaper, numberSize, oneLine, turnedOver, withLegend, withSentences, drawnLines, isBetterSideways, isNumbered, roomTall, roomWide, wholePage, Pane } from "./paper.contract"
+use { PaneLayout, figureLegend, paneBegun, paneEnded, paneLayoutOf, pieceOnPaper } from "./panes.contract"
+use { Figure, pieceCount, sentenceCount, sentencesFrom, weightOf } from "./figure.contract"
 
-use { Crochet } from "../crochet/fabric.contract"
 use { Symbol, cellsWide, nameOf } from "./symbol.contract"
 use { Row, filled, rowsPerFrame, sentenceOf, waiting } from "./fabric.contract"
 use { Fabric } from "./shape.contract"
@@ -11,7 +10,7 @@ use { frameOf, placed } from "./placement.contract"
 use { Work, Yarn, usedSymbols } from "./work.contract"
 use { Sheet, blockBox, glyphOf, leftOf, outline, rowDots, rowDye, rowGrid, rowLines, rowMarks, rowTens, rowTorn, sheetOf, topOf, zoomToFit, rowRest, rowLedges } from "./draw.contract"
 
-// 書き出しの進め方と、棒針の図の割り付け。紙に書く指図は paper.contract、かぎ針の図の割り付けは crochet/print.contract
+// 書き出しの進め方と、棒針の図の割り付け。紙に書く指図は paper.contract、マス目のない図の割り付けは panes.contract
 
 // 紙に入れるもの（仮決め4）
 type Included = { numbers: bool, legend: bool, words: bool }
@@ -20,21 +19,21 @@ enum Form = Pdf | Png | Svg
 // modules/paper に渡す名前
 fn endingOf(form: Form) -> string = form == Form.Png ? "png" : form == Form.Svg ? "svg" : "pdf"
 // 書き出す図の中身
-enum Drawn = Grid(fabric: Fabric) | Hooked(work: Crochet)
+enum Drawn = Grid(fabric: Fabric) | Drawing(figure: Figure)
 type Printed = { name: string, drawn: Drawn }
 // 編み図を何枚かに分ける時の1枚ぶん。row と column は、右下のマス
 type Tile = { row: number, column: number, rows: number, columns: number }
 // 図を順に、段は下から割り付ける。tile は何枚めか。row はその1枚の、word は文章の、もう済んだ段の数
-type Printing = { work: Work, included: Included, charts: Printed[], paper: Paper, sheet: Sheet, tiles: Tile[], tile: number, row: number, word: number, hook: HookLayout }
+type Printing = { work: Work, included: Included, charts: Printed[], paper: Paper, sheet: Sheet, tiles: Tile[], tile: number, row: number, word: number, layout: PaneLayout }
 
-fn printingOf(work: Work, included: Included, charts: Printed[]) -> Printing = begun(Printing(work=work, included=included, charts=charts, paper=Paper(wide=595, tall=842, y=0, text=""), sheet=Sheet(columns=1, rows=1, wide=1, tall=1), tiles=[], tile=0, row=0, word=0, hook=HookLayout(wide=595, tall=842, sheet=Plane(isRound=false, unit=1, wide=1, tall=1, centerX=0, centerY=0), panes=[])))
+fn printingOf(work: Work, included: Included, charts: Printed[]) -> Printing = begun(Printing(work=work, included=included, charts=charts, paper=Paper(wide=595, tall=842, y=0, text=""), sheet=Sheet(columns=1, rows=1, wide=1, tall=1), tiles=[], tile=0, row=0, word=0, layout=PaneLayout(wide=595, tall=842, sheet=Plane(isRound=false, unit=1, wide=1, tall=1, centerX=0, centerY=0), panes=[])))
 fn hasPrinted(printing: Printing) -> bool = printing.charts.isEmpty()
 
 // 次の図の割り付けを決めて、1枚めを始める
 fn begun(printing: Printing) -> Printing = match printing.charts.at(0) {
   case some(chart) => match chart.drawn {
     case Grid(fabric) => gridBegun(printing, fabric),
-    case Hooked(work) => hookBegun(printing with { hook: hookLayoutOf(work), word: 0 }, 0),
+    case Drawing(figure) => paneStarted(printing with { layout: paneLayoutOf(figure), word: 0 }, 0),
   },
   case none => printing,
 }
@@ -71,41 +70,42 @@ fn atRow(printing: Printing, tile: Tile, number: number) -> string = `at\t${tile
 // 段ごとではない線のための原点。縦も編み図の上の端に合わせる
 fn atChart(printing: Printing, tile: Tile) -> string = `at\t${tileLeft(printing, tile) - leftOf(printing.sheet, tile.column + tile.columns - 1, 1)}\t${chartTop() - topOf(printing.sheet, tile.row + tile.rows - 1)}`
 // 図の線、凡例、文章の順に進める
-// 棒針の図と、かぎ針の図の線と、かぎ針の図の残りで、進め方を分ける。1つの式にまとめると大きすぎて、組み立てられない
-enum PrintStep = Gridding | Inking | Hooking
-fn stepIn(printing: Printing) -> PrintStep = match hookedIn(printing).at(0) { case some(work) => printing.tile < printing.hook.panes.length && printing.row < work.rows.length ? PrintStep.Inking : PrintStep.Hooking, case none => PrintStep.Gridding }
-fn hookedIn(printing: Printing) -> Crochet[] = printing.charts.slice(0, 1).map(c => match c.drawn { case Hooked(work) => [work], case Grid(fabric) => [] }).flat()
-fn gridIn(printing: Printing) -> Fabric[] = printing.charts.slice(0, 1).map(c => match c.drawn { case Grid(fabric) => [fabric], case Hooked(work) => [] }).flat()
+// 棒針の図と、マス目のない図の線と、その残りで、進め方を分ける。1つの式にまとめると大きすぎて、組み立てられない
+enum PrintStep = Gridding | Inking | Finishing
+fn stepIn(printing: Printing) -> PrintStep = match figureIn(printing).at(0) { case some(figure) => printing.tile < printing.layout.panes.length && printing.row < pieceCount(figure) ? PrintStep.Inking : PrintStep.Finishing, case none => PrintStep.Gridding }
+fn figureIn(printing: Printing) -> Figure[] = printing.charts.slice(0, 1).map(c => match c.drawn { case Drawing(figure) => [figure], case Grid(fabric) => [] }).flat()
+fn gridIn(printing: Printing) -> Fabric[] = printing.charts.slice(0, 1).map(c => match c.drawn { case Grid(fabric) => [fabric], case Drawing(figure) => [] }).flat()
 fn griddedOn(printing: Printing, tries: number) -> Printing = gridIn(printing).map(f => gridPrinted(printing, f, tries)).at(0) ?? printing
-fn inkedOn(printing: Printing, tries: number) -> Printing = hookedIn(printing).map(w => hookRowsPrinted(printing, w, tries)).at(0) ?? printing
-fn hookedOn(printing: Printing, tries: number) -> Printing = hookedIn(printing).map(w => hookPrinted(printing, w, tries)).at(0) ?? printing
+fn inkedOn(printing: Printing, tries: number) -> Printing = figureIn(printing).map(f => piecesPrinted(printing, f, tries)).at(0) ?? printing
+fn figuredOn(printing: Printing, tries: number) -> Printing = figureIn(printing).map(f => figurePrinted(printing, f, tries)).at(0) ?? printing
 fn gridPrinted(printing: Printing, fabric: Fabric, tries: number) -> Printing = match tileIn(printing).at(0) {
   case some(tile) => rowsPrinted(printing, fabric, tile, tries),
   case none => printing.included.words && printing.word < fabric.rows.length ? wordsPrinted(printing, fabric, tries) : nextBegun(printing),
 }
 fn nextBegun(printing: Printing) -> Printing = begun(printing with { charts: printing.charts.slice(1) })
 
-// === かぎ針の図 ===
+// === マス目のない図 ===
 
-fn hookBegun(printing: Printing, index: number) -> Printing:
-  let paper = titled(printing, turnedOver(printing.paper with { wide: printing.hook.wide, tall: printing.hook.tall }), index, printing.hook.panes.length)
-  printing with { tile: index, row: 0, paper: withLines(paper, paneAt(printing, index).map(p => paneBegun(printing.hook, p)).flat()) }
-fn paneAt(printing: Printing, index: number) -> Pane[] = printing.hook.panes.slice(index, index + 1)
-fn hookPrinted(printing: Printing, work: Crochet, tries: number) -> Printing = match paneAt(printing, printing.tile).at(0) {
-  case some(pane) => hookEnded(printing, work, pane),
-  case none => printing.included.words && printing.word < work.rows.length ? hookWordsPrinted(printing, work, tries) : nextBegun(printing),
+fn paneStarted(printing: Printing, index: number) -> Printing:
+  let paper = titled(printing, turnedOver(printing.paper with { wide: printing.layout.wide, tall: printing.layout.tall }), index, printing.layout.panes.length)
+  printing with { tile: index, row: 0, paper: withLines(paper, paneAt(printing, index).map(p => paneBegun(printing.layout, p)).flat()) }
+fn paneAt(printing: Printing, index: number) -> Pane[] = printing.layout.panes.slice(index, index + 1)
+fn figurePrinted(printing: Printing, figure: Figure, tries: number) -> Printing = match paneAt(printing, printing.tile).at(0) {
+  case some(pane) => paneFinished(printing, figure, pane),
+  case none => printing.included.words && printing.word < sentenceCount(figure) ? sentencesPrinted(printing, figure, tries) : nextBegun(printing),
 }
-fn hookRowsPrinted(printing: Printing, work: Crochet, tries: number) -> Printing:
-  let rows = range(min(work.rows.length - printing.row, rowsPerFrame(500, stitchesPerRow(work), tries))).map(i => printing.row + i)
-  printing with { row: printing.row + rows.length, paper: withLines(printing.paper, rows.map(i => rowOnPaper(printing.hook.sheet, work, i, printing.work.yarns)).flat()) }
+fn piecesPrinted(printing: Printing, figure: Figure, tries: number) -> Printing:
+  let count = pieceCount(figure)
+  let pieces = range(min(count - printing.row, rowsPerFrame(500, weightOf(figure) / max(1, count), tries))).map(i => printing.row + i)
+  printing with { row: printing.row + pieces.length, paper: withLines(printing.paper, pieces.map(i => pieceOnPaper(printing.layout.sheet, figure, i, printing.work.yarns)).flat()) }
 // 1枚を描き終えた。最後の1枚なら、下に凡例を並べる
-fn hookEnded(printing: Printing, work: Crochet, pane: Pane) -> Printing:
-  let done = withLines(printing.paper with { y: chartTop() + pane.tall + 16 }, paneEnded(printing.hook, pane, work, printing.included.numbers))
-  let isLast = printing.tile + 1 >= printing.hook.panes.length
-  isLast ? printing with { tile: printing.tile + 1, paper: printing.included.legend ? withLegend(done, hookLegend(work)) : done } : hookBegun(printing with { paper: done }, printing.tile + 1)
-fn hookWordsPrinted(printing: Printing, work: Crochet, tries: number) -> Printing:
-  let rows = work.rows.slice(printing.word, printing.word + rowsPerFrame(300, stitchesPerRow(work), tries))
-  printing with { word: printing.word + rows.length, paper: withSentences(printing.paper, rows.map((r, i) => hookSentence(r, printing.word + i))) }
+fn paneFinished(printing: Printing, figure: Figure, pane: Pane) -> Printing:
+  let done = withLines(printing.paper with { y: chartTop() + pane.tall + 16 }, paneEnded(printing.layout, pane, figure, printing.included.numbers))
+  let isLast = printing.tile + 1 >= printing.layout.panes.length
+  isLast ? printing with { tile: printing.tile + 1, paper: printing.included.legend ? withLegend(done, figureLegend(figure)) : done } : paneStarted(printing with { paper: done }, printing.tile + 1)
+fn sentencesPrinted(printing: Printing, figure: Figure, tries: number) -> Printing:
+  let sentences = sentencesFrom(figure, printing.word, rowsPerFrame(300, weightOf(figure) / max(1, pieceCount(figure)), tries))
+  printing with { word: printing.word + sentences.length, paper: withSentences(printing.paper, sentences) }
 
 // === 棒針の図 ===
 

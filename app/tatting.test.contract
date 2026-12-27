@@ -1,0 +1,301 @@
+size 1180x820
+// タティングの図を、ペンの面が送る合図だけで描く。
+// 円の図は、中心が (308, 308)。長さ1は、308を、いちばん遠い点に5を足して4つ刻みに上げた数（少なくとも14）で割った数。
+// 平らな図は、左上から、長さ1ごとに同じ数ずつ進む。白紙なら、左右に16、上下に12ずつある
+answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\t花\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ntatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 4,5,5,4 nln f 1\nchain 0,4 -3.6,3.6 -4,0 0 7,7 n b 1\nlink 1 1 1 3 -1"
+answer call "saveFile" with true
+at "/work/3"
+
+test "1つ描くと、リングが模様の数だけ並び、触れた所にピコが付く":
+  at "/new"
+  answer call "loadFiles" with ""
+  clock +300
+  tap "craft-lace-round"
+  tap "done"
+  clock +400
+  emit "pen" traced with "308,231 346.5,173.2 354.2,134.8 334.9,104 308,96.2 281.1,104 261.8,134.8 269.5,173.2 304.1,227.1"
+  clock +400
+  emit "pen" traced with "269.9,154"
+  clock +400
+  emit "pen" traced with "308,96.2"
+  clock +400
+  emit "pen" traced with "346.1,154"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t6\t\nlap 6\nring 0,4 0,11.003 0,4 4.391 -5,-4,-4,-5 nnn f 1"
+  expect tree missing "first-stroke"
+
+test "チェインで1周が閉じ、次に描いた物は外の周になる":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\t花\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ntatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 4,5,5,4 nln f 1"
+  clock +300
+  emit "pen" traced with "308,231 281.1,225.2 250.2,250.2 225.2,281.1 231,308"
+  clock +400
+  emit "pen" traced with "308,77 327.2,48.1 331.1,28.9 321.5,13.5 308,9.6 294.5,13.5 284.9,28.9 288.8,48.1 306.1,75.1"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 4,5,5,4 nln f 1\nchain 0,4 -3.003,3.003 -4,0 0 -7 - b 1\nlap 4\nring 0,13 0,15.501 0,13 2.751 4,5,5,4 nln f 1\nlink 3 0 1 2 0"
+
+test "線に触れるとピコが付き、ピコに触れると大きさが替わる":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\t花\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ntatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 18 - f 1"
+  clock +300
+  emit "pen" traced with "308,96.2"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 9,9 n f 1"
+  tap "picot-長いピコ"
+  emit "pen" traced with "308,77"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 9,9 l f 1"
+  tap "undo"
+  tap "undo"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 18 - f 1"
+  emit "pen" redoing
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 9,9 n f 1"
+
+test "数字に触れて、目数を決める":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\t花\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ntatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 18 - f 1"
+  clock +300
+  emit "pen" traced with "308,114.5"
+  clock +400
+  expect tree has "bubble"
+  tap "count-more"
+  clock +400
+  expect text "count" == "19"
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 19 - f 1"
+  tap "lace-close"
+  expect tree missing "bubble"
+
+test "決めていない目数は、見積もった数から決め始め、0にすると決めていない所に戻る":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\t花\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ntatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 -18 - f 1"
+  clock +300
+  emit "pen" traced with "308,114.5"
+  clock +400
+  expect text "count" == "？"
+  expect disabled "count-less"
+  tap "count-more"
+  clock +400
+  expect text "count" == "18"
+  type "count" "0"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 -18 - f 1"
+
+test "となりのピコのそばに描くと、描いただけでつながる":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\t花\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ntatting\tflat\t1\t\nlap 1\nring 0,0 0,7 0,0 4.6 4,5,5,4 nln f 1"
+  clock +300
+  emit "pen" traced with "569.8,308 621.1,231 631.4,179.7 605.7,138.6 569.8,128.3 533.9,138.6 508.2,179.7 518.5,231 564.7,302.9"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tflat\t1\t\nlap 1\nring 0,0 0,7 0,0 4.6 4,5,5,4 nln f 1\nring 6.2,0 6.2,7.001 6.2,0 4.393 4,5,5,4 nln f 1\nlink 2 3 1 1 0"
+
+test "ピコからピコへ引くとつながり、消しゴムで触れるとつなぎだけが消える":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\t花\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ntatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 4,5,5,4 nln f 1"
+  clock +300
+  emit "pen" traced with "250.6,170.4 211.8,211.8 170.4,250.6"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 4,5,5,4 nln f 1\nlink 1 1 1 3 -1"
+  tap "tool-rub"
+  emit "pen" traced with "250.6,170.4"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 4,5,5,4 nln f 1"
+
+test "ペンを近づけている間は、することを言い、図は変えない":
+  clock +300
+  emit "pen" hovered with "352.3,146.3"
+  expect text "pen-place" == "ピコ"
+  emit "pen" hovered with "577.5,308"
+  expect tree missing "pen-place"
+  expect disabled "undo"
+
+test "少し待ってから囲んで、消す":
+  clock +300
+  emit "pen" tracing with "231,240.6"
+  clock +500
+  emit "pen" traced with "231,240.6 385,240.6 385,77 231,77"
+  expect tree has "bubble"
+  tap "lace-erase"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nchain 0,4 -3.6,3.6 -4,0 0 7,7 n b 1"
+  expect tree missing "bubble"
+
+test "選んだリングを引くと、チェインの端が付いてくる":
+  clock +300
+  emit "pen" tracing with "344.6,150.2"
+  clock +500
+  emit "pen" traced with "344.6,150.2"
+  emit "pen" traced with "308,154 308,144.4 308,134.8"
+  clock +400
+  expect tree has "bubble"
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4.997 0,11.997 0,4.997 4.6 4,5,5,4 nln f 1\nchain 0,4.997 -4.498,4.498 -4.997,0 0 7,7 n b 1\nlink 1 1 1 3 -1"
+
+test "先の丸を引くと、リングが伸びる":
+  clock +300
+  emit "pen" tracing with "344.6,150.2"
+  clock +500
+  emit "pen" traced with "344.6,150.2"
+  emit "pen" traced with "308,96.2 308,77 308,57.8"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,12.997 0,4 4.6 4,5,5,4 nln f 1\nchain 0,4 -3.6,3.6 -4,0 0 7,7 n b 1\nlink 1 1 1 3 -1"
+
+test "作る順と、面と、種類を直す":
+  clock +300
+  emit "pen" tracing with "344.6,150.2"
+  clock +500
+  emit "pen" traced with "344.6,150.2"
+  expect text "lace-order" == "1"
+  tap "lace-later"
+  clock +400
+  expect text "lace-order" == "2"
+  tap "lace-turn"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nchain 0,4 -3.6,3.6 -4,0 0 7,7 n b 1\nring 0,4 0,11 0,4 4.6 4,5,5,4 nln b 1\nlink 2 1 2 3 -1"
+  tap "lace-swap"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nchain 0,4 -3.6,3.6 -4,0 0 7,7 n b 1\nchain 0,4 2.3,11 4.6,4 0 4,5,5,4 nln b 1\nlink 2 1 2 3 -1"
+
+test "模様の数を変えても、1周はつながったまま":
+  clock +300
+  tap "fold-open"
+  tap "fold-more"
+  tap "fold-more"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t6\t\nlap 6\nring 0,4 0,11 0,4 4.6 4,5,5,4 nln f 1\nchain 0,4 -2.532,4.386 -3.464,2 0 7,7 n b 1\nlink 1 1 1 3 -1"
+
+test "次の周を始めるボタン":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\t花\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ntatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 4,5,5,4 nln f 1"
+  clock +300
+  tap "next-lap"
+  clock +400
+  expect disabled "next-lap"
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 4,5,5,4 nln f 1\nlap 4"
+  emit "pen" traced with "308,77 323.4,53.9 326.5,38.5 318.8,26.2 308,23.1 297.2,26.2 289.5,38.5 292.6,53.9 306.5,75.5"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 4,5,5,4 nln f 1\nlap 4\nring 0,13 0,14.8 0,13 1.98 4,5,5,4 nln f 1\nlink 2 0 1 2 0"
+
+test "消しゴムは、触れたピコを1つ、なぞった線を丸ごと消す":
+  clock +300
+  tap "tool-rub"
+  emit "pen" traced with "308,57.8"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 4,10,4 nn f 1\nchain 0,4 -3.6,3.6 -4,0 0 7,7 n b 1\nlink 1 1 1 2 -1"
+  emit "pen" traced with "373.4,250.2 365.8,246.4 350.4,232.9"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 4,10,4 nn f 1\nlink 1 1 1 2 -1"
+
+test "糸の色を、触れた線に付ける":
+  clock +300
+  tap "tool-yarns"
+  tap "add-yarn"
+  tap "yarn-2"
+  emit "pen" traced with "308,96.2"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 4,5,5,4 nln f 2\nchain 0,4 -3.6,3.6 -4,0 0 7,7 n b 1\nlink 1 1 1 3 -1"
+  tap "tool-lines"
+  expect tree has "tool-range"
+
+test "ペン先のまわりで、ピコの大きさを選ぶ":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\t花\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ntatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 18 - f 1"
+  clock +300
+  emit "pen" summoned with "308,308"
+  tap "near-長いピコ"
+  expect tree missing "ring-close"
+  emit "pen" traced with "308,96.2"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 9,9 l f 1"
+
+test "真ん中を囲むと、1つだけの丸いリングになる":
+  at "/new"
+  answer call "loadFiles" with ""
+  clock +300
+  tap "craft-lace-round"
+  tap "done"
+  clock +400
+  emit "pen" traced with "308,250.2 293.1,252.2 279.1,258 267.2,267.2 258,279.1 252.2,293.1 250.2,308 252.2,322.9 258,336.9 267.2,348.8 279.1,358 293.1,363.8 308,365.8 322.9,363.8 336.9,358 348.8,348.8 358,336.9 363.8,322.9 365.8,308 363.8,293.1 358,279.1 348.8,267.2 336.9,258 322.9,252.2"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t6\t\nlap 1\nmiddle 0,3 0,-3 0,3 6 -19 - f 1"
+
+test "平らな図は、模様の数を増やすと横に続く":
+  at "/new"
+  answer call "loadFiles" with ""
+  clock +300
+  tap "craft-lace-flat"
+  tap "done"
+  clock +400
+  emit "pen" traced with "410.7,308 462,231 472.3,179.7 446.6,138.6 410.7,128.3 374.7,138.6 349.1,179.7 359.3,231 405.5,302.9"
+  clock +400
+  tap "fold-open"
+  tap "fold-more"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tflat\t2\t\nlap 2\nring 0.001,0 0.001,7.001 0.001,0 4.397 -18 - f 1"
+
+test "下書きは、図と一緒に残る":
+  clock +300
+  tap "tool-sketch"
+  emit "pen" sketched with "PK"
+  clock +400
+  expect state boards.0.now.sketch == "PK"
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\tPK\nlap 4\nring 0,4 0,11 0,4 4.6 4,5,5,4 nln f 1\nchain 0,4 -3.6,3.6 -4,0 0 7,7 n b 1\nlink 1 1 1 3 -1"
+  tap "undo"
+  expect state boards.0.now.sketch == ""
+
+test "つなぐピコがつながっていない時は、注意から選べる":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\t花\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ntatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 9,9 s f 1"
+  clock +300
+  tap "next-notice"
+  expect text "problem" == "つなぐピコが、どこにもつながっていません。"
+
+test "直した図は、文字にして残り、一覧に戻って開き直しても同じ":
+  clock +300
+  tap "tool-rub"
+  emit "pen" traced with "308,57.8"
+  clock +2000
+  expect sent saveFile times == 1
+  expect state boards.0.isSaved == true
+  tap "back"
+  clock +300
+  expect state boards.length == 0
+  tap "work-3"
+  clock +500
+  expect tree has "next-lap"
+  tap "tool-rub"
+  emit "pen" traced with "373.4,250.2 365.8,246.4 350.4,232.9"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 4,10,4 nn f 1\nlink 1 1 1 2 -1"
+
+test "読めない図は、そのまま残す":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\t花\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ntatting\tround\t4\t\nlap 4\nring zz"
+  clock +300
+  expect tree has "broken-chart"
+  expect tree missing "dock"
+  expect sent saveFile times == 0
+
+test "書き出す時は、目数を決めていない所の数だけを知らせる":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\t花\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ntatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 -9,9 n f 1"
+  clock +300
+  tap "export"
+  clock +500
+  expect text "problem" == "目数を決めていない所が、1か所あります。"

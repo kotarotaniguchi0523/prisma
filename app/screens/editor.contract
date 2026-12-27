@@ -1,3 +1,4 @@
+use { FigureEditor } from "./figure.contract"
 use { Icon } from "../ui/icons.contract"
 use { Symbol, nameOf } from "../chart/symbol.contract"
 use { Row, noticedRows, noticesAt, noticesOf, numberOf, rowAt } from "../chart/fabric.contract"
@@ -14,7 +15,6 @@ use { AllSymbols, Dock, RingSymbols, RingYarns, ShapeRow, SketchRow, SymbolRow, 
 use { BlockBubble, NoticeBubble, PlaceBubble, RowBubble, TornBubble, sizeOf } from "../ui/bubbles.contract"
 use { Divider, IconKey, Pill, Pressable } from "../ui/controls.contract"
 use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, aroundBottom, aroundTop, aroundWide, numbersIn, BrokenChart, ChartStart, PenPlace } from "../ui/frame.contract"
-use { HookEditor } from "./crochet.contract"
 use { Troubles } from "../ui/shelf.contract"
 use { pen-canvas } from "local/pen"
 
@@ -61,8 +61,8 @@ component Editor(id: string):
         match craft:
           case Knitting
             ChartEditor()
-          case Crocheting
-            HookEditor()
+          case _
+            FigureEditor()
 
 component ChartEditor:
   inject:

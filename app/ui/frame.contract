@@ -1,3 +1,5 @@
+use { Plane } from "../chart/line.contract"
+use { pen-canvas } from "local/pen"
 use { Chart, Work, keptCharts } from "../chart/work.contract"
 use { Divider, Floating, IconKey, NameKey, Pill, Pressable, Unseen, Problem } from "./controls.contract"
 
@@ -74,10 +76,10 @@ component TopPills(show: action(number), undo: action(), redo: action(), undoabl
           IconKey(name="設定", say="設定", on=openSettings, id="settings")
           IconKey(name="渡す", say="書き出し", on=openExport, id="export")
 
-// 注意のある段の数。触れるたびに、次の段を見せる
-component NoticeKey(count: number, on: action()):
+// 注意のある所の数。触れるたびに、次を見せる
+component NoticeKey(count: number, on: action(), what: string = "段"):
   view:
-    button aria-label=`注意のある段が${count}段。次の段を見る` press=on testId="next-notice" width=46 height=44 box-sizing="border-box" border-radius="radius.key" background-color="alert.wash" border-style="solid" border-width=1 border-color="alert" class=Pressable:
+    button aria-label=`注意のある${what}が${count}${what == "段" ? "段" : "か所"}。次の${what}を見る` press=on testId="next-notice" width=46 height=44 box-sizing="border-box" border-radius="radius.key" background-color="alert.wash" border-style="solid" border-width=1 border-color="alert" class=Pressable:
       text `! ${count}` font-size=15
         font-weight=600
         color="alert"
@@ -122,3 +124,43 @@ component PenPlace(words: string):
         color="ink"
         white-space="nowrap"
         font-variant-numeric="tabular-nums"
+
+style OverPlane(sheet: Plane):
+  position="absolute" left=0 top=0
+  width=sheet.wide height=sheet.tall
+
+// マス目のない図の、紙とペンの面。children はペンの面の下に、over は上に重ねる。
+// fine は、図の長さ1を、いくつに分けてペンの点を拾うか
+component PlaneDesk(sheet: Plane, fine: number, sketching: bool, erasing: bool, sketch: string, hovered: action(string), tracing: action(string), traced: action(string), cancelled: action(), summon: action(string), sketched: action(string), zoomed: action(number), undo: action(), redo: action(), @over: view):
+  slot
+  view:
+    box position="absolute" inset=0:
+      scroll width="100%" height="100%" overflow-x="auto" overflow-y="auto" scroll-padding="72px 8px 88px":
+        box min-width="100%" min-height="100%" width=sheet.wide + aroundWide() height=sheet.tall + aroundTop() + aroundBottom() padding=`${aroundTop()}px 0 ${aroundBottom()}px` box-sizing="border-box" display="flex" align-items="center" justify-content="center":
+          box position="relative" width=sheet.wide height=sheet.tall flex-shrink=0:
+            children
+            ChartStart(left=sheet.wide, top=sheet.tall)
+            pen-canvas testId="pen"
+              position="absolute"
+              left=0
+              top=0
+              width=sheet.wide
+              height=sheet.tall
+              sketching=sketching
+              erasing=erasing
+              sketch=sketch
+              originX=sheet.centerX
+              originY=sheet.centerY
+              // Pen.swift は、ペンが次のマスに入った時だけ点を送る。線の形が分かるだけ細かいマスにする
+              cellWidth=sheet.unit / fine
+              cellHeight=sheet.unit / fine
+              hovered=hovered
+              tracing=tracing
+              traced=traced
+              cancelled=cancelled
+              summoned=summon
+              sketched=sketched
+              zoomed=zoomed
+              undoing=undo
+              redoing=redo
+            @over

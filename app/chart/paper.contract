@@ -23,6 +23,8 @@ fn roomTall(tall: number) -> number = tall - chartTop() - edgeOfPaper() - 20
 fn isBetterSideways(uprightPages: number, sidewaysPages: number, uprightSize: number, sidewaysSize: number) -> bool = sidewaysPages < uprightPages || sidewaysPages == uprightPages && sidewaysSize > uprightSize * 1.05
 // 数字がとなりと重なるなら、5つごとに出す
 fn isNumbered(hasRoom: bool, number: number) -> bool = hasRoom || number % 5 == 0 || number == 1
+// マス目のない図を、何枚かに分ける時の1枚ぶん。図の左上から
+type Pane = { left: number, top: number, wide: number, tall: number }
 // 形のない線は書かない
 fn drawnLines(lines: string[]) -> string[] = lines.filter(l => !l.endsWith("\t"))
 // 紙の全体に描けるように戻す

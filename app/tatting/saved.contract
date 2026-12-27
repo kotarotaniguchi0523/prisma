@@ -1,0 +1,46 @@
+use { Point } from "../chart/line.contract"
+use { Lap, Link, Part, PicotSize, Tatting, partsOf, seated, tattingOf } from "./lace.contract"
+
+// タティングの図を、文字にして残す時の書き方。1行めが図の形、その後は、周、部品、つなぎが1つずつ1行
+//
+//   tatting タブ 円か平らか タブ 次の周の模様の数 タブ 下書き
+//   lap 模様の数
+//   ring か chain か middle  始点 真ん中 終点（x,y） 幅 目数,目数,… ピコ 面 糸       ピコは s n l の並び。なければ -
+//   link 部品 所 部品 所 いくつ先の模様                                           部品は、出てきた順の番号
+
+fn tattingMark() -> string = "tatting"
+fn laceHead(work: Tatting, sketch: string) -> string = [tattingMark(), work.isRound ? "round" : "flat", `${work.fold}`, sketch].join("\t")
+fn laceText(work: Tatting, sketch: string) -> string = [laceHead(work, sketch)].concat(laceLines(work)).join("\n")
+fn laceLines(work: Tatting) -> string[]:
+  let ids = partsOf(work).map(p => p.id)
+  work.laps.map(l => [`lap ${l.fold}`].concat(l.parts.map(p => partText(p)))).flat().concat(work.links.map(l => `link ${ids.indexOf(l.part) + 1} ${l.place} ${ids.indexOf(l.to) + 1} ${l.toPlace} ${l.turn}`))
+fn partText(p: Part) -> string = [p.isMiddle ? "middle" : p.isRing ? "ring" : "chain", spotText(p.start), spotText(p.middle), spotText(p.end), tidy(p.wide), p.counts.map(c => `${c}`).join(","), p.picots.isEmpty() ? "-" : p.picots.map(s => match s { case Small => "s", case Normal => "n", case Long => "l" }).join(""), p.isBack ? "b" : "f", `${p.yarn}`].join(" ")
+fn spotText(p: Point) -> string = `${tidy(p.x)},${tidy(p.y)}`
+fn tidy(n: number) -> string = `${round(n * 1000) / 1000}`
+
+fn laceFrame(line: string) -> Tatting[]:
+  let head = line.split("\t")
+  head.at(0) == some(tattingMark()) ? [tattingOf(head.at(1) == some("round"), max(1, numberIn(head.at(2)))) with { laps: [] }] : []
+fn numberIn(text: string?) -> number = parseNumber(text ?? "") ?? 0
+// 続きの行を足す。読めない行は抜けるので、行の数が合わなくなる
+fn laceRead(work: Tatting, lines: string[]) -> Tatting:
+  let words = lines.map(l => l.split(" "))
+  let laps = words.filter(w => w.at(0) == some("lap")).map(w => Lap(fold=max(1, numberIn(w.at(1))), parts=[]))
+  let starts = words.map((w, i) => w.at(0) == some("lap") ? [i] : []).flat()
+  let before = work.nextId
+  let parts = words.map((w, i) => partIn(w, before + words.slice(0, i).filter(v => isPartLine(v)).length))
+  // まだ周の行が出てこない部品は、前に読んだ、いちばん外の周に入る
+  let outer = work.laps.slice(-1).map(l => l with { parts: l.parts.concat(parts.slice(0, starts.at(0) ?? parts.length).flat()) })
+  let added = laps.map((l, n) => l with { parts: parts.slice(starts.at(n) ?? 0, starts.at(n + 1) ?? parts.length).flat() })
+  work with { laps: work.laps.slice(0, -1).concat(outer).concat(added), links: work.links.concat(words.filter(w => w.at(0) == some("link")).map(w => linkIn(w))), nextId: before + parts.flat().length }
+fn isPartLine(words: string[]) -> bool = ["ring", "chain", "middle"].includes(words.at(0) ?? "")
+fn partIn(words: string[], id: number) -> Part[] = !isPartLine(words) || words.length < 9 ? [] : [seated(Part(id=id, isRing=words.at(0) != some("chain"), isMiddle=words.at(0) == some("middle"), start=spotIn(words.at(1)), middle=spotIn(words.at(2)), end=spotIn(words.at(3)), wide=numberIn(words.at(4)), counts=(words.at(5) ?? "0").split(",").map(c => numberIn(some(c))), picots=words.at(6) == some("-") ? [] : (words.at(6) ?? "").split("").map(c => c == "s" ? PicotSize.Small : c == "l" ? PicotSize.Long : PicotSize.Normal), isBack=words.at(7) == some("b"), yarn=max(1, numberIn(words.at(8))), seats=[], labels=[], trail=[]))]
+fn spotIn(text: string?) -> Point:
+  let parts = (text ?? "").split(",")
+  Point(x=numberIn(parts.at(0)), y=numberIn(parts.at(1)))
+fn linkIn(words: string[]) -> Link = Link(part=numberIn(words.at(1)), place=numberIn(words.at(2)), to=numberIn(words.at(3)), toPlace=numberIn(words.at(4)), turn=numberIn(words.at(5)))
+fn laceLineCount(work: Tatting) -> number = work.laps.length + partsOf(work).length + work.links.length
+// 小さい図の全部を1回で読む
+fn laceIn(text: string) -> Tatting[]:
+  let lines = text.split("\n")
+  laceFrame(lines.at(0) ?? "").map(w => laceRead(w, lines.slice(1))).filter(w => laceLineCount(w) == lines.length - 1)

@@ -1,0 +1,113 @@
+use { Area } from "../chart/draw.contract"
+use { Ghost, Plane, Point, apart, boundsOf, isOver, isTap, thinned } from "../chart/line.contract"
+use { Grip, Drawing, Link, bent, drawnFrom, lengthOf, linkOf, linkedAll, plus, resized, slidParts, unlinked, withDrawing, withPicot, withoutParts, withoutPicot } from "./edit.contract"
+use { Knot, LaceBody, LaceChoice, knotNear, labelNear, landing, lineNear } from "./touch.contract"
+use { allCopies, cornersOf, laceInk, offPaper, onPaper } from "./draw.contract"
+use { Part, PicotSize, Tatting, lapAt, lapOf, origin, partOf, shiftOf, shifted, unshifted, Shift } from "./lace.contract"
+
+// なぞった線が、何をすることになるか。domain の「線を読む」にあたる。
+// なぞっている間の見本と、離した時の直しは、必ずここの同じ答えから作る
+
+enum LacePlan =
+  Nothing
+  | AddPicot(part: number, run: number, share: number)
+  | SizePicot(part: number, place: number)
+  | Join(link: Link)
+  | Draw(drawing: Drawing)
+  // 数字に触れた。目数を直す所になる
+  | PickRun(choice: LaceChoice)
+  | SlideParts(ids: number[], by: Point)
+  | BendPart(id: number, grip: Grip, to: Point)
+
+// 図が変わるたびに1回だけ求めて、なぞっている間は使い回す
+type Reach = { knots: Knot[], bodies: LaceBody[] }
+
+// 線 line は、紙の上の点。after は、選んでいる部品。その次に足す
+fn lacePlanOf(work: Tatting, reach: Reach, sheet: Plane, size: PicotSize, line: Point[], after: number) -> LacePlan:
+  let points = line.map(p => offPaper(sheet, p))
+  isTap(line) ? tapPlan(work, reach, size, points.at(0) ?? origin()) : joinPlan(work, reach, thinned(points, 40)) ?? (lengthOf(thinned(points, 40)) < 1.5 ? LacePlan.Nothing : LacePlan.Draw(drawnFrom(work, reach.knots, points, after)))
+fn tapPlan(work: Tatting, reach: Reach, size: PicotSize, p: Point) -> LacePlan:
+  let picot = knotNear(reach.knots.filter(k => k.isPicot), p, 0.7).map(k => LacePlan.SizePicot(k.part, k.place))
+  let label = labelNear(work, p).map(l => LacePlan.PickRun(LaceChoice(ids=[l.part], copy=0, run=l.run)))
+  let line = lineNear(work, reach.bodies, p, 0.9).map(o => LacePlan.AddPicot(o.part, o.run, o.share))
+  picot.concat(label).concat(line).at(0) ?? LacePlan.Nothing
+// ピコからピコか根元へ、まっすぐ引いた時
+fn joinPlan(work: Tatting, reach: Reach, points: Point[]) -> LacePlan?:
+  let first = points.at(0) ?? origin()
+  let last = points.at(-1) ?? first
+  let from = knotNear(reach.knots.filter(k => k.isPicot), first, 0.8)
+  let to = knotNear(reach.knots.filter(k => !from.some(f => f.part == k.part && f.place == k.place && f.copy == k.copy)), last, 1.1)
+  let isStraight = lengthOf(points) < apart(first, last) * 1.12 && apart(first, last) < 14
+  isStraight ? from.map(a => to.map(b => LacePlan.Join(linkOf(work, a, b)))).flat().at(0) : none
+
+fn lacePlanned(work: Tatting, size: PicotSize, plan: LacePlan) -> Tatting = match plan {
+  case AddPicot(part, run, share) => withPicot(work, part, run, share, size),
+  case SizePicot(part, place) => resized(work, part, place, size),
+  case Join(link) => linkedAll(work, [link]),
+  case Draw(drawing) => withDrawing(work, drawing),
+  case SlideParts(ids, by) => slidParts(work, ids, by),
+  case BendPart(id, grip, to) => bent(work, id, grip, to),
+  case _ => work,
+}
+// 見本に描く部品。直した後の図から描く
+fn touchedBy(plan: LacePlan) -> number[] = match plan {
+  case AddPicot(part, run, share) => [part],
+  case SizePicot(part, place) => [part],
+  case Join(link) => [link.part],
+  case Draw(drawing) => [drawing.part.id],
+  case SlideParts(ids, by) => ids,
+  case BendPart(id, grip, to) => [id],
+  case _ => [],
+}
+fn laceGhost(sheet: Plane, work: Tatting, size: PicotSize, plan: LacePlan) -> Ghost:
+  let next = lacePlanned(work, size, plan)
+  inkOfParts(sheet, next, touchedBy(plan))
+fn inkOfParts(sheet: Plane, work: Tatting, ids: number[]) -> Ghost:
+  let laces = ids.map(id => partOf(work, id).map(p => laceInk(sheet, work, p, allCopies(work, id)))).flat()
+  Ghost(ink=laces.map(l => l.ink).join(""), dots=laces.map(l => l.dots).join(""))
+
+// === 選んだ物を引く ===
+
+type GripAt = { grip: Grip, at: Point }
+fn gripsOf(sheet: Plane, work: Tatting, choice: LaceChoice) -> GripAt[] = choice.ids.length != 1 ? [] : choice.ids.map(id => partOf(work, id).map(p => gripsOn(p).map(g => g with { at: onPaper(sheet, shifted(shiftOf(work, lapAt(work, lapOf(work, id)), choice.copy), g.at)) }))).flat().flat()
+fn gripsOn(part: Part) -> GripAt[] = part.isMiddle ? [GripAt(grip=Grip.Tip, at=part.middle)] : part.isRing ? [GripAt(grip=Grip.Tip, at=part.middle), GripAt(grip=Grip.Side, at=part.trail.at(8) ?? part.middle)] : [GripAt(grip=Grip.Tip, at=part.middle), GripAt(grip=Grip.Head, at=part.start), GripAt(grip=Grip.Tail, at=part.end)]
+fn laceSpan(sheet: Plane, work: Tatting, choice: LaceChoice) -> Area = boundsOf(cornersOf(sheet, work, choice.ids, choice.copy))
+
+// 丸から引くと形が変わり、選んだ物の上から引くと動く。どちらでもなければ空
+fn lacePull(work: Tatting, reach: Reach, sheet: Plane, choice: LaceChoice, line: Point[]) -> LacePlan?:
+  let from = line.at(0) ?? origin()
+  let to = line.at(-1) ?? from
+  let s = shiftOf(work, lapAt(work, lapOf(work, choice.ids.at(0) ?? 0)), choice.copy)
+  let home = unshifted(s, offPaper(sheet, to))
+  let by = Point(x=home.x - unshifted(s, offPaper(sheet, from)).x, y=home.y - unshifted(s, offPaper(sheet, from)).y)
+  let id = choice.ids.at(0) ?? 0
+  let isChain = choice.ids.length == 1 && partOf(work, id).some(p => !p.isRing)
+  let grip = sortBy(gripsOf(sheet, work, choice), g => apart(g.at, from)).slice(0, 1).filter(g => apart(g.at, from) < 24)
+  let onGrip = grip.map(g => LacePlan.BendPart(id, g.grip, g.grip == Grip.Head || g.grip == Grip.Tail ? snapped(work, reach, choice, s, home) : home))
+  let onBody = !isOver(laceSpan(sheet, work, choice), from) ? [] : [isChain ? LacePlan.BendPart(id, Grip.Tip, plus(partOf(work, id).at(0)?.middle ?? home, by)) : LacePlan.SlideParts(choice.ids, by)]
+  isTap(line) ? none : onGrip.concat(onBody).at(0)
+// つまんだ端も、ほかの点に吸い付く
+fn snapped(work: Tatting, reach: Reach, choice: LaceChoice, s: Shift, home: Point) -> Point = knotNear(reach.knots.filter(k => !choice.ids.includes(k.part)), shifted(s, home), 1.1).map(k => unshifted(s, k.at)).at(0) ?? home
+
+// === 消しゴム ===
+
+enum Rubbed = Joint(link: number) | Loop(part: number, place: number) | Whole(ids: number[])
+// 触れただけなら、つなぎ、ピコ、線の順に近い物を1つ。なぞったら、通ったリングとチェイン
+fn laceRubbed(work: Tatting, reach: Reach, sheet: Plane, line: Point[]) -> Rubbed[]:
+  let points = thinned(line, 24).map(p => offPaper(sheet, p))
+  let p = points.at(0) ?? origin()
+  let joint = work.links.map((l, i) => range(lapAt(work, lapOf(work, l.part)).fold).some(c => landing(work, l, c).some(t => apart(t, p) < 0.6)) ? [Rubbed.Joint(i)] : []).flat()
+  let picot = knotNear(reach.knots.filter(k => k.isPicot), p, 0.7).map(k => Rubbed.Loop(k.part, k.place))
+  let ids = (isTap(line) ? [p] : points).map(q => lineNear(work, reach.bodies, q, isTap(line) ? 1.2 : 0.7).map(o => o.part)).flat()
+  let whole = ids.isEmpty() ? [] : [Rubbed.Whole(ids.filter((id, i) => ids.indexOf(id) == i))]
+  line.isEmpty() ? [] : isTap(line) ? joint.concat(picot).concat(whole).slice(0, 1) : whole
+fn rubbedOff(work: Tatting, rubbed: Rubbed) -> Tatting = match rubbed {
+  case Joint(link) => unlinked(work, link),
+  case Loop(part, place) => withoutPicot(work, part, place),
+  case Whole(ids) => withoutParts(work, ids),
+}
+fn rubbedParts(work: Tatting, rubbed: Rubbed) -> number[] = match rubbed {
+  case Joint(link) => work.links.slice(link, link + 1).map(l => l.part),
+  case Loop(part, place) => [part],
+  case Whole(ids) => ids,
+}

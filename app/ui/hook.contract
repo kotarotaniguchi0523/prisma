@@ -1,6 +1,7 @@
-use { Plane } from "../chart/line.contract"
+use { OverPlane } from "./frame.contract"
+use { Plane, Ghost } from "../chart/line.contract"
 use { Area } from "../chart/draw.contract"
-use { hookGlyph, Ghost } from "../crochet/preview.contract"
+use { hookGlyph } from "../crochet/preview.contract"
 use { Base, Gather, HookSymbol, Into, HookTool, chain, gathered, heightOf, isChain, plain, hookName, hookOf } from "../crochet/symbol.contract"
 use { Counts, Crochet, Ending, HookRow, isPost, rowAt } from "../crochet/fabric.contract"
 use { lineInk, rowDots } from "../crochet/draw.contract"
@@ -15,10 +16,6 @@ use { DockRow, RingKey, DockKey, Drawer, KeyGroup, NamedKey } from "./palette.co
 // かぎ針の図の紙と、台に並べる記号と、選んだ目や段のそばに出す台
 
 // === 紙 ===
-
-style OverHook(sheet: Plane):
-  position="absolute" left=0 top=0
-  width=sheet.wide height=sheet.tall
 
 fn hookWidth(sheet: Plane) -> number = max(0.8, sheet.unit / 20)
 // 糸の色は、線の色にする。地糸は墨のまま
@@ -45,7 +42,7 @@ component HookPaper(work: Crochet, sheet: Plane, yarns: Yarn[]):
 
 component HookLine(sheet: Plane, row: HookRow, below: HookRow[], tint: Tint):
   view:
-    svg style = OverHook(sheet):
+    svg style=OverPlane(sheet):
       path d=lineInk(sheet, row, below)
         fill="none"
         stroke=threadOf(tint)

@@ -82,8 +82,8 @@ assert wholeIn("１２．５") == some(12)
 assert wholeIn("") == none
 
 // 数を、左右の印で増やしたり減らしたりする。label は読み上げる名前、mark はその代わりに見せる絵。
-// types は、数字に触れて打てるようにする。大きな数を写す所で使う
-component Stepper(label: string, value: number, least: number, most: number, on: action(number), id: string, mark: string = "", types: bool = false):
+// types は、数字に触れて打てるようにする。大きな数を写す所で使う。unset は、0 の時に数の代わりに見せる字で、そこから増やすと first になる
+component Stepper(label: string, value: number, least: number, most: number, on: action(number), id: string, mark: string = "", types: bool = false, unset: string = "", first: number = 1):
   // 打っている途中の文字。打ち終わったら、決まった数を見せる
   state typed: string? = none
   action write(text: string):
@@ -94,7 +94,7 @@ component Stepper(label: string, value: number, least: number, most: number, on:
     typed = none
   action step(by: number):
     typed = none
-    on(value + by)
+    on(value == 0 && unset != "" ? first : value + by)
   view:
     row gap=8 align-items="center" flex-shrink=0:
       if mark != "":
@@ -104,7 +104,7 @@ component Stepper(label: string, value: number, least: number, most: number, on:
           Centered():
             Icon(name="引く")
         if types:
-          input value=(typed ?? `${value}`)
+          input value=(typed ?? (value == 0 && unset != "" ? unset : `${value}`))
             input=write
             change=settle
             inputmode="numeric"

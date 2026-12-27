@@ -1,3 +1,9 @@
+use { sampleEdge, sampleFlower } from "../tatting/samples.contract"
+use { fitLace, laceSheetOf } from "../tatting/draw.contract"
+use { Tatting, tattingOf } from "../tatting/lace.contract"
+use { LacePaper } from "../ui/lace.contract"
+use { FirstRing } from "./tatting.contract"
+use { Figure, fitFigure, planeOf } from "../chart/figure.contract"
 use { sampleRound, sampleFlat } from "../crochet/samples.contract"
 use { HookPaper, FoldStepper, StartStepper } from "../ui/hook.contract"
 use { hookSheetOf, fitHook } from "../crochet/draw.contract"
@@ -35,7 +41,7 @@ component NameField(label: string, name: string, on: action(string), id: string 
 component NewWork:
   inject:
     addWork: action(string, number, number)
-    addBoardWork: action(string, Crochet)
+    addBoardWork: action(string, Figure)
     isOccupied: bool
   action leave:
     nav = back(nav)
@@ -60,7 +66,7 @@ component NewChart:
     craft: Craft
     board: Board[]
     addChart: action(string, number, number)
-    addBoardChart: action(string, Crochet)
+    addBoardChart: action(string, Figure)
     flipChart: action()
     isOccupied: bool
     busy: bool
@@ -69,7 +75,7 @@ component NewChart:
   action knit(name: string, stitches: number, rows: number):
     addChart(name, stitches, rows)
     nav = back(nav)
-  action hook(name: string, first: Crochet):
+  action hook(name: string, first: Figure):
     addBoardChart(name, first)
     nav = back(nav)
   action flip:
@@ -82,7 +88,7 @@ component NewChart:
       label="図の名前",
       instead=`図${nextChartId(work)}`,
       off=isOccupied,
-      begins=(craft == Craft.Knitting ? Start.Knit : board.some(b => b.now.work.isRound) ? Start.Round : Start.Flat),
+      begins=(board.map(b => startLike(b.now.figure)).at(0) ?? Start.Knit),
       knit=knit,
       hook=hook,
       leave=leave
@@ -99,12 +105,15 @@ component NewChart:
             off=busy
           )
 
-// 何の図から始めるか。上から、棒針、かぎ針の円、かぎ針の平らな図
-enum Start = Knit | Round | Flat
-fn startName(start: Start) -> string = match start { case Knit => "棒針", case Round => "かぎ針、円", case Flat => "かぎ針、平ら" }
+// 何の図から始めるか。上から、棒針、かぎ針の円、かぎ針の平らな図、タティングの円、タティングの平らな図
+enum Start = Knit | Round | Flat | LaceRound | LaceFlat
+fn allStarts() -> Start[] = [Start.Knit, Start.Round, Start.Flat, Start.LaceRound, Start.LaceFlat]
+fn startName(start: Start) -> string = match start { case Knit => "棒針", case Round => "かぎ針、円", case Flat => "かぎ針、平ら", case LaceRound => "タティング、円", case LaceFlat => "タティング、平ら" }
+// いまの図と同じ編み方から始める
+fn startLike(figure: Figure) -> Start = match figure { case Hook(work) => work.isRound ? Start.Round : Start.Flat, case Tat(work) => work.isRound ? Start.LaceRound : Start.LaceFlat }
 
 // 編み方を絵で選び、始めの数を決める。下の紙が、そのまま始めの図になる
-component StartForm(title: string, done: string, label: string, instead: string, off: bool, begins: Start, knit: action(string, number, number), hook: action(string, Crochet), leave: action()):
+component StartForm(title: string, done: string, label: string, instead: string, off: bool, begins: Start, knit: action(string, number, number), hook: action(string, Figure), leave: action()):
   slot
   state name = ""
   state chosen: Start? = none
@@ -114,7 +123,7 @@ component StartForm(title: string, done: string, label: string, instead: string,
   state ring = 0
   state chains = 20
   derive start = chosen ?? begins
-  derive first = start == Start.Round ? restarted(roundOf(fold), ring) : flatOf(chains)
+  derive first = match start { case Round => Figure.Hook(restarted(roundOf(fold), ring)), case LaceRound => Figure.Tat(tattingOf(true, fold)), case LaceFlat => Figure.Tat(tattingOf(false, 1)), case _ => Figure.Hook(flatOf(chains)) }
   action rename(typed: string):
     name = typed
   action choose(next: Start):
@@ -137,8 +146,8 @@ component StartForm(title: string, done: string, label: string, instead: string,
       hook(named, first)
   view:
     Dialog(title=title, done=done, mark="決める", off=off, on=create, close=leave):
-      row gap=14 justify-content="center":
-        for one in [Start.Knit, Start.Round, Start.Flat] key=startName(one):
+      row gap=14 justify-content="center" flex-wrap="wrap":
+        for one in allStarts() key=startName(one):
           button aria-label=startName(one) aria-pressed=(one == start) press=choose(one) testId=`craft-${startCode(one)}` width=112 height=88 box-sizing="border-box" border-radius=16 border-style="solid" border-width=2 border-color=(one == start ? "chosen" : "rule") background-color="paper" class=Pressable:
             Centered():
               StartPicture(start=one)
@@ -171,19 +180,25 @@ component StartForm(title: string, done: string, label: string, instead: string,
             StartStepper(isRound=true, value=ring, on=setRing, id="ring", mark="輪")
           case Flat
             StartStepper(isRound=false, value=chains, on=setChains, id="chains", mark="幅")
+          case LaceRound
+            FoldStepper(value=fold, on=setFold, mark="一周", types=true)
+          case LaceFlat
+            box height=44
       box height=320 display="flex" align-items="center" justify-content="center":
         if start == Start.Knit:
           KnitSample(stitches=stitches, rows=rows)
         else:
-          HookSample(work=first)
+          match first:
+            case Hook(work)
+              HookSample(work=work)
+            case Tat(work)
+              LaceStart(work=work)
       children
 
-fn startCode(start: Start) -> string = match start { case Knit => "knit", case Round => "round", case Flat => "flat" }
+fn startCode(start: Start) -> string = match start { case Knit => "knit", case Round => "round", case Flat => "flat", case LaceRound => "lace-round", case LaceFlat => "lace-flat" }
 
 // 選ぶ絵。その編み方の図に、いちばんよく出る形を描く
 component StartPicture(start: Start):
-  derive sample = start == Start.Round ? sampleRound() : sampleFlat()
-  derive sheet = hookSheetOf(sample, fitHook(sample, 96, 76))
   view:
     if start == Start.Knit:
       svg width=84 height=60 aria-hidden=true:
@@ -196,12 +211,28 @@ component StartPicture(start: Start):
           stroke="ink"
           stroke-width=1.6
     else:
-      HookPaper(work=sample, sheet=sheet, yarns=[])
+      for sample in [startSample(start)] key=0:
+        for sheet in [planeOf(sample, fitFigure(sample, 96, 76))] key=0:
+          match sample:
+            case Hook(work)
+              HookPaper(work=work, sheet=sheet, yarns=[])
+            case Tat(work)
+              LacePaper(work=work, sheet=sheet, yarns=[])
+
+fn startSample(start: Start) -> Figure = match start { case Round => Figure.Hook(sampleRound()), case LaceRound => Figure.Tat(sampleFlower()), case LaceFlat => Figure.Tat(sampleEdge()), case _ => Figure.Hook(sampleFlat()) }
 
 component HookSample(work: Crochet):
   derive sheet = hookSheetOf(work, min(1.6, fitHook(work, 640, 300)))
   view:
     HookPaper(work=work, sheet=sheet, yarns=[])
+
+// 何も描いていない紙に、最初の線の見本だけを置く
+component LaceStart(work: Tatting):
+  derive sheet = laceSheetOf(work, min(1, fitLace(work, 640, 300)))
+  view:
+    box position="relative" width=sheet.wide height=sheet.tall:
+      LacePaper(work=work, sheet=sheet, yarns=[])
+      FirstRing(sheet=sheet)
 
 // 紙の見本。長いほうを、いつも同じ長さで見せる
 component KnitSample(stitches: number, rows: number):

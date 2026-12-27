@@ -1,0 +1,47 @@
+use { Lap, Part, PicotSize, Tatting, lapAt, lapOf, partsOf } from "./lace.contract"
+use { LacePlan } from "./preview.contract"
+use { landing } from "./touch.contract"
+
+// タティングの言葉。読み上げ、書き出す文章、注意に使う
+
+fn picotName(size: PicotSize) -> string = match size { case Small => "つなぐピコ", case Normal => "ピコ", case Long => "長いピコ" }
+fn kindName(part: Part) -> string = part.isRing ? "リング" : "チェイン"
+fn countWords(count: number) -> string = count > 0 ? `${count}目` : "？目"
+// 「リング：4目、ピコ、5目」。つなぐ所は、ピコの代わりに「つなぐ」と書く
+fn partSentence(work: Tatting, part: Part) -> string:
+  let joined = work.links.filter(l => l.part == part.id).map(l => l.place)
+  `${kindName(part)}：${part.counts.map((c, i) => `${countWords(c)}${i < part.picots.length ? `、${joined.includes(i + 1) ? "つなぐ" : picotName(part.picots.at(i) ?? PicotSize.Normal)}、` : ""}`).join("")}`
+// 次の部品と面が違えば、そこで裏返す
+fn turnsAfter(lap: Lap, i: number) -> bool = match lap.parts.at(i + 1 < lap.parts.length ? i + 1 : 0) { case some(next) => (i + 1 < lap.parts.length || lap.fold > 1) && lap.parts.slice(i, i + 1).some(p => p.isBack != next.isBack), case none => false }
+fn lapSentences(work: Tatting, i: number) -> string[]:
+  let lap = lapAt(work, i)
+  let parts = lap.parts.map((p, n) => `${partSentence(work, p)}。${turnsAfter(lap, n) ? "裏返す。" : ""}`)
+  lap.parts.isEmpty() ? [] : [`${work.laps.length > 1 ? `${i + 1}周め。` : ""}${lap.fold > 1 ? `次を${lap.fold}回くり返す。` : ""}`].filter(t => t != "").concat(parts)
+fn laceSentences(work: Tatting) -> string[] = range(work.laps.length).map(i => lapSentences(work, i)).flat()
+
+// 図に出てくるピコ。凡例に使う
+fn picotsUsed(work: Tatting) -> PicotSize[] = [PicotSize.Normal, PicotSize.Small, PicotSize.Long].filter(s => partsOf(work).some(p => p.picots.some(q => q == s)))
+
+// === 注意 ===
+
+// Unmet は、先の模様に、つなぐ相手のない所がある。Forgotten は、つなぐための短いピコが、どこにもつながっていない
+enum LaceNotice = Unmet | Forgotten
+type Noticed = { part: number, notice: LaceNotice }
+fn laceNotices(work: Tatting) -> Noticed[]:
+  let unmet = work.links.filter(l => misses(work, l.part, range(lapAt(work, lapOf(work, l.part)).fold).filter(c => landing(work, l, c).isEmpty()).length)).map(l => Noticed(part=l.part, notice=LaceNotice.Unmet))
+  let forgotten = partsOf(work).filter(p => p.picots.some((s, i) => s == PicotSize.Small && !work.links.some(l => l.part == p.id && l.place == i + 1 || l.to == p.id && l.toPlace == i + 1))).map(p => Noticed(part=p.id, notice=LaceNotice.Forgotten))
+  unmet.concat(forgotten)
+// 平らな図の端の1模様に相手がないのは、ふつうのこと
+fn misses(work: Tatting, id: number, count: number) -> bool = work.isRound ? count > 0 : count >= lapAt(work, lapOf(work, id)).fold
+fn laceNoticeWords(notice: LaceNotice) -> string = match notice { case Unmet => "つなぐ相手のない模様があります。", case Forgotten => "つなぐピコが、どこにもつながっていません。" }
+fn undecided(work: Tatting) -> number = sum(partsOf(work).map(p => p.counts.filter(c => c <= 0).length))
+
+fn lacePlanWords(plan: LacePlan, size: PicotSize) -> string = match plan {
+  case AddPicot(part, run, share) => picotName(size),
+  case SizePicot(part, place) => picotName(size),
+  case Join(link) => "つなぐ",
+  case Draw(drawing) => kindName(drawing.part),
+  case SlideParts(ids, by) => "動かす",
+  case BendPart(id, grip, to) => "形を変える",
+  case _ => "",
+}

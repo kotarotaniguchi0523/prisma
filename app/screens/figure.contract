@@ -1,0 +1,47 @@
+use { Work } from "../chart/work.contract"
+use { Board, isReady } from "../chart/board.contract"
+use { BrokenChart, TopPills } from "../ui/frame.contract"
+use { HookChart } from "./crochet.contract"
+use { LaceChart } from "./tatting.contract"
+
+// マス目のない図（かぎ針、タティング）の編集画面。読み終わるまで待ち、編み方に合う画面を出す
+
+component FigureEditor:
+  inject:
+    board: Board[]
+    isBrokenChart: bool
+  view:
+    for one in board.filter(b => isReady(b)) key=one.chart:
+      match one.now.figure:
+        case Hook(work)
+          HookChart(
+            fabric=work,
+            page=one.now,
+            undoable=!one.past.isEmpty(),
+            redoable=!one.future.isEmpty()
+          )
+        case Tat(work)
+          LaceChart(
+            lace=work,
+            page=one.now,
+            undoable=!one.past.isEmpty(),
+            redoable=!one.future.isEmpty()
+          )
+    if !board.some(b => isReady(b)):
+      FigureWaiting(isBroken=isBrokenChart)
+
+component FigureWaiting(isBroken: bool):
+  inject:
+    work: Work
+    putWork: action(Work)
+  action show(id: number):
+    putWork(work with { shown: id })
+  action nothing:
+    show(work.shown)
+  view:
+    box position="relative" width="100%" height="100%":
+      if isBroken:
+        BrokenChart()
+      TopPills(show=show, undo=nothing, redo=nothing, undoable=false, redoable=false):
+        box
+

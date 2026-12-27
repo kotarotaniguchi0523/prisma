@@ -1,0 +1,50 @@
+use { chartTop, drawnLines, isBetterSideways, roomTall, roomWide, wholePage, Pane } from "./paper.contract"
+use { Plane } from "./line.contract"
+use { Figure, fitFigure, pieceInk, pieceYarn, planeOf } from "./figure.contract"
+use { Tint, Yarn } from "./work.contract"
+use { hookLegend, hookNumbers } from "../crochet/print.contract"
+use { laceCounts, laceLegend } from "../tatting/print.contract"
+
+// マス目のない図（かぎ針、タティング）を、紙に割り付ける。指図の書き方は paper.contract
+
+type PaneLayout = { wide: number, tall: number, sheet: Plane, panes: Pane[] }
+fn paneLayoutOf(figure: Figure) -> PaneLayout:
+  let upright = paneLayoutIn(figure, 595, 842)
+  let sideways = paneLayoutIn(figure, 842, 595)
+  isBetterSideways(upright.panes.length, sideways.panes.length, upright.sheet.unit, sideways.sheet.unit) ? sideways : upright
+// 1枚に収める。小さくなりすぎて読めない時だけ、読める大きさにして何枚かに分ける
+fn paneLayoutIn(figure: Figure, wide: number, tall: number) -> PaneLayout:
+  let full = planeOf(figure, 1).unit
+  let whole = min(0.8, fitFigure(figure, roomWide(wide), roomTall(tall)))
+  let sheet = planeOf(figure, max(whole, leastUnit(figure) / full))
+  let isWhole = whole * full >= leastUnit(figure)
+  let paneWide = isWhole ? sheet.wide : roomWide(wide)
+  let paneTall = isWhole ? sheet.tall : roomTall(tall)
+  // 編み始めのある右下から左へ、それから上へ
+  let panes = range(max(1, ceil((sheet.tall - 1) / paneTall))).map(up => range(max(1, ceil((sheet.wide - 1) / paneWide))).map(across => Pane(left=sheet.wide - paneWide * (across + 1), top=sheet.tall - paneTall * (up + 1), wide=paneWide, tall=paneTall))).flat()
+  PaneLayout(wide=wide, tall=tall, sheet=sheet, panes=panes)
+fn paneLeft(layout: PaneLayout, pane: Pane) -> number = (layout.wide - pane.wide) / 2
+fn paneBegun(layout: PaneLayout, pane: Pane) -> string[] = (layout.panes.length > 1 ? [`clip\t${paneLeft(layout, pane)}\t${chartTop()}\t${pane.wide}\t${pane.tall}`] : []).concat([`at\t${paneLeft(layout, pane) - pane.left}\t${chartTop() - pane.top}`])
+// 読める大きさの下限。かぎ針は鎖1目が3ミリ、タティングは目数の数字が読めるまで
+fn leastUnit(figure: Figure) -> number = match figure { case Hook(work) => 8.5, case Tat(work) => 9 }
+fn pieceOnPaper(sheet: Plane, figure: Figure, i: number, yarns: Yarn[]) -> string[]:
+  let color = threadColor(yarns.find(y => y.id == pieceYarn(figure, i))?.tint ?? Tint.Plain)
+  let ghost = pieceInk(figure, sheet, i)
+  drawnLines([`line\t${color}\t${max(0.4, sheet.unit / 20)}\t${ghost.ink}`, `fill\t${color}\t${ghost.dots}`])
+// 画面の明るい方の thread の色（app.forma）と同じ
+fn threadColor(tint: Tint) -> string = match tint {
+  case Plain => "#1b2024",
+  case Ai => "#2f62a8",
+  case Karashi => "#94700c",
+  case Fuji => "#7a5aa6",
+  case Momo => "#bd4a59",
+  case Wakaba => "#3f7d2a",
+  case Sumi => "#747d86",
+}
+// 分けた1枚の枠と、数字
+fn paneEnded(layout: PaneLayout, pane: Pane, figure: Figure, hasNumbers: bool) -> string[]:
+  let left = paneLeft(layout, pane)
+  let frame = layout.panes.length > 1 ? [`line\t#c6ccd1\t0.5\tM${left} ${chartTop()}h${pane.wide}v${pane.tall}h${-1 * pane.wide}z`] : []
+  let numbers = match figure { case Hook(work) => hookNumbers(layout.sheet, pane, work, left + pane.wide), case Tat(work) => laceCounts(layout.sheet, pane, work, left) }
+  wholePage(layout.wide, layout.tall).concat(frame).concat(hasNumbers ? numbers : [])
+fn figureLegend(figure: Figure) -> string[][] = match figure { case Hook(work) => hookLegend(work), case Tat(work) => laceLegend(work) }

@@ -1,0 +1,153 @@
+use { Line, Point, apart, between, curve, heading, moved } from "../chart/line.contract"
+use { totalsBefore } from "../chart/fabric.contract"
+use { pi } from "../crochet/fabric.contract"
+
+// タティングの図。domain/tatting/motif.sou と laps.sou を写したもの。
+// リングとチェインを、作る順に並べて持つ。1目ずつは持たず、ピコとピコの間の目数だけを持つ。
+//
+// 位置は、右と上が正で、円の図では中心が 0。長さは、図の中だけの物差しで、仕上がりの長さではない。
+// 同じ模様が並ぶ周は、1つめの模様だけを持つ。ほかの模様は、描く時に回して（平らな図では、ずらして）求める
+
+// Small は、つなぐための短いピコ
+enum PicotSize = Small | Normal | Long
+// 線の上の1点。out は、ピコが伸びる向き（長さ1）。far は、線の始めからどれだけ進んだ所か（0から1）
+type Seat = { at: Point, out: Point, far: number }
+
+// リングは、根元 start から出て、先 middle で折り返し、根元に戻る。wide は幅で、反時計回りなら正、時計回りなら負。
+// チェインは、start から、いちばんふくらむ所 middle を通って、end まで。
+// isMiddle は、図の真ん中を囲む丸いリング。counts は、ピコで区切った区間の目数で、picots より1つ多い。
+// 0以下は、まだ決めていない所。符号を取った数は、線の長さから見積もった目数で、ピコを触れた所に留めるためだけに使う
+type Part = {
+  id: number,
+  isRing: bool,
+  isMiddle: bool,
+  start: Point,
+  middle: Point,
+  end: Point,
+  wide: number,
+  counts: number[],
+  picots: PicotSize[],
+  isBack: bool,
+  yarn: number,
+  // ここから下は seated だけが書く。始点、ピコ、終点の順の点と、目数の数字を置く所と、線を細かく分けた点
+  seats: Seat[],
+  labels: Point[],
+  trail: Point[],
+}
+// 1周。fold は、同じ模様がいくつ並ぶか
+type Lap = { fold: number, parts: Part[] }
+// つなぎ。後に作る点 part の place から、先に作った点 to の toPlace へ。place は、0が始点、1からがピコ、ending() が終点。
+// turn は、1つめの模様から見て、いくつめの模様につなぐか。同じ周なら、1つ前の模様が -1
+type Link = { part: number, place: number, to: number, toPlace: number, turn: number }
+// fold は、次に始める周の模様の数
+type Tatting = { isRound: bool, fold: number, laps: Lap[], links: Link[], nextId: number }
+
+fn tattingOf(isRound: bool, fold: number) -> Tatting = Tatting(isRound=isRound, fold=fold, laps=[Lap(fold=fold, parts=[])], links=[], nextId=1)
+fn ending() -> number = 1000
+fn origin() -> Point = Point(x=0, y=0)
+
+fn partsOf(work: Tatting) -> Part[] = work.laps.map(l => l.parts).flat()
+fn partOf(work: Tatting, id: number) -> Part[] = partsOf(work).filter(p => p.id == id)
+fn lapAt(work: Tatting, i: number) -> Lap = work.laps.at(i) ?? Lap(fold=1, parts=[])
+// 部品 id のある周。なければ、いちばん外の周
+fn lapOf(work: Tatting, id: number) -> number:
+  let i = work.laps.map(l => l.parts.some(p => p.id == id)).indexOf(true)
+  i < 0 ? work.laps.length - 1 : i
+fn outerLap(work: Tatting) -> number = work.laps.length - 1
+
+// === 線の形 ===
+
+fn curvesOf(part: Part) -> Line[] = part.isRing ? ringCurves(part) : [curve(part.start, along(part, part.start), along(part, part.end), part.end)]
+fn along(part: Part, from: Point) -> Point:
+  let level = between(part.start, part.end, 0.5)
+  Point(x=from.x + (part.middle.x - level.x) * 4 / 3, y=from.y + (part.middle.y - level.y) * 4 / 3)
+// 根元はとがり、先は丸い。真ん中を囲むリングは、まん丸
+fn ringCurves(part: Part) -> Line[]:
+  let d = heading(part.start, part.middle)
+  let long = part.isMiddle ? 0 : apart(part.start, part.middle) * 0.5
+  let low = part.wide * (part.isMiddle ? 0.6667 : 0.66)
+  let high = part.wide * (part.isMiddle ? 0.6667 : 0.68)
+  [curve(part.start, moved(part.start, d, long, low), moved(part.middle, d, 0, high), part.middle), curve(part.middle, moved(part.middle, d, 0, -1 * high), moved(part.start, d, long, -1 * low), part.start)]
+fn alongCurve(l: Line, t: number) -> Point:
+  let a = (1 - t) * (1 - t) * (1 - t)
+  let b = 3 * (1 - t) * (1 - t) * t
+  let c = 3 * (1 - t) * t * t
+  let d = t * t * t
+  Point(x=a * l.a.x + b * l.by1.x + c * l.by2.x + d * l.b.x, y=a * l.a.y + b * l.by1.y + c * l.by2.y + d * l.b.y)
+
+// 線を細かく分けて、ピコと数字の置き場所を求める。線か、目数か、ピコを直したら、必ず通す
+fn seated(part: Part) -> Part:
+  let curves = curvesOf(part)
+  let steps = part.isRing ? 14 : 20
+  let trail = curves.map((l, i) => range(steps + (i == curves.length - 1 ? 1 : 0)).map(n => alongCurve(l, n / steps))).flat()
+  let walked = totalsBefore(trail.map((p, i) => i == 0 ? 0 : apart(p, trail.at(i - 1) ?? p)).slice(1).concat([0]))
+  let fars = farsOf(part.counts)
+  let seats = fars.map(f => seatAt(trail, walked, f, sideOf(part)))
+  let mids = part.counts.map((c, i) => seatAt(trail, walked, ((fars.at(i) ?? 0) + (fars.at(i + 1) ?? 1)) / 2, sideOf(part)))
+  part with { trail: trail, seats: seats, labels: mids.map(m => labelAt(part, m)) }
+// 区間の境目が、線の始めからどれだけ進んだ所か
+fn farsOf(counts: number[]) -> number[]:
+  let before = totalsBefore(counts.map(c => guessed(c)).concat([0]))
+  before.map(b => b / max(1, before.at(-1) ?? 1))
+fn guessed(count: number) -> number = count > 0 ? count : max(1, -1 * count)
+// ピコが、進む向きの右に出るなら 1、左なら -1。リングは外がわ、チェインはふくらむ方
+fn sideOf(part: Part) -> number:
+  let d = heading(part.start, part.end)
+  let level = between(part.start, part.end, 0.5)
+  let bulge = (part.middle.x - level.x) * d.y - (part.middle.y - level.y) * d.x
+  part.isRing ? (part.wide < 0 ? -1 : 1) : bulge > 0.05 ? 1 : -1
+// 点 i で、線が進む向き。前後の点から求めて、折れ目でピコが傾かないようにする
+fn headingAt(trail: Point[], i: number) -> Point = heading(trail.at(max(0, i - 1)) ?? origin(), trail.at(min(trail.length - 1, i + 1)) ?? origin())
+fn seatAt(trail: Point[], walked: number[], far: number, side: number) -> Seat:
+  let goal = far * (walked.at(-1) ?? 0)
+  let i = max(0, min(trail.length - 2, walked.filter(w => w <= goal).length - 1))
+  let from = trail.at(i) ?? origin()
+  let to = trail.at(i + 1) ?? from
+  let step = max(0.0001, (walked.at(i + 1) ?? 0) - (walked.at(i) ?? 0))
+  let share = max(0, min(1, (goal - (walked.at(i) ?? 0)) / step))
+  let d = heading(origin(), between(headingAt(trail, i), headingAt(trail, i + 1), share))
+  Seat(at=between(from, to, share), out=Point(x=d.y * side, y=d.x * -1 * side), far=far)
+// 数字は線の内がわに置く。リングの根元の近くは狭いので、外がわに出す
+fn labelAt(part: Part, seat: Seat) -> Point:
+  let d = heading(part.start, part.middle)
+  let off = (seat.at.x - part.start.x) * d.y - (seat.at.y - part.start.y) * d.x
+  let along = (seat.at.x - part.start.x) * d.x + (seat.at.y - part.start.y) * d.y
+  let isNarrow = part.isRing && !part.isMiddle && max(off, -1 * off) < 1.5 && along < apart(part.start, part.middle) * 0.6
+  moved(seat.at, seat.out, isNarrow ? 0.95 : -0.95, 0)
+
+fn tallOfPicot(size: PicotSize) -> number = match size { case Small => 0.5, case Normal => 1, case Long => 2 }
+fn seatOf(part: Part, place: number) -> Seat = part.seats.at(place == ending() ? -1 : place) ?? Seat(at=part.start, out=Point(x=0, y=1), far=0)
+// ピコの先。始点と終点は、線の端
+fn tipOf(part: Part, place: number) -> Point:
+  let seat = seatOf(part, place)
+  part.picots.slice(place - 1, place).filter(p => place > 0).map(p => moved(seat.at, seat.out, tallOfPicot(p), 0)).at(0) ?? seat.at
+
+// === 並べる ===
+
+// 何番めかの模様へ動かす。回してから、ずらす
+type Shift = { cos: number, sin: number, x: number, y: number }
+fn shiftOf(work: Tatting, lap: Lap, copy: number) -> Shift:
+  let turn = 2 * pi() * copy / lap.fold
+  let pitch = work.isRound ? origin() : pitchOf(lap)
+  Shift(cos=work.isRound ? cos(turn) : 1, sin=work.isRound ? sin(turn) : 0, x=pitch.x * copy, y=pitch.y * copy)
+fn shifted(s: Shift, p: Point) -> Point = Point(x=p.x * s.cos - p.y * s.sin + s.x, y=p.x * s.sin + p.y * s.cos + s.y)
+// 何番めかの模様の点を、1つめの模様の所へ戻す
+fn unshifted(s: Shift, p: Point) -> Point = Point(x=(p.x - s.x) * s.cos + (p.y - s.y) * s.sin, y=(p.y - s.y) * s.cos - (p.x - s.x) * s.sin)
+// 平らな図で、次の模様までの間。作り終わった所から次を始める。リングで終わる時は、となりのリングまでと同じ間を空ける
+fn pitchOf(lap: Lap) -> Point = match lap.parts.at(0) {
+  case none => Point(x=1, y=0),
+  case some(first) => pitchFrom(first, lap.parts.at(-1) ?? first, lap.parts.length),
+}
+fn pitchFrom(first: Part, last: Part, count: number) -> Point:
+  let gap = Point(x=last.end.x - first.start.x, y=last.end.y - first.start.y)
+  let times = last.isRing && count > 1 ? count / (count - 1) : 1
+  apart(origin(), gap) < 0.5 ? Point(x=(first.wide < 0 ? -1 * first.wide : first.wide) + 1.2, y=0) : Point(x=gap.x * times, y=gap.y * times)
+
+// 1周して、始めた所に戻ったか。戻ったら、次に描く物は外の周になる
+fn isClosed(work: Tatting, lap: Lap) -> bool = match lap.parts.at(0) {
+  case none => false,
+  case some(first) => match lap.parts.at(-1) {
+    case none => false,
+    case some(last) => first.isMiddle || work.isRound && !last.isRing && apart(last.end, shifted(shiftOf(work, lap, 1), first.start)) < 0.4,
+  },
+}

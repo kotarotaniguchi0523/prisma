@@ -114,7 +114,8 @@ test "選んだ目を引くと、足元が動く":
   clock +400
   tap "row-2"
   expect text "sentence" == "2段め（裏を見て）: 立ち上がりの鎖1目、細編み、長編み5目編み入れる、細編み"
-  expect state boards.0.now.work.rows.2.stitches.0.feet.0 == 2
+  clock +900
+  expect state works.0.charts.0.text == "crochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6\nbrth 1 sc/t/2 dc/t/3 dc/t/3 dc/t/3 dc/t/3 dc/t/3 sc/t/6"
 
 test "すくう所を変える":
   answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6\nbrth 1 sc/t/0 dc/t/3 dc/t/3 dc/t/3 dc/t/3 dc/t/3 sc/t/6"
@@ -254,7 +255,8 @@ test "糸の色は、触れた段の全部に付く":
   tap "yarn-2"
   emit "pen" traced with "216,144"
   clock +400
-  expect state boards.0.now.work.rows.1.yarn == 2
+  clock +900
+  expect state works.0.charts.0.text == "crochet\tflat\t1\t\nbrth 1 ch-7\nflth 2 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6"
   tap "tool-symbols"
   expect tree has "hook-細編み"
 
@@ -332,7 +334,8 @@ test "300目の図でも、途中の段に編み入れられる":
   clock +300
   emit "pen" traced with "3022.5,66"
   clock +600
-  expect state boards.0.now.work.rows.1.stitches.length == 301
+  tap "row-1"
+  expect text "sentence" == "1段め（表を見て）: 立ち上がりの鎖1目、細編み×99、細編み2目編み入れる、細編み×200"
   expect disabled "redo"
 
 test "途中の段が読めない図も、そのまま残す":

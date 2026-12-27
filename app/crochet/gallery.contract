@@ -1,3 +1,4 @@
+use { Figure } from "../chart/figure.contract"
 use { Work, chartOf, newWork } from "../chart/work.contract"
 use { Board, Page, boardOf } from "../chart/board.contract"
 use { crochetIn } from "./saved.contract"
@@ -25,6 +26,6 @@ fn shells() -> string = [
 fn fan(loop: number, count: number) -> string = range(count).map(n => `dc/t/${loop}`).join(" ")
 
 fn hookGallery(id: number) -> Work = newWork(id, "丸いモチーフ") with { charts: [chartOf(1, "モチーフ"), chartOf(2, "縁")], sample: true }
-fn galleryBoards(work: Work) -> Board[] = [motif(), shells()].map((text, i) => crochetIn(text).map(c => boardOf(work.id, i + 1, Page(work=c, sketch="")) with { isSaved: false })).flat()
+fn galleryBoards(work: Work) -> Board[] = [motif(), shells()].map((text, i) => crochetIn(text).map(c => boardOf(work.id, i + 1, Page(figure=Figure.Hook(c), sketch="")) with { isSaved: false })).flat()
 
-assert galleryBoards(hookGallery(3)).map(b => b.now.work.rows.length) == [6, 4]
+assert galleryBoards(hookGallery(3)).map(b => match b.now.figure { case Hook(work) => work.rows.length, case _ => 0 }) == [6, 4]

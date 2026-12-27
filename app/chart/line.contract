@@ -27,6 +27,8 @@ fn segment(a: Point, b: Point) -> Line = Line(a=a, by1=a, by2=b, b=b, isBent=fal
 fn curve(a: Point, by1: Point, by2: Point, b: Point) -> Line = Line(a=a, by1=by1, by2=by2, b=b, isBent=true)
 fn penned(lines: Line[]) -> string = lines.map(l => `M${n2(l.a.x)} ${n2(l.a.y)}${l.isBent ? `c${ahead(l.a, l.by1)} ${ahead(l.a, l.by2)} ` : "l"}${ahead(l.a, l.b)}`).join("")
 fn ahead(from: Point, to: Point) -> string = `${n2(to.x - from.x)} ${n2(to.y - from.y)}`
+// 描いた線と、塗った点
+type Ghost = { ink: string, dots: string }
 // 向き d に長い、だ円。long と wide は、半分の長さと幅
 type Oval = { at: Point, d: Point, long: number, wide: number }
 fn oval(at: Point, d: Point, long: number, wide: number) -> Oval = Oval(at=at, d=d, long=long, wide=wide)
@@ -36,12 +38,12 @@ fn halfOval(o: Oval, half: number) -> Line:
   let to = moved(o.at, o.d, half * o.long, 0)
   curve(from, moved(from, o.d, 0, half * o.wide * 1.33), moved(to, o.d, 0, half * o.wide * 1.33), to)
 
-// ペンが動いた幅。軽くたたいた時の揺れと、なぞった線を見分ける
+// ペンが、始めの点からどこまで進んで止まったか
 fn reachOf(points: Point[]) -> number = match points.at(0) { case some(from) => apart(from, points.at(-1) ?? from), case none => 0 }
-fn isTap(points: Point[]) -> bool = reachOf(points) < 9
+// 軽くたたいた時の揺れと、なぞった線を見分ける。ひと回りして元の点へ戻った線は、なぞった線
+fn isTap(points: Point[]) -> bool = thinned(points, 24).every(p => apart(points.at(0) ?? p, p) < 9)
 // ペンを付けたまま、まだ動かしていないか
-fn isStill(line: string) -> bool = line != "" && line.length <= 600 && isTogether(pointsIn(line))
-fn isTogether(points: Point[]) -> bool = points.every(p => isTap(points.slice(0, 1).concat([p])))
+fn isStill(line: string) -> bool = line != "" && line.length <= 600 && isTap(pointsIn(line))
 
 fn isWithin(ring: Point[], p: Point) -> bool = ring.filter((a, i) => crosses(a, ring.at(i - 1) ?? a, p)).length % 2 == 1
 fn crosses(a: Point, b: Point, p: Point) -> bool = (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x

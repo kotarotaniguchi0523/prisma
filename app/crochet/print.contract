@@ -1,53 +1,16 @@
 use { Plane } from "../chart/line.contract"
 use { HookTool, hookName, isChain } from "./symbol.contract"
 use { Crochet, HookRow } from "./fabric.contract"
-use { hookDotsOf, hookInkOf, hookSheetOf, fitHook, fullUnit } from "./draw.contract"
 use { hookGlyph } from "./preview.contract"
 use { hooksUsed } from "./words.contract"
-use { chartTop, drawnLines, isBetterSideways, isNumbered, roomTall, roomWide, wholePage } from "../chart/paper.contract"
-use { Tint, Yarn } from "../chart/work.contract"
+use { chartTop, drawnLines, isNumbered, Pane } from "../chart/paper.contract"
 
-// かぎ針の図を、紙に割り付ける。指図の書き方は chart/paper.contract
+// 紙に書き出す時の、かぎ針の段の数字と凡例。指図の書き方は chart/paper.contract
 
-// 図を何枚かに分ける時の1枚ぶん。図の左上から
-type Pane = { left: number, top: number, wide: number, tall: number }
-type HookLayout = { wide: number, tall: number, sheet: Plane, panes: Pane[] }
-fn hookLayoutOf(work: Crochet) -> HookLayout:
-  let upright = layoutIn(work, 595, 842)
-  let sideways = layoutIn(work, 842, 595)
-  isBetterSideways(upright.panes.length, sideways.panes.length, upright.sheet.unit, sideways.sheet.unit) ? sideways : upright
-// 1枚に収める。鎖1目が3ミリより小さくなる時だけ、3ミリにして何枚かに分ける
-fn layoutIn(work: Crochet, wide: number, tall: number) -> HookLayout:
-  let whole = min(0.8, fitHook(work, roomWide(wide), roomTall(tall)))
-  let sheet = hookSheetOf(work, max(whole, 8.5 / fullUnit()))
-  let isWhole = whole * fullUnit() >= 8.5
-  let paneWide = isWhole ? sheet.wide : roomWide(wide)
-  let paneTall = isWhole ? sheet.tall : roomTall(tall)
-  // 編み始めのある右下から左へ、それから上へ
-  let panes = range(max(1, ceil((sheet.tall - 1) / paneTall))).map(up => range(max(1, ceil((sheet.wide - 1) / paneWide))).map(across => Pane(left=sheet.wide - paneWide * (across + 1), top=sheet.tall - paneTall * (up + 1), wide=paneWide, tall=paneTall))).flat()
-  HookLayout(wide=wide, tall=tall, sheet=sheet, panes=panes)
-fn paneLeft(layout: HookLayout, pane: Pane) -> number = (layout.wide - pane.wide) / 2
-fn paneBegun(layout: HookLayout, pane: Pane) -> string[] = (layout.panes.length > 1 ? [`clip\t${paneLeft(layout, pane)}\t${chartTop()}\t${pane.wide}\t${pane.tall}`] : []).concat([`at\t${paneLeft(layout, pane) - pane.left}\t${chartTop() - pane.top}`])
-fn rowOnPaper(sheet: Plane, work: Crochet, i: number, yarns: Yarn[]) -> string[]:
-  let color = threadColor(yarns.find(y => some(y.id) == work.rows.at(i)?.yarn)?.tint ?? Tint.Plain)
-  drawnLines([`line\t${color}\t${max(0.4, sheet.unit / 20)}\t${hookInkOf(sheet, work, i)}`, `fill\t${color}\t${hookDotsOf(sheet, work, i)}`])
-// 画面の明るい方の thread の色（app.forma）と同じ
-fn threadColor(tint: Tint) -> string = match tint {
-  case Plain => "#1b2024",
-  case Ai => "#2f62a8",
-  case Karashi => "#94700c",
-  case Fuji => "#7a5aa6",
-  case Momo => "#bd4a59",
-  case Wakaba => "#3f7d2a",
-  case Sumi => "#747d86",
-}
-// 分けた1枚の枠と、段の数字。数字は、画面と同じ高さで、図の右に並べる
-fn paneEnded(layout: HookLayout, pane: Pane, work: Crochet, hasNumbers: bool) -> string[]:
-  let right = paneLeft(layout, pane) + pane.wide
-  let frame = layout.panes.length > 1 ? [`line\t#c6ccd1\t0.5\tM${paneLeft(layout, pane)} ${chartTop()}h${pane.wide}v${pane.tall}h${-1 * pane.wide}z`] : []
-  let isTight = layout.sheet.unit < 8 && work.rows.length > 1
-  let numbers = work.rows.map((r, i) => numberOf(layout.sheet, r, i, pane, right, isTight)).flat()
-  wholePage(layout.wide, layout.tall).concat(frame).concat(hasNumbers ? numbers : [])
+// 段の数字。画面と同じ高さで、図の右に並べる
+fn hookNumbers(sheet: Plane, pane: Pane, work: Crochet, right: number) -> string[]:
+  let isTight = sheet.unit < 8 && work.rows.length > 1
+  work.rows.map((r, i) => numberOf(sheet, r, i, pane, right, isTight)).flat()
 fn numberOf(sheet: Plane, row: HookRow, i: number, pane: Pane, right: number, isTight: bool) -> string[]:
   let y = sheet.centerY - (row.base + row.top) / 2 * sheet.unit - pane.top
   let arrow = sheet.isRound ? "" : row.direction == "右から左" ? " ←" : " →"
@@ -59,4 +22,3 @@ fn hookLegend(work: Crochet) -> string[][] = hooksUsed(work).map(t => legendItem
 fn legendItem(tool: HookTool) -> string[]:
   let glyph = hookGlyph(tool, 40, 18)
   drawnLines([`line\t#1b2024\t0.7\t${glyph.ink}`, `fill\t#1b2024\t${glyph.dots}`]).concat([`text\tstart\t9\t46\t12\t${legendName(tool)}`])
-fn stitchesPerRow(work: Crochet) -> number = sum(work.rows.map(r => r.stitches.length)) / max(1, work.rows.length)

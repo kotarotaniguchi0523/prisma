@@ -1,4 +1,4 @@
-use { Oval, Plane, Point, apart, boundsOf, isOver, isTap, oval, reachOf, rounded, thinned } from "../chart/line.contract"
+use { Oval, Plane, Point, apart, boundsOf, isOver, isTap, oval, reachOf, rounded, thinned, Ghost } from "../chart/line.contract"
 use { Area } from "../chart/draw.contract"
 use { Into, HookTool, heightOf, loopsUsed, Base, hookOf } from "./symbol.contract"
 use { Crochet, HookRow, HookStitch, Mate, isPost, pi, rowAt, stitchOf, flatOf, footX, has, loopCount, loopsIn } from "./fabric.contract"
@@ -64,7 +64,6 @@ fn planned(work: Crochet, tool: HookTool, plan: Plan) -> Crochet = match plan {
 
 // === 見本 ===
 
-type Ghost = { ink: string, dots: string }
 // 見本に描く目。x は、すくう所をそろえた真ん中
 type Stand = { tool: HookTool, footing: Footing, x: number }
 // plan で足す目が立つ、下の段

@@ -1,0 +1,151 @@
+use { Area } from "../chart/draw.contract"
+use { Plane, Point } from "../chart/line.contract"
+use { Tint, Yarn } from "../chart/work.contract"
+use { Part, PicotSize, Tatting, lapAt, lapOf, partOf, partsOf, guessed } from "../tatting/lace.contract"
+use { allCopies, laceInk, onPaper, picotGlyph, startMark, threadInk } from "../tatting/draw.contract"
+use { LaceChoice } from "../tatting/touch.contract"
+use { countWords, laceNoticeWords, laceNotices, partSentence, picotName } from "../tatting/words.contract"
+use { Balloon } from "./balloon.contract"
+use { Divider, IconKey, Pressable, Problem, Stepper } from "./controls.contract"
+use { OverPlane } from "./frame.contract"
+use { HookInk, hookWidth, threadOf } from "./hook.contract"
+use { DockKey, DockRow, RingKey } from "./palette.contract"
+
+// タティングの図の紙と、台に並べるピコと、選んだリングやチェインのそばに出す台
+
+component LacePaper(work: Tatting, sheet: Plane, yarns: Yarn[]):
+  view:
+    box position="relative" width=sheet.wide height=sheet.tall flex-shrink=0 background-color="paper" border-radius=(sheet.isRound ? sheet.wide / 2 : 16):
+      svg style=OverPlane(sheet):
+        path d=threadInk(sheet, work) fill="none" stroke="ink" stroke-width=hookWidth(sheet) * 0.5
+        path d=startMark(sheet, work)
+          fill="none"
+          stroke="ink.quiet"
+          stroke-width=1.2
+          stroke-linejoin="round"
+      for part in partsOf(work) key=part.id:
+        LaceLine(
+          work=work,
+          sheet=sheet,
+          part=part,
+          tint=(yarns.find(y => y.id == part.yarn)?.tint ?? Tint.Plain)
+        )
+
+component LaceLine(work: Tatting, sheet: Plane, part: Part, tint: Tint):
+  view:
+    for ghost in [laceInk(sheet, work, part, allCopies(work, part.id))] key=0:
+      svg style=OverPlane(sheet):
+        path d=ghost.ink
+          fill="none"
+          stroke=threadOf(tint)
+          stroke-width=hookWidth(sheet) * 1.4
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        path d=ghost.dots fill=threadOf(tint)
+
+// 目数の数字。1つめの模様にだけ書く
+component LaceCounts(work: Tatting, sheet: Plane, chosen: LaceChoice[]):
+  view:
+    box style=OverPlane(sheet) pointer-events="none":
+      if sheet.unit >= 9:
+        for part in partsOf(work) key=part.id:
+          for label, i in part.labels key=i:
+            LaceCount(
+              at=onPaper(sheet, label),
+              count=(part.counts.at(i) ?? 0),
+              size=max(10, min(16, sheet.unit * 0.68)),
+              isChosen=chosen.some(c => c.run == i && c.ids.length == 1 && c.ids.at(0) == some(part.id))
+            )
+component LaceCount(at: Point, count: number, size: number, isChosen: bool):
+  view:
+    box position="absolute" left=at.x - size * 1.1 top=at.y - size * 0.8 width=size * 2.2 height=size * 1.6 border-radius=size * 0.8 background-color=(isChosen ? "chosen" : "transparent") display="flex" align-items="center" justify-content="center":
+      text (count > 0 ? `${count}` : "？") font-size=size
+        font-weight=(isChosen ? 700 : 500)
+        color=(isChosen ? "chosen.on" : count > 0 ? "ink" : "ink.quiet")
+        font-variant-numeric="tabular-nums"
+
+// === 台 ===
+
+fn picotSizes() -> PicotSize[] = [PicotSize.Normal, PicotSize.Small, PicotSize.Long]
+component PicotKey(size: PicotSize, chosen: bool, on: action()):
+  view:
+    DockKey(name=picotName(size), chosen=chosen, on=on, place="picot", wide=52):
+      PicotGlyph(size=size, wide=40, tall=36)
+component PicotGlyph(size: PicotSize, wide: number, tall: number):
+  view:
+    HookInk(ghost=picotGlyph(size, wide, tall), wide=wide, tall=tall, color="ink", width=1.6)
+component PicotRow(held: PicotSize, isHeld: bool, on: action(PicotSize)):
+  view:
+    DockRow():
+      for size in picotSizes() key=picotName(size):
+        PicotKey(size=size, chosen=(isHeld && size == held), on=on(size))
+component RingPicots(x: number, y: number, held: PicotSize, on: action(PicotSize)):
+  view:
+    for size, i in picotSizes() key=picotName(size):
+      RingKey(x=x, y=y, place=i, name=picotName(size), chosen=size == held, on=on(size)):
+        PicotGlyph(size=size, wide=36, tall=36)
+
+// === 選んだ物のそば ===
+
+// リングかチェインを1つ選んでいる時は、区間の目数と、作る順と、面を直せる
+component LaceBubble(work: Tatting, sheet: Plane, spare: number, choice: LaceChoice, area: Area, pickRun: action(number), setCount: action(number), reorder: action(number), turn: action(), swap: action(), erase: action(), close: action()):
+  derive single = choice.ids.length == 1 ? partOf(work, choice.ids.at(0) ?? 0) : []
+  derive notices = laceNotices(work).filter(n => choice.ids.includes(n.part))
+  view:
+    Balloon(area=area, sheetWide=sheet.wide, sheetTall=sheet.tall, wide=420, away=30, spare=spare):
+      for part in single key=part.id:
+        row gap=8 align-items="center" justify-content="center" aria-label=partSentence(work, part) testId="lace-counts":
+          DockRow():
+            for count, i in part.counts key=i:
+              RunKey(count=count, chosen=i == choice.run, on=pickRun(i), id=`run-${i}`)
+          Stepper(
+            label="目数。0は、まだ決めない",
+            value=max(0, part.counts.at(choice.run) ?? 0),
+            first=guessed(part.counts.at(choice.run) ?? 0),
+            least=0,
+            most=99,
+            on=setCount,
+            id="count",
+            types=true,
+            unset="？"
+          )
+      if !notices.isEmpty():
+        box padding="0 12px":
+          Problem(words=notices.map(n => laceNoticeWords(n.notice)).join(""))
+      row gap=2 align-items="center" justify-content="center":
+        for part in single key=part.id:
+          for order in [lapAt(work, lapOf(work, part.id)).parts.map(p => p.id).indexOf(part.id)] key=0:
+            IconKey(name="前へ", say="1つ前に作る", on=reorder(-1), id="lace-earlier", off=order < 1)
+            text `${order + 1}` font-size=17
+              font-weight=600
+              color="ink"
+              min-width=24
+              text-align="center"
+              aria-label=`${order + 1}番めに作る`
+              testId="lace-order"
+            IconKey(
+              name="後へ",
+              say="1つ後に作る",
+              on=reorder(1),
+              id="lace-later",
+              off=order + 1 >= lapAt(work, lapOf(work, part.id)).parts.length
+            )
+          Divider()
+          IconKey(name="表と裏", say="裏を見て作る", on=turn, id="lace-turn", chosen=part.isBack)
+          if !part.isMiddle:
+            IconKey(
+              name="リングとチェイン",
+              say=(part.isRing ? "チェインに替える" : "リングに替える"),
+              on=swap,
+              id="lace-swap"
+            )
+        IconKey(name="消しゴム", say="消す", on=erase, id="lace-erase")
+        Divider()
+        IconKey(name="閉じる", say="選ぶのをやめる", on=close, id="lace-close")
+component RunKey(count: number, chosen: bool, on: action(), id: string):
+  view:
+    button aria-label=countWords(count) aria-pressed=chosen press=on testId=id min-width=40 height=44 flex-shrink=0 border-radius=12 background-color=(chosen ? "chosen.wash" : "panel") class=Pressable:
+      text (count > 0 ? `${count}` : "？") font-size=17
+        font-weight=(chosen ? 700 : 500)
+        color=(chosen ? "chosen" : "ink")
+        font-variant-numeric="tabular-nums"

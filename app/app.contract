@@ -1,3 +1,4 @@
+use { Figure, figureText } from "./chart/figure.contract"
 use { isStill } from "./chart/line.contract"
 use { galleryBoards, hookGallery } from "./crochet/gallery.contract"
 use { Symbol } from "./chart/symbol.contract"
@@ -6,12 +7,10 @@ use { craftOf, Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCa
 use { samples } from "./chart/samples.contract"
 use { isStuck, settledTries } from "./chart/fabric.contract"
 use { At, Fabric, Side, isCut } from "./chart/shape.contract"
-use { Form, endingOf, Included, Printed, Printing, hasPrinted, printingOf, inkedOn, griddedOn, hookedOn, stepIn } from "./chart/print.contract"
+use { Form, endingOf, Included, Printed, Printing, hasPrinted, printingOf, inkedOn, griddedOn, figuredOn, stepIn } from "./chart/print.contract"
 use { Board, Copying, Opening, Page, boardOf, copiedOn, copyingOf, hasCopied, hasOpened, isLoose, isOn, openedOn, openingOf, settledBoard, steppedBoard, turnedPage, uncopied, unreadBoards, withBoard, withCopied, hasMissed, skippedBoard, lostKey } from "./chart/board.contract"
-use { Crochet } from "./crochet/fabric.contract"
 use { Base, HookTool, plain, hookOf } from "./crochet/symbol.contract"
 
-use { chartText } from "./crochet/saved.contract"
 use { workText } from "./chart/saved.contract"
 use { Reading, Writing, allSaved, asked, canvasRead, filesIn, hasRead, hasWritten, isBroken, isWritable, isWritten, isReadable, notSent, readOn, readingOf, sending, sent, unread, unwritten, withWritten, withoutExpired, withoutRemovals, workFile, worksIn, writingOf, wroteOn } from "./chart/library.contract"
 use { Shelf } from "./ui/shelf.contract"
@@ -420,8 +419,8 @@ component App:
               passPrinting(griddedOn(current, tries.printing))
             case Inking
               passPrinting(inkedOn(current, tries.printing))
-            case Hooking
-              passPrinting(hookedOn(current, tries.printing))
+            case Finishing
+              passPrinting(figuredOn(current, tries.printing))
       case none
         printing = none
   action passPrinting(next: Printing):
@@ -536,18 +535,18 @@ component App:
       nav = replace(nav, path("work", `${added.id}`))
 
   // マス目のない図は、すぐに文字にして足す。中身が空の作品を残さない
-  action addBoardWork(name: string, first: Crochet):
+  action addBoardWork(name: string, first: Figure):
     if !isOccupied:
       let id = nextWorkId(works)
       let empty = newWork(id, name)
-      works = [empty with { charts: [chartOf(1, "図1") with { text: chartText(first, "") }] }].concat(works)
-      boards = boards.concat([boardOf(id, 1, Page(work=first, sketch="")) with { isSaved: false }])
+      works = [empty with { charts: [chartOf(1, "図1") with { text: figureText(first, "") }] }].concat(works)
+      boards = boards.concat([boardOf(id, 1, Page(figure=first, sketch="")) with { isSaved: false }])
       keep(id)
       nav = replace(nav, path("work", `${id}`))
-  action addBoardChart(name: string, first: Crochet):
+  action addBoardChart(name: string, first: Figure):
     if !isOccupied:
-      let added = chartOf(nextChartId(work), name) with { text: chartText(first, "") }
-      boards = boards.concat([boardOf(openId, added.id, Page(work=first, sketch="")) with { isSaved: false }])
+      let added = chartOf(nextChartId(work), name) with { text: figureText(first, "") }
+      boards = boards.concat([boardOf(openId, added.id, Page(figure=first, sketch="")) with { isSaved: false }])
       putWork(withNewChart(work, added))
 
   action setSymbol(chosen: Symbol):

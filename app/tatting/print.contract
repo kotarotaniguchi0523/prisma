@@ -1,0 +1,16 @@
+use { Pane, chartTop } from "../chart/paper.contract"
+use { Plane, Point } from "../chart/line.contract"
+use { Tatting, partsOf } from "./lace.contract"
+use { onPaper, picotGlyph } from "./draw.contract"
+use { picotName, picotsUsed } from "./words.contract"
+
+// 紙に書き出す時の、タティングの目数の数字と凡例。指図の書き方は chart/paper.contract
+
+// 目数は、1つめの模様にだけ書く。決めていない所は「？」
+fn laceCounts(sheet: Plane, pane: Pane, work: Tatting, left: number) -> string[] = partsOf(work).map(p => p.labels.map((l, i) => countOnPaper(sheet, pane, left, onPaper(sheet, l), p.counts.at(i) ?? 0)).flat()).flat()
+fn countOnPaper(sheet: Plane, pane: Pane, left: number, at: Point, count: number) -> string[]:
+  let x = at.x - pane.left
+  let y = at.y - pane.top
+  let size = max(5, min(10, sheet.unit * 0.62))
+  x < 0 || x > pane.wide || y < 0 || y > pane.tall ? [] : [`text\tmiddle\t${size}\t${left + x}\t${chartTop() + y + size * 0.35}\t${count > 0 ? `${count}` : "？"}`]
+fn laceLegend(work: Tatting) -> string[][] = picotsUsed(work).map(s => [`line\t#1b2024\t0.7\t${picotGlyph(s, 40, 18).ink}`, `text\tstart\t9\t46\t12\t${picotName(s)}`]).concat(work.links.isEmpty() ? [] : [["fill\t#1b2024\tM17 9a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "text\tstart\t9\t46\t12\tつなぐ所"]])
