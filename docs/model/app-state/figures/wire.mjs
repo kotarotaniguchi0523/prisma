@@ -9,7 +9,6 @@ const say = (x, y, words, look = {}) => text('act', x, y, words, { size: 11, ...
 const mid = (x, y, words, look = {}) => say(x, y, words, { anchor: 'middle', ...look });
 const button = (x, y, w, words, look = {}) => rect(x, y, w, 24, { fill: look.on ? color.accentSoft : color.paper, stroke: look.on ? color.accent : color.line }) + mid(x + w / 2, y + 16, words, look.on ? { weight: 700 } : {});
 const badge = (x, y, n) => `<circle cx="${x}" cy="${y}" r="8.5" fill="${color.accent}"/>${mid(x, y + 4, n, { fill: '#ffffff', weight: 700 })}`;
-const device = (inside) => `<rect x="0" y="0" width="${W}" height="${H}" rx="14" fill="${color.soft}" stroke="${color.ink}" stroke-width="1.5"/>${rect(8, 8, W - 16, H - 16, { r: 6, stroke: color.line })}${inside}`;
 const polar = (cx, cy, r, turn) => ({ x: cx + r * Math.cos(turn * 2 * Math.PI), y: cy - r * Math.sin(turn * 2 * Math.PI) });
 const round = (x) => Math.round(x * 10) / 10;
 const each = (n, draw) => Array.from({ length: n }, (_, i) => draw(i)).join('');
@@ -64,13 +63,7 @@ const knitChart = (cells, { row: picked, range, marks = [], covers = [] } = {}) 
 
 // 台に並ぶのは、囲む、よく使う記号、記号の全部
 const dock = ({ middle }, held) => middle(294, [key('囲む', { on: held === '囲む' }), '|', ...['｜', '－', '○', '人', '入'].map((words) => ({ words, wide: 26, size: 14, on: held === words })), key('全部')]) + badge(136, 294, 3);
-const panel = (y, h, body) => rect(14, y, W - 28, h, { stroke: color.line, fill: color.soft }) + body;
 const knitBase = (keys, held, cells, look) => desk(knitChart(cells, look) + top(keys, '春のセーター', ['袖', '身頃']) + (held ? dock(keys, held) : ''));
-// 古い置き方の部品。かぎ針とタティングの絵が使う
-const oldTop = (work, chart) => line(8, 40, W - 8, 40, { stroke: color.line }) + button(14, 12, 44, '一覧') + button(84, 12, 42, chart, { on: true }) + button(130, 12, 28, '＋') + badge(168, 24, 8)
-  + mid(273, 28, work, { weight: 700, size: 11 }) + button(330, 12, 44, '設定') + button(380, 12, 54, '書き出し') + badge(68, 24, 1) + badge(322, 24, 2);
-const palette = (marks) => rect(74, 48, 62, 146, { stroke: color.line }) + mid(105, 62, '記号', { size: 10, fill: color.quiet })
-  + marks.map((s, i) => rect(79 + (i % 2) * 27, 68 + Math.floor(i / 2) * 24, 24, 21) + mid(91 + (i % 2) * 27, 83 + Math.floor(i / 2) * 24, s, { size: 13 })).join('');
 
 const crafts = (held) => each(3, (i) => rect(152 + i * 50, 42, 44, 34, { r: 7, stroke: i === held ? color.accent : color.line, w: i === held ? 2 : 1 }))
   + each(3, (i) => line(160 + i * 12, 48, 160 + i * 12, 70)) + each(3, (i) => line(158, 50 + i * 9, 190, 50 + i * 9))
@@ -168,16 +161,27 @@ const crochet = {
 
 // === タティング ===
 
-const drop = (cx, cy, r, turn) => `<g transform="translate(${cx} ${cy}) rotate(${turn})"><path d="M0 0C${-r} ${-r * 0.6} ${-r * 0.9} ${-r * 2} 0 ${-r * 2}C${r * 0.9} ${-r * 2} ${r} ${-r * 0.6} 0 0Z" fill="none" stroke="${color.ink}" stroke-width="1.8"/>${[-0.8, 0, 0.8].map((k) => `<circle cx="${k * r}" cy="${-r * 2 + Math.abs(k) * r * 0.9 - 3}" r="3" fill="${color.paper}" stroke="${color.ink}"/>`).join('')}</g>`;
+// 根元から外へ伸びるリングと、となりのリングまでのチェイン。1つめだけに目数を書く
+const lace = { x: 224, y: 176, inner: 46, outer: 92, folds: 6 };
+const laceAt = (r, turn) => { const p = polar(lace.x, lace.y, r, turn); return `${round(p.x)} ${round(p.y)}`; };
+const laceFold = (i, { ring, chain }) => {
+  const turn = 0.25 - i / lace.folds, next = turn - 1 / lace.folds;
+  return `<path d="M${laceAt(lace.inner, turn)}C${laceAt(66, turn + 0.133)} ${laceAt(96, turn + 0.088)} ${laceAt(lace.outer, turn)}C${laceAt(96, turn - 0.088)} ${laceAt(66, turn - 0.133)} ${laceAt(lace.inner, turn)}" fill="none" stroke="${ring}" stroke-width="2"/>`
+    + `<path d="M${laceAt(lace.inner, turn)}Q${laceAt(22, (turn + next) / 2)} ${laceAt(lace.inner, next)}" fill="none" stroke="${chain}" stroke-width="2"/>`
+    + `<circle cx="${laceAt(75, turn - 0.083).replace(' ', '" cy="')}" r="3" fill="${color.ink}"/>`;
+};
 const tatting = {
-  title: 'タティングの編集画面（Phase 3）',
-  draw: () => device(oldTop('しおり', '1枚め') + ['線', '下書き'].map((t, i) => button(14, 48 + i * 30, 52, t, { on: i === 0 })).join('')
-    + drop(170, 170, 26, 0) + drop(280, 170, 26, 0) + `<path d="M170 170Q225 232 280 170" fill="none" stroke="${color.accent}" stroke-width="2" stroke-dasharray="6 4"/>`
-    + mid(170, 104, '3-3-3-3', { size: 10 }) + mid(280, 104, '3-3-3-3', { size: 10 }) + mid(225, 194, '8', { size: 11 }) + say(130, 186, '始まり', { size: 10, fill: color.quiet }) + mid(225, 126, 'つなぐ', { size: 10, fill: color.warn }) + line(197, 132, 252, 132, { stroke: color.warn, dash: true })
-    + badge(66, 48, 3) + badge(120, 120, 4)
-    + panel(240, 80, say(24, 258, '2つめのリングを選んだ', { weight: 700, size: 12 }) + ['ピコ', 'つなぐ', '目数', '表と裏', '順', '並べる', '消す'].map((t, i) => button(24 + i * 56, 268, 50, t)).join('') + say(24, 310, '3目 ピコ 3目 ピコ 3目 ピコ 3目', { fill: color.quiet }) + badge(424, 240, 5))),
-  parts: [['3', '道具', ['線を選ぶ', '下書きを選ぶ']], ['4', '図。ペンで', ['線を引く', '部品に触れる', '相手に触れる']],
-    ['5', '選んだ部品の欄', ['形を替える', '形を決める', 'ピコを足す', 'つなぎ始める', '目数を入れ始める', '目数を決める', '面を選ぶ', '順を替える', '中心のまわりに並べる', '部品を消す', 'やめる']]],
+  title: 'タティングの編集画面',
+  draw: ({ keys }) => desk(`<circle cx="${lace.x}" cy="${lace.y}" r="110" fill="${color.paper}" stroke="${color.line}"/>`
+    + each(lace.folds, (i) => laceFold(i, { ring: i === 0 ? color.accent : color.ink, chain: color.ink })) + mid(212, 118, '5', { size: 10 }) + mid(236, 118, '5', { size: 10 }) + mid(256, 158, '8', { size: 10 }) + badge(306, 250, 4)
+    + keys.pad(130, 46, [word('5', { wide: 22, on: true }), word('5', { wide: 22 }), '|', ...number(5), '|', key('前へ'), key('後へ'), key('表と裏'), key('リングとチェイン'), key('消しゴム'), key('閉じる')]) + badge(130, 46, 7)
+    + keys.pad(12, 10, [key('一覧'), word('ドイリー')]) + keys.pad(120, 10, [key('足す')]) + keys.pad(236, 10, [key('一周'), key('次の周')]) + keys.pad(302, 10, [key('全体')]) + keys.pad(336, 10, [key('取り消し'), key('やり直し'), '|', key('設定'), key('渡す')])
+    + badge(12, 10, 1) + badge(120, 10, 8) + badge(236, 10, 5) + badge(302, 10, 9) + badge(436, 10, 2)
+    + keys.middle(294, [key('囲む'), key('消しゴム'), '|', word('ふつう', { on: true }), word('つなぐ'), word('長い'), key('全部')]) + badge(118, 294, 3)),
+  parts: [chartPart, ['3', '台。囲む、消す、線に触れた時に付くピコ、右端の印で糸の色と下書き', ['ピコを選ぶ', '囲むを選ぶ', '消しゴムを選ぶ', '糸を選ぶ', '下書きを選ぶ']],
+    ['4', '図。ペンで', ['線を引く', '部品を囲む', '部品をこする', 'ピコをこする', '下書きの線を描く']], ['5', 'いま描いている周に並ぶ同じ模様の数と、次の周', ['模様の数を選ぶ', '次の周を選ぶ']],
+    ['7', '選んだリングやチェインのそばに出る台。目数は、図の数字に触れても選べる', ['区間を選ぶ', '目数を決める', '前に作る', '後に作る', '面を選ぶ', 'リングとチェインを替える', '部品を消す', 'やめる']],
+    ['7', '選んだ物の丸と、中から引いた時', ['線をつまむ', '選んだ物を動かす']]],
   model: ['tatting'],
 };
 

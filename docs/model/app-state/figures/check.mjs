@@ -44,10 +44,10 @@ const strayParts = (transitions) => Object.values(wireframes).flatMap((w) => {
 });
 
 // 直しを受け持つと書いたドメインの処理が、本当にあるか
-const strayOwners = (transitions, files) => {
-  const real = new Set(readBehaviors(files.knitting).map((b) => b.name));
-  return unique(transitions.knitting.map((r) => r.owner?.処理).filter(Boolean)).filter((n) => !real.has(n)).map((n) => `ドメインにない処理: ${n}`);
-};
+const strayOwners = (transitions, files) => Object.keys(toolTables).flatMap((table) => {
+  const real = new Set(readBehaviors(files[table]).map((b) => b.name));
+  return unique(transitions[table].map((r) => r.owner?.処理).filter(Boolean)).filter((n) => !real.has(n)).map((n) => `ドメインにない処理: ${n}`);
+});
 
 // 本体のない behavior には「未定」か「外で実装する」のどちらかが書いてあるか。答えのない実例は、未定の behavior のものか
 const unmarked = (files) => Object.values(files).flatMap((list) => {

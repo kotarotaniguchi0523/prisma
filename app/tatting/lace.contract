@@ -137,8 +137,14 @@ fn unshifted(s: Shift, p: Point) -> Point = Point(x=(p.x - s.x) * s.cos + (p.y -
 // 平らな図で、次の模様までの間。作り終わった所から次を始める。リングで終わる時は、となりのリングまでと同じ間を空ける
 fn pitchOf(lap: Lap) -> Point = match lap.parts.at(0) {
   case none => Point(x=1, y=0),
-  case some(first) => pitchFrom(first, lap.parts.at(-1) ?? first, lap.parts.length),
+  case some(first) => pitchOver(first, joinedRun(lap.parts)),
 }
+// チェインの終わりから離して描いた物は、模様の間を変えない。同じ間で、横に並ぶ
+fn joinedRun(parts: Part[]) -> Part[]:
+  let i = parts.map((p, n) => n > 0 && isStray(p.start, parts.at(n - 1) ?? p)).indexOf(true)
+  i < 0 ? parts : parts.slice(0, i)
+fn isStray(p: Point, before: Part) -> bool = !before.isRing && (p.x - before.end.x) * (p.x - before.end.x) + (p.y - before.end.y) * (p.y - before.end.y) > 0.25
+fn pitchOver(first: Part, run: Part[]) -> Point = pitchFrom(first, run.at(-1) ?? first, run.length)
 fn pitchFrom(first: Part, last: Part, count: number) -> Point:
   let gap = Point(x=last.end.x - first.start.x, y=last.end.y - first.start.y)
   let times = last.isRing && count > 1 ? count / (count - 1) : 1

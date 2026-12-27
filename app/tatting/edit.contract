@@ -1,7 +1,7 @@
 use { Area } from "../chart/draw.contract"
 use { Point, apart, heading, isWithin, thinned, boundsOf, isOver } from "../chart/line.contract"
 use { Knot, knotNear, knotsIn, onLine } from "./touch.contract"
-use { Lap, Link, Part, PicotSize, Tatting, ending, isClosed, lapAt, lapOf, origin, outerLap, partOf, partsOf, seated, shiftOf, shifted, tipOf, unshifted, guessed } from "./lace.contract"
+use { Lap, Link, Part, PicotSize, Tatting, ending, isClosed, lapAt, lapOf, origin, outerLap, partOf, partsOf, seated, shiftOf, shifted, tipOf, unshifted, guessed, Shift } from "./lace.contract"
 
 // タティングの図の直し。domain/tatting/laps.sou と edit.sou を写したもの。1つの模様を直すと、周の全部が変わる
 
@@ -168,7 +168,13 @@ fn otherKind(part: Part) -> Part:
   let half = max(2, (part.wide < 0 ? -1 * part.wide : part.wide) / 2)
   part.isRing ? part with { isRing: false, wide: 0, end: Point(x=part.start.x + d.y * half * 2, y=part.start.y - d.x * half * 2), middle: Point(x=part.middle.x + d.y * half, y=part.middle.y - d.x * half) } : part with { isRing: true, end: part.start, middle: part.middle, wide: max(1.5, long) * 0.7 }
 // 作る順を、1つ前（-1）か後（1）へ
-fn reordered(work: Tatting, id: number, by: number) -> Tatting = work with { laps: work.laps.map(l => swappedAt(l, l.parts.map(p => p.id).indexOf(id), by)) }
+fn reordered(work: Tatting, id: number, by: number) -> Tatting = facingBack(work with { laps: work.laps.map(l => swappedAt(l, l.parts.map(p => p.id).indexOf(id), by)) })
+// 同じ模様の中のつなぎは、後に作る方から向いているようにする
+fn facingBack(work: Tatting) -> Tatting = work with { links: work.links.map(l => l.turn == 0 && lapOf(work, l.part) == lapOf(work, l.to) && isBefore(work, l) ? linkBack(l) : l) }
+fn isBefore(work: Tatting, link: Link) -> bool:
+  let ids = lapAt(work, lapOf(work, link.part)).parts.map(p => p.id)
+  ids.indexOf(link.part) < ids.indexOf(link.to)
+fn linkBack(link: Link) -> Link = Link(part=link.to, place=link.toPlace, to=link.part, toPlace=link.place, turn=0)
 fn swappedAt(lap: Lap, i: number, by: number) -> Lap:
   let low = min(i, i + by)
   i < 0 || low < 0 || low + 1 >= lap.parts.length ? lap : lap with { parts: lap.parts.slice(0, low).concat(lap.parts.slice(low + 1, low + 2)).concat(lap.parts.slice(low, low + 1)).concat(lap.parts.slice(low + 2)) }
@@ -208,7 +214,9 @@ type Moved = { from: Point, to: Point }
 fn endsMoved(before: Tatting, after: Tatting, lap: number, ids: number[]) -> Moved[]:
   let was = lapAt(before, lap)
   let now = lapAt(after, lap)
-  [-1, 0, 1].map(c => was.parts.map((p, i) => ids.includes(p.id) ? endsOf(p, now.parts.at(i) ?? p).map(m => Moved(from=shifted(shiftOf(before, was, c), m.from), to=shifted(shiftOf(after, now, c), m.to))) : []).flat()).flat()
+  let moves = was.parts.map((p, i) => ids.includes(p.id) ? endsOf(p, now.parts.at(i) ?? p) : []).flat()
+  [-1, 0, 1].map(c => movedCopies(moves, shiftOf(before, was, c), shiftOf(after, now, c))).flat()
+fn movedCopies(moves: Moved[], was: Shift, now: Shift) -> Moved[] = moves.map(m => Moved(from=shifted(was, m.from), to=shifted(now, m.to)))
 fn endsOf(was: Part, now: Part) -> Moved[] = [Moved(from=was.start, to=now.start), Moved(from=was.end, to=now.end)]
 fn followedChain(part: Part, ends: Moved[]) -> Part:
   let start = ends.find(m => apart(m.from, part.start) < 0.3)?.to ?? part.start

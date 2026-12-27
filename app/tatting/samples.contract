@@ -1,7 +1,7 @@
 use { Point, Ghost, Plane } from "../chart/line.contract"
 use { Knot, knotsOf, laceBodies, landing, partNear, partsWithin } from "./touch.contract"
 use { counted, drawnFrom, linkOf, linkedAll, reordered, slidParts, withDrawing, withPicot, withoutParts, withoutPicot, swappedKind } from "./edit.contract"
-use { PicotSize, Tatting, isClosed, lapAt, partOf, partsOf, tattingOf, tipOf } from "./lace.contract"
+use { PicotSize, Tatting, isClosed, lapAt, partOf, partsOf, tattingOf, tipOf, pitchOf } from "./lace.contract"
 use { LacePlan, Reach, lacePlanOf } from "./preview.contract"
 use { laceSheetOf, onPaper, laceInk } from "./draw.contract"
 use { laceIn, laceText } from "./saved.contract"
@@ -69,16 +69,25 @@ assert range(4).map(c => flower().links.map(l => landing(flower(), l, c).length)
 assert drew(flower(), dropAt(0, 14)).laps.map(l => l.parts.length) == [2, 1]
 assert laceSentences(flower()) == ["次を4回くり返す。", "リング：4目、つなぐ、5目、長いピコ、5目、ピコ、4目。裏返す。", "チェイン：？目。裏返す。"]
 
+// 平らな図で、チェインの終わりから離して描いた物は、模様の間を変えない
+fn apartFrom() -> Tatting = drew(drew(tattingOf(false, 2), bowFrom(p(0, 0), p(6, 0), -2)), dropAt(1, 8))
+assert partsOf(apartFrom()).length == 2
+assert pitchOf(lapAt(apartFrom(), 0)) == p(6, 0)
+
 // 残して、開き直しても同じ
-assert laceIn(laceText(flower(), "")).map(w => laceText(w, "")) == [laceText(flower(), "")]
-assert laceIn(laceText(flower(), "")).map(w => partsOf(w).map(q => q.seats.length)) == [[5, 2]]
+fn flowerText() -> string = "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.396 4,5,5,4 nln f 1\nchain 0,4 -3.2,3.2 -4,0 0 -7 - b 1\nlink 1 1 1 3 -1"
+assert laceText(flower(), "") == flowerText()
+assert laceIn(flowerText()).map(w => laceText(w, "")) == [flowerText()]
+assert laceIn(flowerText()).map(w => partsOf(w).map(q => q.seats.length)) == [[5, 2]]
 
 // 選んで動かすと、つながっていた端が付いてくる
-fn pulledRing() -> Tatting = slidParts(flower(), [1], p(0, 1))
-assert partsOf(pulledRing()).map(q => round(q.start.y * 10) / 10) == [5, 5]
-assert isClosed(pulledRing(), lapAt(pulledRing(), 0))
+fn pulledRing() -> Tatting[] = laceIn(flowerText()).map(w => slidParts(w, [1], p(0, 1)))
+assert pulledRing().map(w => partsOf(w).map(q => round(q.start.y * 10) / 10)) == [[5, 5]]
+assert pulledRing().map(w => isClosed(w, lapAt(w, 0))) == [true]
 assert withoutParts(flower(), [1]).links == []
 assert partsOf(reordered(flower(), 2, -1)).map(q => q.id) == [2, 1]
+// 作る順を替えると、つなぎも、後に作る方から先に作った方へ向け直す
+assert reordered(twoRings(), 2, -1).links.map(l => [l.part, l.place, l.to, l.toPlace, l.turn]) == [[1, 1, 2, 3, 0]]
 assert partsOf(swappedKind(flower(), 1)).map(q => q.isRing) == [false, false]
 
 // 線を読む

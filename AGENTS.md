@@ -6,12 +6,12 @@
 
 「つくりめ」は、iPad と Apple Pencil で編み図を描くアプリです。使うのは iPad の中だけで、サーバー、アカウント、クラウドはありません。App Store に出す予定もまだありません。使う人は1人です。
 
-作る順は、棒針、かぎ針、タティングレースです。いまアプリにあるのは、棒針とかぎ針です。
+棒針、かぎ針、タティングレースの3つの図を描けます。
 
 ## いまどこまでできているか
 
-- 棒針の図と、かぎ針の図（円と平ら）を描く、直す、保存する、書き出すまでが、Linux 版で動きます。
-- タティングは、設計のモデルだけがあります。
+- 棒針の図と、かぎ針とタティングの図（円と平ら）を描く、直す、保存する、書き出すまでが、Linux 版で動きます。
+- 3つの編み方のどれも、作品を1つ、始めから書き出しまで描き切るテストがあります。
 - **iPad 版は、まだ一度もビルドしていません。** `app/modules/*/ios/*.swift` は構文だけを確かめました。
 
 次にすることは、Mac で iPad 版をビルドして動かすことです。
@@ -40,6 +40,7 @@
 | `app/app.contract` | 入口。画面の行き来、作品の状態、保存と計算を進める拍 |
 | `app/chart/` | 棒針の編み地の計算と、3つの編み方で使う作品、保存、書き出し。画面を知らない。順番は表の下 |
 | `app/crochet/` | かぎ針の編み地の計算。画面を知らない |
+| `app/tatting/` | タティングの図の計算。画面を知らない |
 | `app/screens/` | 一覧、編集、新しい作品と図、設定、書き出し |
 | `app/ui/` | 編み図の紙、記号の一覧、下の欄などの部品 |
 | `app/modules/` | Swift で書く所。`pen`、`store`、`paper` の3つ。`ios` が本物、`linux` は確認用の代わり |
@@ -59,6 +60,8 @@
 `samples` は見本と、計算の `assert` です。
 
 `app/crochet/` も同じように積み重なっています。`symbol`（記号とすくう所）、`fabric`（目と段、位置）、`settle`（直した段から上を求め直す）、`draw`（線）、`edit`（直し）、`touch`（ペン先が指す所）、`preview`（なぞった線が何をするか、置く前の見本）、`words`（文章と注意）、`saved`（保存の書き方）、`print`（紙）、`gallery`（見本の作品）の順です。
+
+`app/tatting/` は、`lace`（リングとチェイン、周、曲線）、`touch`（ペン先が指す所）、`edit`（直し）、`preview`（なぞった線が何をするか）、`draw`（線と紙）、`words`（文章と注意）、`saved`（保存の書き方）、`print`（紙）、`gallery`（見本の作品）の順です。目も段も持たないので、`app/chart/` から使うのは、点と線の計算（`line`）、紙、作品の持ち方だけです。
 
 マス目のない図は、`app/chart/board.contract` の `Board` が、開いている間の形と取り消しを持ちます。棒針の図は `work.contract` の `Canvas` です。
 
@@ -112,7 +115,7 @@ tools/check.sh
 
 ## 直す時の決まり
 
-- 不具合は、先に失敗するテストを書いてから直します。計算なら `app/chart/samples.contract` などの `assert`、続けて直す計算なら `tools/steps/app.test.contract`、操作なら `app/app.test.contract`、ペンなら `app/pen.test.contract`、かぎ針なら `app/crochet.test.contract` に書きます。
+- 不具合は、先に失敗するテストを書いてから直します。計算なら `app/chart/samples.contract` などの `assert`、続けて直す計算なら `tools/steps/app.test.contract`、操作なら `app/app.test.contract`、ペンなら `app/pen.test.contract`、かぎ針なら `app/crochet.test.contract`、タティングなら `app/tatting.test.contract` に書きます。
 - クラスより関数で書きます。Swift のクラスは、Exact と UIKit が求める所だけに置き、計算はその下の関数に分けます。
 - 点検の規則（SwiftLint、swift-format、`exact check`）はゆるめません。コードを直して指摘を無くします。
 - 直した後は、レビューと整理を、軽微な指摘だけになるまでくり返します。
