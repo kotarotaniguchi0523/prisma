@@ -24,10 +24,10 @@ fn changedBox(sheet: Sheet, changes: ChangedStitch[]) -> string = changes.map(c 
 fn changesPreview(sheet: Sheet, cells: At[], changes: ChangedStitch[]) -> Preview:
   let glyphs = changes.map(c => inkOf(sheet, c.placed, topOf(sheet, c.row)))
   Preview(touched=cellsBox(sheet, cells), changed=changedBox(sheet, changes), line=glyphs.map(g => g.line).join(""), dot=glyphs.map(g => g.dot).join(""))
-// ペンが動くたびに求めるので、長い線では、通ったマスだけを見せる。境目は、1回の計算の上限に届かない所を tools/big.sh で測った
+// ペンが動くたびに求めるので、長い線では、通ったマスだけを見せる。境目は、高さの違う模様が横に並ぶ図でも、1回の計算の上限に届かない所を tools/big.sh で測った
 fn isTooLong(fabric: Fabric, cells: At[]) -> bool:
   let rows = touchedRows(cells).length
-  rows > 60 || rows * fabric.columns + cells.length * 2 > 1500
+  rows > 60 || rows * fabric.columns + cells.length * 2 > 1000
 
 type ChangedStitch = { row: number, placed: Placed }
 fn symbolChanges(fabric: Fabric, cells: At[], symbol: Symbol) -> ChangedStitch[]:

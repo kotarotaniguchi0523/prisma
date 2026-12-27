@@ -36,7 +36,7 @@ for kind in ${KINDS:-plain mix lace cross}; do
   across=$((columns < 8 ? 1 : columns / 8))
   case $kind in
     plain) heights=$((rows > 8 ? 8 : rows - 1)) ;;
-    tall) heights=$(((rows - 1) / 2)) ;;
+    tall) heights=$((rows > 2 ? (rows - 1) / 2 : 1)) ;;
     beside) heights='1 2 4 6 8 12'; across=1 ;;
     *) heights= ;;
   esac
@@ -55,6 +55,7 @@ fn patternOf(kind: string, number: number) -> Symbol[]:
   let half = range(floor($columns / 2))
   let isLace = kind == "lace" || number % 2 == 1
   kind == "gather" ? many(Symbol.Ssk, $columns) : kind == "cross" ? half.map(i => Symbol.RightCross(1, 1, false, false)) : kind == "mix" ? range($columns).map(i => simpleSymbols().slice(3, 23).at((i + number) % 20) ?? Symbol.Knit) : isLace ? half.map(i => [Symbol.K2tog, Symbol.YarnOver]).flat() : many(Symbol.Knit, $columns)
+fn heights() -> number[] = [$(echo $heights | tr ' ' ,)]
 component App:
   state f = castOnly($columns)
   state job = started(Edit.Grow($rows), castOnly($columns))
@@ -70,8 +71,7 @@ component App:
   state drawn: At[] = []
   state seen = 0
   state tiles = 0
-  derive heights = [$(echo $heights | tr ' ' ,)]
-  derive unit = heights.at(tiles) ?? 1
+  derive unit = heights().at(tiles) ?? 1
   derive steep = stagesOf([Step.Narrow(1, 1, max(1, min(f.rows.length, floor($columns / 2)) - 2))])
   action edit:
     job = advanced(job, tries)
