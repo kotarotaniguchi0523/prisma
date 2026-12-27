@@ -1,0 +1,112 @@
+// Souther のかぎ針の設計を Contract へ写した試し。必須テスト2つに要る分だけで、アプリの実装ではない。
+// 棒針の knitting.contract とは、わざと何も共有していない。
+
+enum Stitch = Ring | Chain(count: number) | TurningChain(chains: number, counts: bool) | SingleCrochet | DoubleCrochet | JoinSlipStitch
+
+type Rule = { name: string, makes: number, width: number, height: number }
+type Loop = { node: number, nth: number }
+type Node = { id: number, stitch: Stitch, into: Loop[] }
+type Row = { side: enum<"表段", "裏段">, direction: enum<"右から左", "左から右">, nodes: Node[] }
+
+// 編み入れ：同じ所に同じ記号を times 目。into は下の段の右から何目めか
+type Work = { stitch: Stitch, times: number, into: number[] }
+
+type Point = { across: number, height: number, around: number }
+type Placed = { id: number, width: number, foot: Point[], head: Point }
+
+// === 編み図.かぎ針.記号 の 決まり ===
+
+fn ruleOf(stitch: Stitch) -> Rule = match stitch {
+  case Ring => Rule(name="わの作り目", makes=1, width=1, height=1),
+  case Chain(count) => Rule(name=`鎖${count}目`, makes=count, width=count, height=1),
+  case TurningChain(chains, counts) => Rule(name=`立ち上がりの鎖${chains}目`, makes=counts ? 1 : 0, width=1, height=chains),
+  case SingleCrochet => Rule(name="細編み", makes=1, width=1, height=1),
+  case DoubleCrochet => Rule(name="長編み", makes=1, width=1, height=3),
+  case JoinSlipStitch => Rule(name="引き抜いて輪に閉じる", makes=0, width=1, height=0),
+}
+fn isJoin(stitch: Stitch) -> bool = stitch == Stitch.JoinSlipStitch
+
+// === 編み図.かぎ針.編み地 の 段を編み足す ===
+
+fn ring() -> Row = Row(side="表段", direction="右から左", nodes=[Node(id=1, stitch=Stitch.Ring, into=[])])
+fn chain(count: number) -> Row = Row(side="裏段", direction="左から右", nodes=[Node(id=1, stitch=Stitch.Chain(count), into=[])])
+
+fn loopsOf(row: Row) -> Loop[] = row.nodes.map(n => range(ruleOf(n.stitch).makes).map(i => Loop(node=n.id, nth=i + 1))).flat()
+
+fn round(below: Row, works: Work[], firstId: number) -> Row = below with { nodes: nodesOf(below, works, firstId) }
+fn turn(below: Row, works: Work[], firstId: number) -> Row = Row(
+  side=(below.side == "表段" ? "裏段" : "表段"),
+  direction=(below.direction == "右から左" ? "左から右" : "右から左"),
+  nodes=nodesOf(below, works, firstId))
+
+fn nodesOf(below: Row, works: Work[], firstId: number) -> Node[]:
+  let loops = loopsOf(below)
+  let each = works.map(w => range(w.times).map(i => w)).flat()
+  each.map((w, i) => Node(id=firstId + i, stitch=w.stitch, into=isJoin(w.stitch) ? [Loop(node=firstId, nth=1)] : w.into.map(k => loops.slice(k - 1, k)).flat()))
+
+// === 編み図.かぎ針.配置 ===
+// 円は、段の目数で1周を等分し、分けた1つずつの中央に置く。1目ずつ足し直す代わりに、20目ごとの小計を使う
+
+fn largest(values: number[], fallback: number) -> number = sortBy(values, v => v).at(-1) ?? fallback
+fn rowHeight(row: Row) -> number = max(1, largest(row.nodes.map(n => ruleOf(n.stitch).height), 1))
+fn baseOf(rows: Row[], i: number) -> number = sum(rows.slice(0, i).map(r => rowHeight(r)))
+fn countOf(row: Row) -> number = max(1, sum(row.nodes.map(n => ruleOf(n.stitch).makes)))
+
+fn before(counts: number[]) -> number[]:
+  let blocks = range(ceil(counts.length / 20)).map(b => sum(counts.slice(b * 20, b * 20 + 20)))
+  let starts = blocks.map((n, b) => sum(blocks.slice(0, b)))
+  counts.map((n, i) => (starts.at(floor(i / 20)) ?? 0) + sum(counts.slice(floor(i / 20) * 20, i)))
+
+fn headsAround(rows: Row[], i: number) -> Placed[] = rows.slice(i, i + 1).map(row => headsOfRound(row, baseOf(rows, i))).flat()
+fn headsOfRound(row: Row, base: number) -> Placed[]:
+  let starts = before(row.nodes.map(n => ruleOf(n.stitch).makes))
+  row.nodes.map((n, k) => Placed(id=n.id, width=ruleOf(n.stitch).width, foot=[], head=Point(across=acrossOf(n.stitch, starts.at(k) ?? 0), height=base + (isJoin(n.stitch) ? rowHeight(row) : ruleOf(n.stitch).height), around=countOf(row))))
+fn acrossOf(stitch: Stitch, start: number) -> number = ruleOf(stitch).makes > 0 ? start + ruleOf(stitch).makes / 2 : isJoin(stitch) ? 0 : 0.2
+
+fn placeAround(rows: Row[], i: number) -> Placed[]:
+  let own = headsAround(rows, i)
+  let reach = headsAround(rows, i - 1).concat(own)
+  let nodes = rows.slice(i, i + 1).map(r => r.nodes).flat()
+  own.map((p, k) => p with { foot: footOf(p, nodes.slice(k, k + 1), reach, i == 1, baseOf(rows, i)) })
+
+fn footOf(own: Placed, node: Node[], reach: Placed[], intoRing: bool, base: number) -> Point[]:
+  let into = node.map(n => n.into).flat()
+  into.length == 0 || (intoRing && node.every(n => !isJoin(n.stitch))) ? [own.head with { height: base }] : into.map(l => reach.filter(p => p.id == l.node).map(p => p.head)).flat()
+
+// === 平らな図 ===
+// 目は、すくった目の真上にそろえる。下の段を置いた結果が要るので、図全体は1回で置けず、下から1段ずつ置く。
+// 同じ所をすくう目はひとまとまり。まとまりは「右へ詰めた位置」からのずれを望み、右のまとまりより少なくはずれない
+
+fn placeFlat(row: Row, below: Placed[], base: number) -> Placed[]:
+  let widths = row.nodes.map(n => ruleOf(n.stitch).width)
+  let starts = before(widths)
+  let feet = row.nodes.map(n => n.into.map(l => loopPoint(l, below)).flat())
+  let opens = row.nodes.map((n, i) => i == 0 || n.into.length == 0 || !(n.into == (row.nodes.at(i - 1)?.into ?? [])))
+  let heads = range(widths.length).filter(i => opens.at(i) ?? true)
+  let wishes = heads.map((from, g) => wishOf(feet.at(from) ?? [], starts.at(from) ?? 0, spanOf(widths, from, heads.at(g + 1) ?? widths.length)))
+  let shifts = shiftsOf(wishes)
+  let groups = before(opens.map(open => open ? 1 : 0))
+  row.nodes.map((n, i) => flatAt(n, widths.at(i) ?? 1, (starts.at(i) ?? 0) + (shifts.at((groups.at(i) ?? 0) + (opens.at(i) == some(true) ? 0 : -1)) ?? 0), feet.at(i) ?? [], base))
+
+// 1段の目の番号は続いているので、探さずに直接引く
+fn loopPoint(loop: Loop, below: Placed[]) -> Point[]:
+  let k = loop.node - (below.at(0)?.id ?? 0)
+  below.slice(k, k + 1).map(p => p.head with { across: p.head.across - (p.width - 1) / 2 + loop.nth - 1 })
+
+fn spanOf(widths: number[], from: number, to: number) -> number = sum(widths.slice(from, to))
+
+// 何もすくわないまとまりは、望みがない
+fn wishOf(feet: Point[], start: number, width: number) -> number[]:
+  let xs = sortBy(feet.map(f => f.across), x => x)
+  xs.length == 0 ? [] : [((xs.at(0) ?? 0) + (xs.at(-1) ?? 0)) / 2 - (width - 1) / 2 - start]
+
+// ここまででいちばん大きい望み。20個ごとの最大を先に作り、上限の65,536回に収める
+fn shiftsOf(wishes: number[][]) -> number[]:
+  let first = wishes.flat().at(0) ?? 1
+  let tops = range(ceil(wishes.length / 20)).map(b => largest(wishes.slice(b * 20, b * 20 + 20).flat(), first))
+  let earlier = tops.map((t, b) => largest(tops.slice(0, b), first))
+  wishes.map((w, i) => max(earlier.at(floor(i / 20)) ?? first, largest(wishes.slice(floor(i / 20) * 20, i + 1).flat(), first)))
+
+fn flatAt(node: Node, width: number, right: number, feet: Point[], base: number) -> Placed:
+  let head = Point(across=right + (width - 1) / 2, height=base + ruleOf(node.stitch).height, around=0)
+  Placed(id=node.id, width=width, foot=feet.length == 0 ? [head with { height: base }] : feet, head=head)

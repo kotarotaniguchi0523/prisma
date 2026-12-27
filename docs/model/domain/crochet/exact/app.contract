@@ -1,0 +1,35 @@
+use { Stitch, Row, Work, Placed, ring, round, placeAround, chain, turn, placeFlat } from "./crochet.contract"
+
+component App:
+  view:
+    text("必須テストは下の assert にあり、コンパイルのたびに確かめられる")
+
+fn sc(times: number, into: number) -> Work = Work(stitch=Stitch.SingleCrochet, times=times, into=[into])
+fn closed(works: Work[]) -> Work[] = [Work(stitch=Stitch.TurningChain(1, false), times=1, into=[])].concat(works).concat([Work(stitch=Stitch.JoinSlipStitch, times=1, into=[])])
+
+// === 必須テスト4: 円の基本増し目 ===
+
+fn disc() -> Row[]:
+  let first = round(ring(), closed([sc(6, 1)]), 2)
+  let second = round(first, closed(range(6).map(i => sc(2, i + 1))), 10)
+  [ring(), first, second, round(second, closed(range(12).map(i => sc(1 + i % 2, i + 1))), 24)]
+
+// 期待値は、Souther の samples.examples.sou にある図の文字をそのまま写したもの
+fn point(across: number, around: number, height: number) -> string = around == 0 ? `${across},${height}` : `${across}/${around},${height}`
+fn written(placed: Placed[]) -> string = placed.map(p => `${point(p.head.across, p.head.around, p.head.height)}←${p.foot.map(f => point(f.across, f.around, f.height)).join("と")}`).join(" ")
+
+assert written(placeAround(disc(), 1)) == "0.2/6,2←0.2/6,1 0.5/6,2←0.5/6,1 1.5/6,2←1.5/6,1 2.5/6,2←2.5/6,1 3.5/6,2←3.5/6,1 4.5/6,2←4.5/6,1 5.5/6,2←5.5/6,1 0/6,2←0.2/6,2"
+assert written(placeAround(disc(), 2)) == "0.2/12,3←0.2/12,2 0.5/12,3←0.5/6,2 1.5/12,3←0.5/6,2 2.5/12,3←1.5/6,2 3.5/12,3←1.5/6,2 4.5/12,3←2.5/6,2 5.5/12,3←2.5/6,2 6.5/12,3←3.5/6,2 7.5/12,3←3.5/6,2 8.5/12,3←4.5/6,2 9.5/12,3←4.5/6,2 10.5/12,3←5.5/6,2 11.5/12,3←5.5/6,2 0/12,3←0.2/12,3"
+assert written(placeAround(disc(), 3)) == "0.2/18,4←0.2/18,3 0.5/18,4←0.5/12,3 1.5/18,4←1.5/12,3 2.5/18,4←1.5/12,3 3.5/18,4←2.5/12,3 4.5/18,4←3.5/12,3 5.5/18,4←3.5/12,3 6.5/18,4←4.5/12,3 7.5/18,4←5.5/12,3 8.5/18,4←5.5/12,3 9.5/18,4←6.5/12,3 10.5/18,4←7.5/12,3 11.5/18,4←7.5/12,3 12.5/18,4←8.5/12,3 13.5/18,4←9.5/12,3 14.5/18,4←9.5/12,3 15.5/18,4←10.5/12,3 16.5/18,4←11.5/12,3 17.5/18,4←11.5/12,3 0/18,4←0.2/18,4"
+
+// === 必須テスト5: 松編み ===
+
+fn base() -> Row = chain(7)
+fn flat() -> Row = turn(base(), [Work(stitch=Stitch.TurningChain(1, false), times=1, into=[])].concat(range(7).map(i => sc(1, i + 1))), 2)
+fn shell() -> Row = turn(flat(), [sc(1, 1), Work(stitch=Stitch.DoubleCrochet, times=5, into=[4]), sc(1, 7), Work(stitch=Stitch.TurningChain(1, false), times=1, into=[])], 10)
+fn placedBase() -> Placed[] = placeFlat(base(), [], 0)
+fn placedFlat() -> Placed[] = placeFlat(flat(), placedBase(), 1)
+
+assert written(placedBase()) == "4,1←4,0"
+assert written(placedFlat()) == "0,2←0,1 1,2←1,1 2,2←2,1 3,2←3,1 4,2←4,1 5,2←5,1 6,2←6,1 7,2←7,1"
+assert written(placeFlat(shell(), placedFlat(), 2)) == "1,3←1,2 2,5←4,2 3,5←4,2 4,5←4,2 5,5←4,2 6,5←4,2 7,3←7,2 8,3←8,2"

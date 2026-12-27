@@ -9,7 +9,7 @@
 # 線は linux-preview.patch を当てた Exact で描き、シートの指定はここで外す。見た目の確認だけに使い、iPad 版とは別に扱う。
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
-exact=${EXACT_LINUX:-/root/exact-new/target/host-dev/exact}
+exact=${EXACT_LINUX:?tools/linux-host.sh で作った exact の場所を入れる。docs/linux-preview.md を見る}
 work=${WORK:-/tmp/tsukurime-preview}
 size=${SIZE:-1180x820}
 # 写しの1行を置き換える。元の行が変わっていたら、だまって通さずに止める
