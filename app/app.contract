@@ -7,7 +7,7 @@ use { Form, endingOf, Included, Printed, Printing, hasPrinted, printedOn, printi
 use { workText } from "./chart/saved.contract"
 use { Reading, Writing, allSaved, asked, canvasRead, filesIn, hasRead, hasWritten, isBroken, isWritable, isWritten, isReadable, notSent, readOn, readingOf, sending, sent, unread, unwritten, withWritten, withoutExpired, withoutRemovals, workFile, worksIn, writingOf, wroteOn } from "./chart/library.contract"
 use { Shelf } from "./ui/shelf.contract"
-use { Doing, Viewing, firstViewing, withViewing, withoutRow, released } from "./ui/doing.contract"
+use { Doing, Viewing, firstViewing, withViewing, withoutRow, pickedRows, released } from "./ui/doing.contract"
 use { loadFiles, saveFile, removeFile } from "local/store"
 use { sharePaper } from "local/paper"
 use { WorkList } from "./screens/list.contract"
@@ -92,6 +92,7 @@ component App:
   derive chart = shownChart(work)
   derive canvas = canvases.find(c => isSame(c, emptyCanvas(openId, chart.id))) ?? emptyCanvas(openId, chart.id)
   derive viewing = views.find(v => v.work == openId && v.chart == chart.id) ?? firstViewing(openId, chart.id, Doing.Drawing)
+  derive picked = pickedRows(viewing.doing, canvas.now.fabric.rows)
   derive isLoaded = canvases.some(c => isSame(c, canvas))
   derive isBrokenChart = broken.some(c => isSame(c, canvas))
   derive isOccupied = working != none || !waiting.isEmpty() || library != "open"
@@ -138,6 +139,10 @@ component App:
     // ペンでなぞっている間に図を動かすと、線が飛ぶ
     if !isTracing:
       scrollIntoView("changed-rows", block="nearest", inline="nearest")
+  // 選んだ所が下の欄に隠れたら、見える所まで図を動かす
+  action showPicked:
+    if !isTracing:
+      scrollIntoView("picked", block="nearest", inline="nearest")
   action forgetTurned:
     turnedBack = []
   action wait(ask: Ask):
@@ -412,6 +417,8 @@ component App:
     after(1, showTurned)
   task dimSoon when isChartInFront && !turnedBack.isEmpty() key=turnedBack.at(0)?.nth ?? 0:
     after(600, forgetTurned)
+  task pickedSoon when isChartInFront && !picked.isEmpty() key=picked.join(" "):
+    after(1, showPicked)
   // 新しい図は、段がそろってから見せる
   task placeAtStart when !busy && isChartInFront && shownFromStart != viewed:
     after(50, showStart)
@@ -438,6 +445,7 @@ component App:
     putViewing
     stepHistory
     turnedBack
+    picked
     canMove
     isChanging
     putWork

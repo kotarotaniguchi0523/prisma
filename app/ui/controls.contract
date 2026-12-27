@@ -3,7 +3,7 @@
 // 編集画面の置き方。上の帯、左の道具、道具の中身、下の欄
 fn barTall() -> number = 56
 fn toolsWide() -> number = 72
-fn paletteWide(narrow: bool) -> number = narrow ? 82 : 152
+fn paletteWide() -> number = 82
 fn panelTall() -> number = 136
 
 // 押せるもの。中身を真ん中に置き、押している間は薄くする

@@ -77,6 +77,7 @@ test "囲んだ目を、編まずに残せる":
 
 test "塗っても、編み方は変わらない":
   clock +200
+  tap "tool-more"
   tap "tool-yarns"
   tap "add-yarn"
   tap "yarn-2"
@@ -94,6 +95,7 @@ test "2本指で広げると、図が大きくなる":
 
 test "下書きは残り、取り消せる":
   clock +200
+  tap "tool-more"
   tap "tool-sketch"
   expect disabled "sketch-clear"
   emit "pen" sketched with "AAAA"
@@ -108,7 +110,8 @@ test "ペンの軸をたたくと、ペン先のまわりから記号を選べ�
   expect tree missing "near-裏目"
   expect text "symbol-name" == "裏目"
   // いちばん長く選んでいない記号の場所に、新しい記号が入る
-  tap "symbol-すべり目"
+  tap "symbols-more"
+  tap "all-すべり目"
   emit "pen" summoned with "115.5,22"
   expect tree has "near-すべり目"
   expect tree has "near-裏目"
@@ -123,6 +126,7 @@ test "ペンの軸をたたくと、ペン先のまわりから記号を選べ�
 
 test "下書きの間にペンの軸をたたくと、消しゴムに替わる":
   clock +200
+  tap "tool-more"
   tap "tool-sketch"
   expect name "sketch-eraser" == "消しゴム"
   emit "pen" summoned with "115.5,22"
@@ -135,17 +139,19 @@ test "減らす段は、ペンで上下にずらせて、取り消せる":
   tap "new-work"
   tap "done"
   clock +1000
-  // 40目30段が、45%で見えている。いちばん上の段の真ん中が 9.9 で、1段は 14.85
+  expect text "zoom" == "49%"
+  // 40目30段が、49%で見えている。いちばん上の段の真ん中が 10.8 で、1段は 16.17
+  tap "tool-more"
   tap "tool-edge"
   tap "step-narrow"
   expect text "drops" == "3、5、7、9段めで減らします。"
-  emit "pen" traced with "784,321.8 784,292.1"
+  emit "pen" traced with "853,350.4 853,318"
   expect text "drops" == "3、5、7、11段めで減らします。"
   // 上下の減らす段は、追い越さない
-  emit "pen" traced with "784,351.4 784,232.7"
+  emit "pen" traced with "853,382.7 853,253.3"
   expect text "drops" == "3、5、10、11段めで減らします。"
   // 左の半分をなぞると、左端の数字に替わる
-  emit "pen" traced with "20,321.8"
+  emit "pen" traced with "20,350.4"
   expect text "steps" == "数字はまだありません"
   // 取り消すのは、数字を作った順。右端に戻る
   emit "pen" undoing
@@ -154,7 +160,7 @@ test "減らす段は、ペンで上下にずらせて、取り消せる":
   expect text "drops" == "3、5、7、9段めで減らします。"
   emit "pen" redoing
   expect text "drops" == "3、5、7、11段めで減らします。"
-  emit "pen" traced with "784,351.4 784,306.9"
+  emit "pen" traced with "853,382.7 853,334.2"
   tap "shape-decide"
   clock +1000
   tap "row-10"
@@ -212,6 +218,7 @@ test "直している間に取り消すと、直し終わってから取り消�
 test "糸の色を塗る途中で段を見ても、続けて塗れる":
   clock +200
   tap "symbol-裏目"
+  tap "tool-more"
   tap "tool-yarns"
   tap "row-3"
   emit "pen" traced with "115.5,22"
@@ -351,6 +358,7 @@ test "取り消しが待っている間は、囲んだ所を動かさない":
   clock +1000
   tap "symbol-表目"
   emit "pen" traced with "115.5,22 71.5,22"
+  tap "tool-more"
   tap "tool-yarns"
   tap "add-yarn"
   tap "yarn-2"
@@ -380,10 +388,13 @@ test "図の端をなぞっても、図は動かない。直しが終わって�
 test "道具を替えても、図は動かない":
   clock +200
   remember layout "row-3" as before
+  tap "tool-more"
   tap "tool-yarns"
   expect layout "row-3" left == layout before left
+  tap "tool-more"
   tap "tool-sketch"
   expect layout "row-3" left == layout before left
+  tap "tool-more"
   tap "tool-edge"
   expect layout "row-3" left == layout before left
   expect layout "row-3" top == layout before top

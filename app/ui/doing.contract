@@ -1,3 +1,4 @@
+use { Row, numberOf } from "../chart/fabric.contract"
 use { Symbol } from "../chart/symbol.contract"
 use { At, Block, Fabric, Side, Stage, sideNear, withDropMoved } from "../chart/shape.contract"
 use { Edit, Shaping, cornerOf, isIn, lastOf, shapeTo } from "../chart/edit.contract"
@@ -88,6 +89,16 @@ fn turnedTo(viewing: Viewing, next: Doing) -> Viewing = viewing with { doing: ne
 fn withoutRow(viewing: Viewing) -> Viewing = viewing with { doing: heldIn(viewing), seenRow: 0 }
 // 名札で選んでいる段。選んでいなければ 0
 fn pickedRow(doing: Doing) -> number = match doing { case RowPicked(row) => row, case Noticed(row) => row, case _ => 0 }
+// 選んだ所の、いちばん下の段といちばん上の段。端の数字を入れている間は、下の端の段
+fn pickedRows(doing: Doing, rows: Row[]) -> number[] = match doing {
+  case Enclosed(block) => [block.row, block.row + block.rows - 1],
+  case Placing(block, copying) => [block.row, block.row + block.rows - 1],
+  case RowPicked(row) => [numberOf(rows, row)],
+  case Noticed(row) => [numberOf(rows, row)],
+  case TornPicked(at) => [at.row],
+  case Shaping(side) => [1],
+  case _ => [],
+}
 // 塗る糸。塗る道具を持っていなければ、最後に選んだ糸 last
 fn heldYarn(doing: Doing, last: number) -> number = match doing { case Dyeing(yarn) => yarn, case _ => last }
 fn withViewing(views: Viewing[], changed: Viewing) -> Viewing[] = views.filter(v => v.work != changed.work || v.chart != changed.chart).concat([changed])

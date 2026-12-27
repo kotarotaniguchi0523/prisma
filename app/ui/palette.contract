@@ -1,6 +1,6 @@
-use { Symbol, nameOf, cellsWide } from "../chart/symbol.contract"
+use { Symbol, codeOf, nameOf, cellsWide } from "../chart/symbol.contract"
 use { glyphOf } from "../chart/draw.contract"
-use { Recent } from "./doing.contract"
+use { Recent, firstRecent, withRecent } from "./doing.contract"
 use { Yarn, nextYarn } from "../chart/work.contract"
 use { tintOf } from "./chart.contract"
 use { Key, Pressable, Choice, paletteWide } from "./controls.contract"
@@ -17,27 +17,87 @@ fn groups() -> Group[] = [
   Group(name="止める", symbols=[Symbol.BindOff, Symbol.PurlBindOff]),
 ]
 
-component Palette(narrow: bool, gap: number):
+// いつも出しておく記号。どの図でもよく使う5つを先に、いつも同じ所に置く。
+// その後に、図で使っている物、この画面で選んだ物、いま持っている物を足す
+fn everydaySymbols() -> Symbol[] = [Symbol.Knit, Symbol.Purl, Symbol.YarnOver, Symbol.K2tog, Symbol.Ssk]
+fn symbolsAtHand(used: Symbol[], recent: Recent[], symbol: Symbol) -> Symbol[]:
+  // 作り目は、選んで置く記号ではない
+  let wanted = used.filter(s => s != Symbol.CastOn).concat(recent.filter(r => r.used > 0).map(r => r.symbol)).concat([symbol])
+  let codes = wanted.map(s => codeOf(s))
+  let everyday = everydaySymbols()
+  let listed = everyday.concat(groups().map(g => g.symbols).flat()).map(s => codeOf(s))
+  let first = everyday.map(s => codeOf(s))
+  let more = groups().map(g => g.symbols).flat().filter(s => codes.includes(codeOf(s)) && !first.includes(codeOf(s)))
+  // 一覧にない記号（幅の違う交差など）は、いちばん後に置く
+  let odd = wanted.filter((s, i) => !listed.includes(codeOf(s)) && !codes.slice(0, i).includes(codeOf(s)))
+  everyday.concat(more).concat(odd)
+
+assert symbolsAtHand([Symbol.CastOn, Symbol.Knit], firstRecent(), Symbol.Knit) == everydaySymbols()
+assert symbolsAtHand([Symbol.Cdd, Symbol.Knit], withRecent(firstRecent(), Symbol.Slip), Symbol.Slip).slice(5) == [Symbol.Slip, Symbol.Cdd]
+
+component Palette:
   slot
   view:
-    column width=paletteWide(narrow) flex-shrink=0 box-sizing="border-box" background-color="panel" border-right-style="solid" border-right-width=1 border-right-color="rule":
+    column width=paletteWide() flex-shrink=0 box-sizing="border-box" background-color="panel" border-right-style="solid" border-right-width=1 border-right-color="rule":
       scroll flex=1 min-height=0:
-        column padding="12px 8px 24px" gap=gap:
+        column padding="12px 8px 24px" gap=6:
           children
 
-component SymbolPalette(narrow: bool, chosen: Symbol?, on: action(Symbol)):
+component SymbolPalette(symbols: Symbol[], symbol: Symbol, isHeld: bool, isOpen: bool, on: action(Symbol), more: action()):
   view:
-    Palette(narrow=narrow, gap=16):
-      for group in groups() key=group.name:
-        column gap=6:
-          text group.name font-size=12 color="ink.quiet" padding="0 2px"
-          row flex-wrap="wrap" gap=6:
-            for choice in group.symbols key=nameOf(choice):
-              SymbolKey(symbol=choice, chosen=(some(choice) == chosen), on=on(choice))
+    Palette():
+      // 選んだ記号の名前。長い名前が2行になっても、下の記号が動かない高さにする
+      box height=34 display="flex" align-items="center" justify-content="center":
+        text nameOf(symbol) testId="symbol-name"
+          font-size=12
+          font-weight=600
+          color=(isHeld ? "ink" : "ink.quiet")
+          text-align="center"
+          line-height=1.3
+      for choice in symbols key=nameOf(choice):
+        SymbolKey(symbol=choice, chosen=(isHeld && choice == symbol), on=on(choice))
+      SmallKey(label="ほかの記号", on=more, id="symbols-more", chosen=isOpen)
 
-component SymbolKey(symbol: Symbol, chosen: bool, on: action()):
+// 記号の全部。図の上に重ね、選ぶとしまう
+component AllSymbols(chosen: Symbol, on: action(Symbol), close: action()):
   view:
-    button aria-label=nameOf(symbol) aria-pressed=chosen press=on testId=`symbol-${nameOf(symbol)}` width=64 height=48 style=[Pressable, Choice(chosen)]:
+    column role="group" aria-label="ほかの記号" z-index=2 position="absolute" left=0 top=0 bottom=0 width=304 max-width="100%" box-sizing="border-box" background-color="panel" border-right-style="solid" border-right-width=1 border-right-color="rule" testId="all-symbols":
+      row padding="12px 16px 8px" gap=8 align-items="center":
+        text "ほかの記号" role="heading" aria-level=2 flex=1 font-size=15 font-weight=600 color="ink"
+        Key(label="しまう", on=close, id="symbols-close")
+      scroll flex=1 min-height=0:
+        column padding="0 16px 24px" gap=16:
+          for group in groups() key=group.name:
+            column gap=6:
+              text group.name font-size=12 color="ink.quiet" padding="0 2px"
+              row flex-wrap="wrap" gap=8:
+                for choice in group.symbols key=nameOf(choice):
+                  column width=62 gap=3 align-items="center":
+                    SymbolKey(symbol=choice, chosen=choice == chosen, on=on(choice), place="all")
+                    text nameOf(choice) font-size=11
+                      color="ink.quiet"
+                      text-align="center"
+                      line-height=1.25
+
+// 細い列に収まる、文字だけのボタン
+component SmallKey(label: string, on: action(), id: string, chosen: bool = false, off: bool = false):
+  view:
+    button aria-label=label aria-pressed=chosen disabled=off press=on testId=id width="100%" height=48 flex-shrink=0 style=[Pressable, Choice(chosen)]:
+      text label font-size=12
+        color=(off ? "ink.quiet" : chosen ? "chosen" : "ink")
+        white-space="nowrap"
+
+component SketchPalette(erasing: bool, pick: action(bool), clear: action(), blank: bool):
+  view:
+    Palette():
+      SmallKey(label="ペン", on=pick(false), id="sketch-pen", chosen=!erasing)
+      SmallKey(label="消しゴム", on=pick(true), id="sketch-eraser", chosen=erasing)
+      SmallKey(label="全部消す", on=clear, id="sketch-clear", off=blank)
+
+// place は、同じ記号が2か所に出る時の、見分けの言葉
+component SymbolKey(symbol: Symbol, chosen: bool, on: action(), place: string = "symbol"):
+  view:
+    button aria-label=nameOf(symbol) aria-pressed=chosen press=on testId=`${place}-${nameOf(symbol)}` width="100%" height=48 flex-shrink=0 style=[Pressable, Choice(chosen)]:
       box width="100%" height="100%" display="flex" align-items="center" justify-content="center":
         Glyph(symbol=symbol, size=glyphSize(symbol, 40, 56))
 
@@ -96,11 +156,11 @@ component RingYarns(x: number, y: number, yarns: Yarn[], yarn: number, on: actio
           border-color="rule.strong"
           background-color=tintOf(one.tint)
 
-component YarnPalette(narrow: bool, yarns: Yarn[], yarn: number, on: action(number), add: action()):
+component YarnPalette(yarns: Yarn[], yarn: number, on: action(number), add: action()):
   view:
-    Palette(narrow=narrow, gap=6):
+    Palette():
       for choice in yarns key=choice.id:
-        button aria-label=choice.name aria-pressed=(choice.id == yarn) press=on(choice.id) testId=`yarn-${choice.id}` height=(narrow ? 56 : 48) padding=(narrow ? "0" : "0 10px") gap=(narrow ? 4 : 10) style=[Pressable, Choice(choice.id == yarn)] justify-content=(narrow ? "center" : "flex-start") flex-direction=(narrow ? "column" : "row"):
+        button aria-label=choice.name aria-pressed=(choice.id == yarn) press=on(choice.id) testId=`yarn-${choice.id}` width="100%" height=56 flex-shrink=0 gap=4 style=[Pressable, Choice(choice.id == yarn)] flex-direction="column":
           box width=24
             height=24
             box-sizing="border-box"
@@ -109,6 +169,6 @@ component YarnPalette(narrow: bool, yarns: Yarn[], yarn: number, on: action(numb
             border-width=1
             border-color="rule.strong"
             background-color=tintOf(choice.tint)
-          text choice.name font-size=(narrow ? 12 : 15) color="ink"
+          text choice.name font-size=12 color="ink"
       if !nextYarn(yarns).isEmpty():
-        Key(label=(narrow ? "足す" : "糸を足す"), on=add, id="add-yarn")
+        SmallKey(label="糸を足す", on=add, id="add-yarn")
