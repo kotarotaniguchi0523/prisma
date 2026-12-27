@@ -133,8 +133,10 @@ fn tracedRubbed(reach: Reach, points: Point[]) -> Rubbed[]:
 type Passing = { part: Part, a: Point, b: Point }
 fn passingBy(bodies: LaceBody[], a: Point, b: Point) -> Passing[] = bodies.filter(o => offLine(a, b, o.at) < o.reach + 0.7).map(o => Passing(part=o.part, a=unshifted(o.shift, a), b=unshifted(o.shift, b)))
 fn isCutBy(by: Passing) -> bool = by.part.trail.some((q, i) => i > 0 && isCrossed(by.a, by.b, by.part.trail.at(i - 1) ?? q, q))
-fn isBeside(by: Passing) -> bool = by.part.trail.some(q => offLine(by.a, by.b, q) < 0.7)
-fn awayFrom(by: Passing) -> number = sortBy(by.part.trail.map(q => offLine(by.a, by.b, q)), n => n).at(0) ?? 1000
+fn isBeside(by: Passing) -> bool = by.part.trail.some((q, i) => gapAt(by, q, i) < 0.7)
+fn awayFrom(by: Passing) -> number = sortBy(by.part.trail.map((q, i) => gapAt(by, q, i)), n => n).at(0) ?? 1000
+// なぞった線から part の線の点までと、なぞった点から part の線までの、近い方。長いチェインは、点の間が空いている
+fn gapAt(by: Passing, q: Point, i: number) -> number = min(offLine(by.a, by.b, q), offLine(by.part.trail.at(max(0, i - 1)) ?? q, q, by.b))
 fn nearestOf(passed: Passing[]) -> Rubbed[] = sortBy(passed, by => awayFrom(by)).slice(0, 1).map(by => Rubbed.Whole([by.part.id]))
 fn rubbedOff(work: Tatting, rubbed: Rubbed) -> Tatting = match rubbed {
   case Joint(link) => unlinked(work, link),

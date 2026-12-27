@@ -198,3 +198,5 @@ assert tracedRubbed(reachOfLace(oneRing()), [p(-20, 7.4), p(20, 7.4)]) == [Rubbe
 assert tracedRubbed(reachOfLace(ringOnChain()), [p(-5, 9), p(0, 12), p(5, 14)]) == [Rubbed.Whole([1])]
 // リングとチェインのそばを通っても、消えるのは近い方だけ
 assert tracedRubbed(reachOfLace(ringOnChain()), [p(-0.3, 5.7), p(6, 7.5), p(12.5, 5.7)]) == [Rubbed.Whole([2])]
+// 長いチェインは、線の点の間が空いている。その間のすぐそばだけをなぞっても、見つける
+assert range(12).every(n => !tracedRubbed(reachOfLace(longChain()), [p(0.95, n * 0.5), p(0.95, n * 0.5 + 0.8)]).isEmpty())
