@@ -39,8 +39,8 @@ def behind(g,number):
         rows=more
 def moved(x,marks,by): return (x[0],x[1]+by*sum(1 for m in marks if m[0]==x[0] and m[1]<x[1]),x[2]) if x else None
 
-def block(big=4): 
-    h,w=random.randint(1,big),random.randint(1,4); return (random.randint(2,H+1-min(h,H-2)),random.randint(1,W+1-w),h,w)
+def block(rows):
+    h,w=random.randint(1,min(4,rows-2)),random.randint(1,4); return (random.randint(2,rows+1-h),random.randint(1,W+1-w),h,w)
 def at(b): return f'Block(row={b[0]}, column={b[1]}, rows={b[2]}, columns={b[3]})'
 count=0
 def step(g,repeats,done):
@@ -70,11 +70,16 @@ def step(g,repeats,done):
         return f'insertAbove({n})',out
     if kind=='remove':
         n=random.randint(2,len(g)); rows,marks=behind(g,n)
-        if any(sum(1 for m in marks if m[0]==k)>=v[0] for k,v in repeats.items() if any(m[0]==k for m in marks)): rows,marks=[n-1],set()
+        if any(sum(1 for m in marks if m[0]==k)>=v[0] for k,v in repeats.items() if any(m[0]==k for m in marks)):
+            # 1模様の段が全部なくなるので、選んだ段だけを消し、2段以上の模様は、くり返しを外す
+            loose={x[2][0] for x in g[n-1] if x[2] and repeats[x[2][0]][0]>1}; rows,marks=[n-1],set()
+            for r in g:
+                for x in r:
+                    if x[2] and x[2][0] in loose: x[2]=None
         if len(g)-len(rows)<4: return None
         for m in marks: repeats[m[0]][0]-=1
         return f'removeAt({n})',[[[x[0],x[1],moved(x[2],marks,-1)] for x in row] for r,row in enumerate(g) if r not in rows]
-    b=block(); to=(random.randint(1,len(g)),random.randint(1,W)); there=(to[0],to[1],b[2],b[3])
+    b=block(len(g)); to=(random.randint(1,len(g)),random.randint(1,W)); there=(to[0],to[1],b[2],b[3])
     if kind=='clear':
         if not inside(g,b): return None
         for r,c in cells(b): write(g,r,c,K,1)

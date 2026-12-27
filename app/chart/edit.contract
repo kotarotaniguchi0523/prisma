@@ -1,5 +1,5 @@
 use { Symbol, cellsWide, loopsUsed } from "./symbol.contract"
-use { Stitch, Row, Spot, distinct, largest, plain, rowsPerFrame, reversed, rowAt, knitOver, loopsOf, reconnected, turned, filled, castOn, many, markOf, repeatIn, waitingFor, waiting } from "./fabric.contract"
+use { Stitch, Row, Spot, distinct, largest, nowhere, plain, rowsPerFrame, reversed, rowAt, knitOver, loopsOf, reconnected, turned, filled, castOn, many, markOf, repeatIn, waitingFor, waiting } from "./fabric.contract"
 use { Edge, Stage, edgeOfStages, topOfStages, At, Block, Repeat, Fabric, cutRow, cutCells, aligned, topDrop, unevenRows, unfit, spotWithin, droppedAt } from "./shape.contract"
 use { Cell, cellsOf, startOf, arranged, laidOut, workedFrom, workedTo, tornColumns, ledged } from "./placement.contract"
 use { mirroredPart, mirroredStitch, mirroredLeft, mirroredRight } from "./mirror.contract"
@@ -23,7 +23,8 @@ enum Edit =
   | FlipBlock(block: Block)
   | InsertRow(alike: Alike)
   | RemoveRow(alike: Alike)
-  | RemoveOnlyRow(row: number)
+  // 選んだ段だけを消し、loosened のくり返しを外す
+  | RemoveOnlyRow(row: number, loosened: number[])
   | Shape(right: Edge, left: Edge, height: number)
   | Grow(rows: number)
   | TurnRow(row: number)
@@ -58,7 +59,7 @@ fn turnoutsOf(edit: Edit, fabric: Fabric, row: Row, number: number, firstId: num
   case TurnRow(target) => [Turnout(row=number == target ? turned(row) : row, changed=false)],
   case InsertRow(alike) => inserted(renumbered(turnedBy(row, countBelow(alike.rows, number)), alike.marks, 1), alike.rows.includes(number), firstId),
   case RemoveRow(alike) => alike.rows.includes(number) ? [] : [Turnout(row=renumbered(turnedBy(row, countBelow(alike.rows, number)), alike.marks, -1), changed=alike.rows.includes(number - 1))],
-  case RemoveOnlyRow(removed) => number == removed ? [] : [Turnout(row=turnedBy(row, countBelow([removed], number)), changed=number == removed + 1)],
+  case RemoveOnlyRow(removed, loosened) => number == removed ? [] : [Turnout(row=unlinked(turnedBy(row, countBelow([removed], number)), loosened), changed=number == removed + 1)],
   case Shape(right, left, height) => cutCells(right, number) + cutCells(left, number) == 0 ? [Turnout(row=row, changed=false)] : [Turnout(row=cutRow(row, number, right, left, firstId), changed=true)],
   case Grow(rows) => [Turnout(row=row, changed=false)],
   case Rest(block) => isIn(block, number) ? resized(edit, fabric, row, number, firstId) : [Turnout(row=row, changed=false)],
@@ -368,6 +369,10 @@ fn widenedEdit(edit: Edit, fabric: Fabric) -> Edit = match edit {
 fn renumbered(row: Row, marks: number[], delta: number) -> Row:
   let shifts = row.marks.map(m => delta * marks.filter(e => repeatIn(e) == repeatIn(m) && e < m).length)
   shifts.every(n => n == 0) ? row : filled(row, row.stitches.map(s => s.spot.mark == 0 ? s : s with { spot: s.spot with { mark: s.spot.mark + (shifts.at(row.marks.indexOf(s.spot.mark)) ?? 0) } }))
+fn tallRepeatsAt(fabric: Fabric, number: number) -> number[]:
+  let marks = marksOn(fabric, [number])
+  fabric.repeats.filter(r => r.rows > 1 && countIn(marks, r) > 0).map(r => r.id)
+fn unlinked(row: Row, repeats: number[]) -> Row = row.marks.some(m => repeats.includes(repeatIn(m))) ? filled(row, row.stitches.map(s => repeats.includes(repeatIn(s.spot.mark)) ? s with { spot: nowhere() } : s)) : row
 fn countIn(marks: number[], repeat: Repeat) -> number = marks.filter(m => repeatIn(m) == repeat.id).length
 
 // 選んだ段のすぐ上に、地糸の表目の段を差し込む（仮決め59）
@@ -383,8 +388,8 @@ fn located(edit: Edit, fabric: Fabric) -> Edit = match edit {
   case Draw(cells, symbol) => Edit.Put(drawnTargets(fabric, cells, symbol)),
   case Rest(block) => Edit.Rest(paired(block, fabric)),
   case Dye(cells, yarn) => Edit.Stain(dyedTargets(fabric, cells), yarn),
-  // 1模様の段が全部なくなるなら、選んだ段だけを消す（仮決め63）
-  case RemoveRow(alike) => fabric.repeats.some(r => countIn(alike.marks, r) >= r.rows) ? Edit.RemoveOnlyRow(alike.chosen) : edit,
+  // 1模様の段が全部なくなるなら、選んだ段だけを消す。2段以上の模様は、1つだけが低くなるので、くり返しを外す（仮決め63）
+  case RemoveRow(alike) => fabric.repeats.some(r => countIn(alike.marks, r) >= r.rows) ? Edit.RemoveOnlyRow(alike.chosen, tallRepeatsAt(fabric, alike.chosen)) : edit,
   case _ => edit,
 }
 fn insertAbove(number: number) -> Edit = Edit.InsertRow(Alike(chosen=number, rows=[number], marks=[]))
@@ -446,7 +451,7 @@ fn rowsTouched(edit: Edit, fabric: Fabric) -> number[] = match edit {
   case FlipBlock(block) => rowsOver(fabric, block.row, block.rows),
   case InsertRow(alike) => [alike.rows.at(0) ?? 1, fabric.rows.length],
   case RemoveRow(alike) => [alike.rows.at(0) ?? 1, fabric.rows.length],
-  case RemoveOnlyRow(row) => [row, fabric.rows.length],
+  case RemoveOnlyRow(row, loosened) => [loosened.isEmpty() ? row : 1, fabric.rows.length],
   case Shape(right, left, height) => [min(fabric.rows.length + 1, min(right.drops.at(0)?.row ?? fabric.rows.length, left.drops.at(0)?.row ?? fabric.rows.length)), height],
   case Grow(rows) => [fabric.rows.length + 1, rows],
   case Rest(block) => [block.row, block.row + block.rows - 1],
@@ -492,7 +497,7 @@ fn result(job: Job) -> Fabric:
     case RepeatBlock(block, across, up) => base with { repeats: from.repeats.concat([Repeat(id=nextRepeat(from), rows=block.rows, columns=block.columns)]) },
     case InsertRow(alike) => shiftedAll(base, alike.rows, alike.marks, 1),
     case RemoveRow(alike) => shiftedAll(base, alike.rows, alike.marks, -1),
-    case RemoveOnlyRow(number) => shiftedAll(base, [number], [], -1),
+    case RemoveOnlyRow(number, loosened) => shiftedAll(base, [number], [], -1),
     case Shape(right, left, height) => base with { right: right, left: left },
     case FlipAll => base with { right: mirroredRight(from.left, from.rows), left: mirroredLeft(from.right, from.rows), nextId: from.nextId * 3 },
     case _ => base,

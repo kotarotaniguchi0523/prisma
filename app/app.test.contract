@@ -427,6 +427,9 @@ test "共有の画面を出したまま図を直しても、もう1つは作ら�
   tap "done"
   clock +3000
   tap "close"
+  tap "row-4"
+  tap "row-insert"
+  clock +1000
   tap "export"
   expect name "done" == "作っています"
   expect disabled "done"

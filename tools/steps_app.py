@@ -1,4 +1,4 @@
-# steps-random.py と steps-undo.py が使う、確かめる用のアプリの置き場所
+# steps-*.py が使う、確かめる用のアプリの置き場所
 import atexit,os,re,shutil,subprocess,tempfile
 
 # app/chart などを写した、使い終わったら消えるフォルダー

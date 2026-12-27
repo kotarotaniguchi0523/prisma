@@ -4,7 +4,8 @@
 # Exact は、配られた形の時だけ、となりの linux-sdk を使う。リポジトリの中身から同じ形を作る
 set -euo pipefail
 exact=$(cd "$1" && pwd)
-sdk=$(dirname "$(readlink -f "$(command -v exact)")")/linux-sdk
+cli=$(command -v exact) || { echo "exact が見つからない。AGENTS.md の「用意する」を先に行う"; exit 1; }
+sdk=$(dirname "$(readlink -f "$cli")")/linux-sdk
 cd "$exact"
 rm -rf "$sdk"; mkdir -p "$sdk"
 git -c core.quotePath=false ls-files | grep -vE '^(apps|docs|issues|llp|trials)/' | tar -cf - -T - | tar -xf - -C "$sdk"
