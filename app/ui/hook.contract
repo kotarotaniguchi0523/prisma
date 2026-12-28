@@ -32,24 +32,24 @@ fn threadOf(tint: Tint) -> string = match tint {
 component HookPaper(work: Crochet, sheet: Plane, yarns: Yarn[]):
   view:
     box position="relative" width=sheet.wide height=sheet.tall flex-shrink=0 background-color="paper" border-radius=(sheet.isRound ? sheet.wide / 2 : 16):
-      for row, i in work.rows key=row.id:
-        HookLine(
-          sheet=sheet,
-          row=row,
-          below=rowAt(work.rows, i - 1),
-          tint=(yarns.find(y => y.id == row.yarn)?.tint ?? Tint.Plain)
-        )
+      svg style=OverPlane(sheet):
+        for row, i in work.rows key=row.id:
+          HookLine(
+            sheet=sheet,
+            row=row,
+            below=rowAt(work.rows, i - 1),
+            tint=(yarns.find(y => y.id == row.yarn)?.tint ?? Tint.Plain)
+          )
 
 component HookLine(sheet: Plane, row: HookRow, below: HookRow[], tint: Tint):
   view:
-    svg style=OverPlane(sheet):
-      path d=lineInk(sheet, row, below)
-        fill="none"
-        stroke=threadOf(tint)
-        stroke-width=hookWidth(sheet)
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      path d=(below.isEmpty() ? "" : rowDots(sheet, row)) fill=threadOf(tint)
+    path d=lineInk(sheet, row, below)
+      fill="none"
+      stroke=threadOf(tint)
+      stroke-width=hookWidth(sheet)
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    path d=(below.isEmpty() ? "" : rowDots(sheet, row)) fill=threadOf(tint)
 
 // === 記号の絵 ===
 

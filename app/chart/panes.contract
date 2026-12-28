@@ -1,6 +1,6 @@
 use { chartTop, drawnLines, isBetterSideways, roomTall, roomWide, wholePage, Pane } from "./paper.contract"
-use { Plane } from "./line.contract"
-use { Figure, fitFigure, pieceInk, pieceYarn, planeOf } from "./figure.contract"
+use { Plane, Ghost } from "./line.contract"
+use { Figure, fitFigure, pieceInks, planeOf } from "./figure.contract"
 use { Tint, Yarn } from "./work.contract"
 use { hookLegend, hookNumbers } from "../crochet/print.contract"
 use { laceCounts, laceLegend, laceUnder } from "../tatting/print.contract"
@@ -30,9 +30,8 @@ fn leastUnit(figure: Figure) -> number = match figure { case Hook(work) => 8.5, 
 // 部分より先に描く物
 fn figureUnder(sheet: Plane, figure: Figure) -> string[] = match figure { case Hook(work) => [], case Tat(work) => drawnLines(laceUnder(sheet, work)) }
 fn pieceOnPaper(sheet: Plane, figure: Figure, i: number, yarns: Yarn[]) -> string[]:
-  let color = threadColor(yarns.find(y => y.id == pieceYarn(figure, i))?.tint ?? Tint.Plain)
-  let ghost = pieceInk(figure, sheet, i)
-  drawnLines([`line\t${color}\t${max(0.4, sheet.unit / 20)}\t${ghost.ink}`, `fill\t${color}\t${ghost.dots}`])
+  drawnLines(pieceInks(figure, sheet, i).map(p => inkLines(sheet, p.ghost, threadColor(yarns.find(y => y.id == p.yarn)?.tint ?? Tint.Plain))).flat())
+fn inkLines(sheet: Plane, ghost: Ghost, color: string) -> string[] = [`line\t${color}\t${max(0.4, sheet.unit / 20)}\t${ghost.ink}`, `fill\t${color}\t${ghost.dots}`]
 // 画面の明るい方の thread の色（app.forma）と同じ
 fn threadColor(tint: Tint) -> string = match tint {
   case Plain => "#1b2024",

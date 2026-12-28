@@ -7,12 +7,14 @@ use { totalsBefore } from "../chart/fabric.contract"
 // 位置は、右と上が正で、円の図では中心が 0。長さは、図の中だけの物差しで、仕上がりの長さではない。
 // 同じ模様が並ぶ周は、1つめの模様だけを持つ。ほかの模様は、描く時に回して（平らな図では、ずらして）求める
 
-// Small は、つなぐための短いピコ
-enum PicotSize = Small | Normal | Long
+// Small は、つなぐための短いピコ。Turn はピコではなく、スプリットリングで、もう1本のシャトルに持ち替える所
+enum PicotSize = Small | Normal | Long | Turn
 // 線の上の1点。out は、ピコが伸びる向き（長さ1）。far は、線の始めからどれだけ進んだ所か（0から1）
 type Seat = { at: Point, out: Point, far: number }
 
 // リングは、根元 start から出て、先 middle で折り返し、根元に戻る。wide は幅で、反時計回りなら正、時計回りなら負。
+// スプリットリングは、picots の中に Turn が1つある。前半は start から middle まで、後半も start から middle までを、別の糸で作る。
+// だから終わり end は middle にあり、次の物はそこから始まる。目数とピコは、線を1周する順に並べて持つ。後半は、作る向きの逆になる。
 // チェインは、start から、いちばんふくらむ所 middle を通って、end まで。
 // isMiddle は、図の真ん中を囲む丸いリング。counts は、ピコで区切った区間の目数で、picots より1つ多い。
 // 0以下は、まだ決めていない所。符号を取った数は、線の長さから見積もった目数で、ピコを触れた所に留めるためだけに使う
@@ -28,10 +30,13 @@ type Part = {
   picots: PicotSize[],
   isBack: bool,
   yarn: number,
-  // ここから下は seated だけが書く。始点、ピコ、終点の順の点と、目数の数字を置く所と、線を細かく分けた点
+  // スプリットリングの後半の糸。ほかの物では、yarn と同じ
+  laterYarn: number,
+  // ここから下は seated だけが書く。始点、ピコ、終点の順の点と、目数の数字を置く所と、線を細かく分けた点と、始めからそこまでの長さ
   seats: Seat[],
   labels: Point[],
   trail: Point[],
+  walked: number[],
 }
 // 1周。fold は、同じ模様がいくつ並ぶか
 type Lap = { fold: number, parts: Part[] }
@@ -43,6 +48,16 @@ type Tatting = { isRound: bool, fold: number, laps: Lap[], links: Link[], nextId
 
 fn tattingOf(isRound: bool, fold: number) -> Tatting = Tatting(isRound=isRound, fold=fold, laps=[Lap(fold=fold, parts=[])], links=[], nextId=1)
 fn ending() -> number = 1000
+// 番号の付け替え。部品 part の after より後ろの所が、部品 to の、by だけずれた番号になる。ピコが増えたり、チェインを分けたりした時に使う。
+// 終わりの点は、部品だけが替わる
+type Reseat = { part: number, after: number, to: number, by: number }
+type SeatNo = { part: number, place: number }
+fn seatedAt(r: Reseat, part: number, place: number) -> SeatNo = part == r.part && place > r.after ? SeatNo(part=r.to, place=place < ending() ? place + r.by : place) : SeatNo(part=part, place=place)
+fn reseated(work: Tatting, r: Reseat) -> Tatting = work with { links: work.links.map(l => reseatedLink(r, l)) }
+fn reseatedLink(r: Reseat, l: Link) -> Link:
+  let from = seatedAt(r, l.part, l.place)
+  let to = seatedAt(r, l.to, l.toPlace)
+  l with { part: from.part, place: from.place, to: to.part, toPlace: to.place }
 fn origin() -> Point = Point(x=0, y=0)
 
 fn partsOf(work: Tatting) -> Part[] = work.laps.map(l => l.parts).flat()
@@ -54,13 +69,26 @@ fn lapOf(work: Tatting, id: number) -> number:
   i < 0 ? work.laps.length - 1 : i
 fn lapWith(work: Tatting, id: number) -> Lap = lapAt(work, lapOf(work, id))
 fn outerLap(work: Tatting) -> number = work.laps.length - 1
+// 持ち替える所が、何番めのピコの所にあるか。なければ 0
+fn turnOf(part: Part) -> number = part.picots.map(p => p == PicotSize.Turn).indexOf(true) + 1
+fn isSplit(part: Part) -> bool = turnOf(part) > 0
+// 作り終わると、根元に戻るか。スプリットリングは、チェインと同じに先へ進む
+fn isRooted(part: Part) -> bool = part.isRing && !isSplit(part)
+// 終わりの点を指す番号
+fn lastPlace(part: Part) -> number = isSplit(part) ? turnOf(part) : part.isRing ? 0 : ending()
 
 // === 線の形 ===
 
-fn curvesOf(part: Part) -> Line[] = part.isRing ? ringCurves(part) : [curve(part.start, along(part, part.start), along(part, part.end), part.end)]
-fn along(part: Part, from: Point) -> Point:
-  let level = between(part.start, part.end, 0.5)
-  Point(x=from.x + (part.middle.x - level.x) * 4 / 3, y=from.y + (part.middle.y - level.y) * 4 / 3)
+fn curvesOf(part: Part) -> Line[] = part.isRing ? ringCurves(part) : [chainCurve(part.start, part.middle, part.end)]
+// チェインは、円の弧にする。弧は、途中で2本に分けても、なめらかに続く弧のまま。
+// bulge は、ふくらみが、端から端までの半分の何倍か（の2乗）。1なら半円で、大きすぎると弧にならないので2までにする
+fn chainCurve(start: Point, middle: Point, end: Point) -> Line:
+  let level = between(start, end, 0.5)
+  let half = Point(x=level.x - start.x, y=level.y - start.y)
+  let rise = Point(x=middle.x - level.x, y=middle.y - level.y)
+  let bulge = min(2, (rise.x * rise.x + rise.y * rise.y) / max(0.0001, half.x * half.x + half.y * half.y))
+  let run = (1 - bulge) * 2 / 3
+  curve(start, Point(x=start.x + rise.x * 4 / 3 + half.x * run, y=start.y + rise.y * 4 / 3 + half.y * run), Point(x=end.x + rise.x * 4 / 3 - half.x * run, y=end.y + rise.y * 4 / 3 - half.y * run), end)
 // 根元はとがり、先は丸い。真ん中を囲むリングは、まん丸
 fn ringCurves(part: Part) -> Line[]:
   let d = heading(part.start, part.middle)
@@ -83,14 +111,15 @@ fn trailOf(part: Part) -> Point[]:
 // 線を細かく分けて、ピコと数字の置き場所を求める。線か、目数か、ピコを直したら、必ず通す
 fn seated(part: Part) -> Part:
   let trail = trailOf(part)
-  let walked = totalsBefore(trail.map((p, i) => i == 0 ? 0 : apart(p, trail.at(i - 1) ?? p)).slice(1).concat([0]))
-  let fars = farsOf(part.counts)
+  let walked = walkedOf(trail)
+  let fars = farsOf(part)
   // リングの根元の近くは狭いので、始めと終わりの区間の数字は、根元から離して置く
   let mids = part.counts.map((c, i) => (fars.at(i) ?? 0) + ((fars.at(i + 1) ?? 1) - (fars.at(i) ?? 0)) * (!part.isRing || part.counts.length < 2 ? 0.5 : i == 0 ? 0.72 : i == part.counts.length - 1 ? 0.28 : 0.5))
   let seats = fars.concat(mids).map(f => seatAt(trail, walked, f, sideOf(part)))
-  part with { trail: trail, seats: seats.slice(0, fars.length), labels: seats.slice(fars.length).map(m => labelAt(part, m)) }
-// 区間の境目が、線の始めからどれだけ進んだ所か
-fn farsOf(counts: number[]) -> number[]:
+  part with { laterYarn: isSplit(part) ? part.laterYarn : part.yarn, end: isSplit(part) ? part.middle : part.isRing ? part.start : part.end, trail: trail, walked: walked, seats: seats.slice(0, fars.length), labels: seats.slice(fars.length).map(m => labelAt(part, m)) }
+// 区間の境目が、線の始めからどれだけ進んだ所か。持ち替える所は、目数によらず、いつもリングの先にある
+fn farsOf(part: Part) -> number[] = isSplit(part) ? sharesOf(part.counts.slice(0, turnOf(part))).map(f => f / 2).concat(sharesOf(part.counts.slice(turnOf(part))).slice(1).map(f => 0.5 + f / 2)) : sharesOf(part.counts)
+fn sharesOf(counts: number[]) -> number[]:
   let before = totalsBefore(counts.map(c => guessed(c)).concat([0]))
   before.map(b => b / max(1, before.at(-1) ?? 1))
 fn guessed(count: number) -> number = count > 0 ? count : max(1, -1 * count)
@@ -119,8 +148,12 @@ fn labelAt(part: Part, seat: Seat) -> Point:
   let isNarrow = part.isRing && !part.isMiddle && max(off, -1 * off) < 1.15 && along < apart(part.start, part.middle) * 0.6
   moved(seat.at, seat.out, isNarrow ? 0.95 : -0.95, 0)
 
-fn tallOfPicot(size: PicotSize) -> number = match size { case Small => 0.5, case Normal => 1, case Long => 2 }
+fn tallOfPicot(size: PicotSize) -> number = match size { case Small => 0.5, case Normal => 1, case Long => 2, case Turn => 0 }
 fn seatOf(part: Part, place: number) -> Seat = part.seats.at(place == ending() ? -1 : place) ?? Seat(at=part.start, out=Point(x=0, y=1), far=0)
+// 線の上の、始めから fars だけ進んだ所の点
+fn pointsAt(trail: Point[], walked: number[], fars: number[]) -> Point[] = fars.map(f => seatAt(trail, walked, f, 1).at)
+// 線の始めから、それぞれの点までの長さ
+fn walkedOf(trail: Point[]) -> number[] = totalsBefore(trail.map((p, i) => i == 0 ? 0 : apart(p, trail.at(i - 1) ?? p)).slice(1).concat([0]))
 // ピコの先。始点と終点は、線の端
 fn tipOf(part: Part, place: number) -> Point:
   let seat = seatOf(part, place)
@@ -137,7 +170,7 @@ fn shiftOf(work: Tatting, lap: Lap, copy: number) -> Shift:
 fn shifted(s: Shift, p: Point) -> Point = Point(x=p.x * s.cos - p.y * s.sin + s.x, y=p.x * s.sin + p.y * s.cos + s.y)
 // 何番めかの模様の点を、1つめの模様の所へ戻す
 fn unshifted(s: Shift, p: Point) -> Point = Point(x=(p.x - s.x) * s.cos + (p.y - s.y) * s.sin, y=(p.y - s.y) * s.cos - (p.x - s.x) * s.sin)
-// 平らな図で、次の模様までの間。作り終わった所から次を始める。リングで終わる時は、となりのリングまでと同じ間を空ける
+// 平らな図で、次の模様までの間。作り終わった所から次を始める。リングで始まり、リングで終わる時は、となりのリングまでと同じ間を空ける
 fn pitchOf(lap: Lap) -> Point = match lap.parts.at(0) {
   case none => Point(x=1, y=0),
   case some(first) => pitchOver(first, joinedRun(lap.parts)),
@@ -146,11 +179,14 @@ fn pitchOf(lap: Lap) -> Point = match lap.parts.at(0) {
 fn joinedRun(parts: Part[]) -> Part[]:
   let i = parts.map((p, n) => n > 0 && isStray(p.start, parts.at(n - 1) ?? p)).indexOf(true)
   i < 0 ? parts : parts.slice(0, i)
-fn isStray(p: Point, before: Part) -> bool = !before.isRing && (p.x - before.end.x) * (p.x - before.end.x) + (p.y - before.end.y) * (p.y - before.end.y) > 0.25
-fn pitchOver(first: Part, run: Part[]) -> Point = pitchFrom(first, run.at(-1) ?? first, run.length)
-fn pitchFrom(first: Part, last: Part, count: number) -> Point:
+fn isStray(p: Point, before: Part) -> bool = !before.isRing && isOff(p, before.end)
+fn isOff(p: Point, q: Point) -> bool = (p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y) > 0.25
+fn pitchOver(first: Part, run: Part[]) -> Point = pitchFrom(first, isStanding(first, run), run.at(-1) ?? first, run.length)
+// 並んで立つリングか。先から続きを作っていないスプリットリングも、並んで立っているとみなす。後から分けても、模様の間は変わらない
+fn isStanding(first: Part, run: Part[]) -> bool = isRooted(first) || first.isRing && run.slice(1, 2).some(q => isOff(q.start, first.end))
+fn pitchFrom(first: Part, isRow: bool, last: Part, count: number) -> Point:
   let gap = Point(x=last.end.x - first.start.x, y=last.end.y - first.start.y)
-  let times = last.isRing && count > 1 ? count / (count - 1) : 1
+  let times = isRow && isRooted(last) && count > 1 ? count / (count - 1) : 1
   apart(origin(), gap) < 0.5 ? Point(x=(first.wide < 0 ? -1 * first.wide : first.wide) + 1.2, y=0) : Point(x=gap.x * times, y=gap.y * times)
 
 // 1周して、始めた所に戻ったか。戻ったら、次に描く物は外の周になる
@@ -160,7 +196,7 @@ fn wayRound(work: Tatting, lap: Lap) -> number = match lap.parts.at(0) {
   case none => 0,
   case some(first) => first.isMiddle ? 1 : !work.isRound ? 0 : [1, -1].find(way => reaches(lap, shifted(shiftOf(work, lap, way), first.start))) ?? 0,
 }
-// どれかのチェインが、p まで届いているか。作る順を替えた後は、最後の物とは限らない
-fn reaches(lap: Lap, p: Point) -> bool = lap.parts.some(q => !q.isRing && apart(q.end, p) < 0.4)
+// どれかのチェインかスプリットリングが、p まで届いているか。作る順を替えた後は、最後の物とは限らない
+fn reaches(lap: Lap, p: Point) -> bool = lap.parts.some(q => !isRooted(q) && apart(q.end, p) < 0.4)
 // 周の模様の数。真ん中のリングは1つだけなので、次に始める周の数を答える
 fn foldIn(work: Tatting, lap: number) -> number = lapAt(work, lap).parts.some(p => p.isMiddle) ? work.fold : lapAt(work, lap).fold

@@ -1,7 +1,7 @@
 use { Point, Ghost, Plane, pi } from "../chart/line.contract"
-use { Knot, knotsOf, laceBodies, partNear, partsWithin, OnLine, landings, placedOf } from "./touch.contract"
-use { counted, drawnFrom, linkOf, linkedAll, reordered, slidParts, withDrawing, withPicot, withoutParts, withoutPicot, swappedKind, facing, homed, linkFrom, withFold } from "./edit.contract"
-use { PicotSize, Tatting, isClosed, lapAt, partOf, partsOf, tattingOf, tipOf, pitchOf, Link, foldIn, wayRound } from "./lace.contract"
+use { Knot, knotsOf, laceBodies, partNear, partsWithin, OnLine, landings, placedOf, onLine } from "./touch.contract"
+use { counted, drawnFrom, linkOf, linkedAll, reordered, slidParts, withDrawing, withPicot, withoutParts, withoutPicot, swappedKind, facing, homed, linkFrom, withFold, dyedPart, bent, Grip, splitToggled, drawnOn, groundOver, passedTip } from "./edit.contract"
+use { PicotSize, Tatting, isClosed, lapAt, partOf, partsOf, tattingOf, tipOf, pitchOf, Link, foldIn, wayRound, isSplit } from "./lace.contract"
 use { LacePlan, Reach, lacePlanOf, withPicotOn, tracedRubbed, Rubbed } from "./preview.contract"
 use { laceSheetOf, onPaper, laceInk } from "./draw.contract"
 use { laceIn, laceText } from "./saved.contract"
@@ -10,7 +10,7 @@ use { laceNotices, laceSentences } from "./words.contract"
 // 設計の実例（domain/tatting/drawing-samples.examples.sou）と同じことが、アプリの計算でも起きるかを確かめる
 
 fn p(x: number, y: number) -> Point = Point(x=x, y=y)
-fn drew(work: Tatting, line: Point[]) -> Tatting = withDrawing(work, drawnFrom(work, knotsOf(work), line, 0))
+fn drew(work: Tatting, line: Point[]) -> Tatting = withDrawing(drawnFrom(work, knotsOf(work), line, 0))
 // 根元 (x, y) から上へ伸びる、しずく形の線
 fn dropAt(x: number, y: number) -> Point[] = [p(x, y), p(x + 2, y + 3), p(x + 2.4, y + 5), p(x + 1.4, y + 6.6), p(x, y + 7), p(x - 1.4, y + 6.6), p(x - 2.4, y + 5), p(x - 2, y + 3), p(x - 0.2, y + 0.2)]
 fn bowFrom(a: Point, b: Point, up: number) -> Point[] = range(9).map(i => p(a.x + (b.x - a.x) * i / 8, a.y + (b.y - a.y) * i / 8 + up * 4 * (i / 8) * (1 - i / 8)))
@@ -28,6 +28,8 @@ assert partsOf(drew(tattingOf(false, 1), range(9).map(i => dropAt(0, 0).at(8 - i
 fn petal(work: Tatting, id: number) -> Tatting = withPicot(withPicot(withPicot(counted(work, id, 0, 18), id, 0, 0.23, PicotSize.Normal), id, 1, 0.36, PicotSize.Long), id, 2, 0.55, PicotSize.Normal)
 assert partsOf(petal(oneRing(), 1)).map(q => q.counts).flat() == [4, 5, 5, 4]
 assert partsOf(petal(oneRing(), 1)).map(q => q.picots.length) == [3]
+fn petalText() -> string = "tatting\tflat\t1\t\nlap 1\nring 0,0 0,7 0,0 4.396 4,5,5,4 nln f 1"
+assert laceText(petal(oneRing(), 1), "") == petalText()
 // 目数を決めていない区間は、割っても決めないまま。ピコは、触れた所の近くに留まる
 assert partsOf(withPicot(oneRing(), 1, 0, 0.7, PicotSize.Normal)).map(q => q.counts.every(c => c < 0)) == [true]
 assert partsOf(withPicot(oneRing(), 1, 0, 0.7, PicotSize.Normal)).map(q => q.seats.map(s => round(s.far * 10))) == [[0, 7, 10]]
@@ -38,7 +40,7 @@ assert round(tipOf(partOf(petal(oneRing(), 1), 1).at(0) ?? drawnFrom(oneRing(), 
 assert partsOf(withoutPicot(petal(oneRing(), 1), 1, 2)).map(q => q.counts).flat() == [4, 10, 4]
 
 // 次のリングは、同じ目数とピコで始まり、続けて描いたチェインは裏返る
-fn twoRings() -> Tatting = drew(petal(oneRing(), 1), dropAt(6.2, 0))
+fn twoRings() -> Tatting = drew(readSample(petalText()), dropAt(6.2, 0))
 assert partsOf(twoRings()).map(q => q.counts.length) == [4, 4]
 assert partsOf(drew(twoRings(), bowFrom(p(6.2, 0), p(13, 0), -2))).map(q => q.isBack) == [false, false, true]
 // となりのピコのそばに来れば、描いただけでつながる
@@ -53,10 +55,12 @@ fn rounds() -> Tatting = drew(middle(), dropAt(0, 5))
 assert rounds().laps.map(l => l.fold) == [1, 6]
 
 // 花びら4つ。リング1つとチェイン1本で、1周が閉じる
-fn flower() -> Tatting:
+fn joinedRing() -> Tatting:
   let ring = petal(drew(tattingOf(true, 4), dropAt(0, 4)), 1)
-  let joined = linkedAll(ring, linkOf(ring, knotAt(ring, 1, 3, 0), knotAt(ring, 1, 1, 1)))
-  drew(joined, bowFrom(p(0, 4), p(-4, 0), 0).map((q, i) => p(q.x + 0.6 * (i < 4 ? i : 8 - i) * -0.5, q.y + 0.6 * (i < 4 ? i : 8 - i) * 0.5)))
+  linkedAll(ring, linkOf(ring, knotAt(ring, 1, 3, 0), knotAt(ring, 1, 1, 1)))
+fn joinedText() -> string = "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.396 4,5,5,4 nln f 1\nlink 1 1 1 3 -1"
+assert laceText(joinedRing(), "") == joinedText()
+fn flower() -> Tatting = drew(readSample(joinedText()), bowFrom(p(0, 4), p(-4, 0), 0).map((q, i) => p(q.x + 0.6 * (i < 4 ? i : 8 - i) * -0.5, q.y + 0.6 * (i < 4 ? i : 8 - i) * 0.5)))
 fn knotAt(work: Tatting, id: number, place: number, copy: number) -> Knot = Knot(lap=0, part=id, place=place, copy=copy, at=p(0, 0), isPicot=true)
 assert partsOf(flower()).map(q => q.isRing) == [true, false]
 assert isClosed(flower(), lapAt(flower(), 0))
@@ -97,7 +101,7 @@ assert planName(planFor(oneRing(), [p(0, 7)])) == "picot 1 0"
 assert planName(planFor(petal(oneRing(), 1), [p(0, 9)])) == "size 1 2"
 assert planName(planFor(oneRing(), [p(30, 30)])) == "-"
 fn tip(work: Tatting, id: number, place: number) -> Point = partOf(work, id).map(q => tipOf(q, place)).at(0) ?? p(0, 0)
-fn unjoined() -> Tatting = drew(petal(oneRing(), 1), dropAt(8, 0))
+fn unjoined() -> Tatting = drew(readSample(petalText()), dropAt(8, 0))
 // ピコからピコへ、まっすぐならつなぎ、ふくらませればチェイン。どちらから引いても、後のリングから先のリングへ
 assert planName(planFor(unjoined(), [tip(unjoined(), 1, 1), tip(unjoined(), 2, 3)])) == "join 2 3 1 1 0"
 assert planName(planFor(unjoined(), [tip(unjoined(), 2, 3), tip(unjoined(), 1, 1)])) == "join 2 3 1 1 0"
@@ -124,9 +128,82 @@ fn firstRing(sheet: Plane) -> Ghost:
   let up = sheet.isRound ? 5 : 0
   partsOf(readSample(`tatting\tflat\t1\t\nlap 1\nring 0,${up} 0,${up + 7} 0,${up} 4.6 0 - f 1`)).map(q => laceInk(sheet, tattingOf(false, 1), q, [0])).at(0) ?? Ghost(ink="", dots="")
 
+// === スプリットリング ===
+
+// リングの先から続きを描くと、そのリングが先で2つに分かれ、そこから次が始まる
+fn splitTwo() -> Tatting = drew(readSample(petalText()), dropAt(0, 7))
+assert laceText(splitTwo(), "") == "tatting\tflat\t1\t\nlap 1\nring 0,0 0,7 0,7 4.396 4,5,5,4 ntn f 1\nring 0,7 0,14 0,7 4.396 4,10,4 nn f 1"
+assert laceSentences(splitTwo()) == ["スプリットリング：4目、ピコ、5目、シャトル2で4目、ピコ、5目。", "リング：4目、ピコ、10目、ピコ、4目。"]
+// 分けて、戻すと、元のリングになる。先にあったピコは、持ち替える所に替わっている
+fn splitText() -> string = "tatting\tflat\t1\t\nlap 1\nring 0,0 0,7 0,7 4.6 4,6,6,2 ntl f 1/2"
+assert laceIn(splitText()).map(w => laceText(w, "")) == [splitText()]
+assert laceIn(splitText()).map(w => laceText(splitToggled(w, 1), "")) == ["tatting\tflat\t1\t\nlap 1\nring 0,0 0,7 0,0 4.6 4,12,2 nl f 1"]
+assert laceIn(splitText()).map(w => partsOf(w).map(q => q.seats.map(s => s.far))) == [[[0, 0.2, 0.5, 0.875, 1]]]
+// 糸は、触れた半分だけが替わる
+assert laceIn(splitText()).map(w => partsOf(dyedPart(w, 1, 1, 3)).map(q => [q.yarn, q.laterYarn])) == [[[3, 2]]]
+assert laceIn(splitText()).map(w => partsOf(dyedPart(w, 1, 2, 3)).map(q => [q.yarn, q.laterYarn])) == [[[1, 3]]]
+// 分けた所に付けたつなぎは、戻すと消える。ほかのつなぎは、付いていたピコを指したまま
+assert laceIn(`${splitText()}\nring 0,7 0,14 0,7 4.6 9,9 n f 1\nlink 2 1 1 3 0\nlink 2 0 1 2 0`).map(w => splitToggled(w, 1).links.map(l => [l.part, l.place, l.to, l.toPlace])) == [[[2, 1, 1, 2]]]
+
+// 先にあったピコへは、つながらない。そのピコは、持ち替える所に替わっている
+assert drew(readSample(petalText()), bowFrom(p(0, 7), p(1, 16), 0.5)).links == []
+// どの模様のリングの先から描いても、1つめの模様の続きになる
+assert partsOf(drewFrom(fourRings(), dropAt(0, 11).map(q => p(-1 * q.x, -1 * q.y)), 0)).map(q => isSplit(q)) == [true, false]
+// 1周を閉じるスプリットリングは、模様の数を変えても、次の模様に届いたまま
+fn closedSplit() -> Tatting = withFold(readSample("tatting\tround\t4\t\nlap 4\nring 0,8 -8,0 -8,0 4 9,9 t f 1"), 0, 6)
+assert wayRound(closedSplit(), lapAt(closedSplit(), 0)) == 1
+
+// === チェインの途中のリング ===
+
+// チェインの線の上から閉じた線を描くと、チェインが2本に分かれ、その間にリングが入る。目数とピコも分かれる
+fn bow() -> Tatting = readSample("tatting\tflat\t1\t\nlap 1\nchain 0,0 6,4 12,0 0 12,12 n b 1")
+fn drewOver(work: Tatting, id: number, line: Point[]) -> Tatting = partOf(work, id).map(q => withDrawing(drawnOn(groundOver(work, knotsOf(work), line, onLine(q, 0, line.at(0) ?? p(0, 0)))))).at(0) ?? work
+fn bowed() -> Tatting = drewOver(bow(), 1, dropAt(9, 3))
+fn chainsIn(plan: LacePlan) -> number = match plan { case Draw(drawing) => partsOf(drawing.onto).filter(q => !q.isRing).length, case _ => 0 }
+assert chainsIn(planFor(bow(), dropAt(9, 3))) == 2
+// 端のそばから描いた物は、チェインの続き
+assert chainsIn(planFor(bow(), dropAt(12, 0.4))) == 1
+assert laceText(bowed(), "") == "tatting\tflat\t1\t\nlap 1\nchain 0,0 3.695,3.582 8.848,3.36 0 12,5 n b 1\nring 8.848,3.36 9,10 8.848,3.36 4.633 -18 - b 1\nchain 8.848,3.36 10.734,1.972 12,0 0 7 - b 1"
+assert laceSentences(bowed()) == ["チェイン：12目、ピコ、5目。", "シャトル2で、リング：？目。", "チェイン：7目。"]
+// ふくらみの反対の側に描けば、裏返して作るリングになる
+assert partsOf(drewOver(bow(), 1, dropAt(9, 3).map(q => p(q.x, 6 - q.y)))).map(q => q.isBack) == [true, false, true]
+// 途中のリングを消すと、チェインは元の1本に戻る
+assert partsOf(withoutParts(bowed(), [3])).map(q => [q.counts.at(0) ?? 0, q.counts.at(1) ?? 0, round(q.middle.x * 10), round(q.middle.y * 10)]) == [[12, 12, 60, 40]]
+// 後ろの1本へ移ったピコのつなぎも、いっしょに移り、消せば戻る
+fn hung() -> Tatting = readSample("tatting\tflat\t1\t\nlap 1\nring 0,0 0,-6 0,0 4 9,9 n f 1\nchain 0,0 6,4 12,0 0 6,6,6 nn b 1\nlink 2 2 1 1 0")
+fn hungRing() -> Tatting = drewOver(hung(), 2, dropAt(6, 4))
+assert hungRing().links.map(l => [l.part, l.place, l.to, l.toPlace]) == [[3, 1, 1, 1]]
+assert withoutParts(hungRing(), [4]).links.map(l => [l.part, l.place, l.to, l.toPlace]) == [[2, 2, 1, 1]]
+// つないであるチェインの端から描いても、チェインは分かれない
+fn tiedBow() -> Tatting = readSample("tatting\tflat\t1\t\nlap 1\nring 12,6 12,1 12,6 3 9,9 n f 1\nlap 1\nchain 0,0 6,4 12,0 0 12,12 n b 1\nlink 2 1000 1 1 0")
+assert chainsIn(planFor(tiedBow(), dropAt(11.8, 0.3))) == 1
+// 糸の違う2本と、つなぎ目にないリングを挟む2本は、合わせない
+fn twoChains(ring: string, yarn: number) -> number = partsOf(withoutParts(readSample(`tatting\tflat\t1\t\nlap 1\nchain 0,0 3,0 6,0 0 9 - b 1\nring ${ring} 9 - b 1\nchain 6,0 9,0 12,0 0 9 - b ${yarn}`), [2])).length
+assert [twoChains("6,0 6,5 6,0 3", 1), twoChains("6,0 6,5 6,0 3", 2), twoChains("20,0 20,5 20,0 3", 1)] == [1, 2, 2]
+// チェインの上のリングを分けると、始めのシャトルは2で、持ち替えた後は1になる
+assert laceSentences(readSample("tatting\tflat\t1\t\nlap 1\nchain 0,0 3,1 6,0 0 9 - b 1\nring 6,0 6,5 6,5 3 9,9 t b 1")).slice(1) == ["シャトル2で、スプリットリング：9目、シャトル1で9目。"]
+// 向きの違う弧は、1本に合わせると形が変わるので、2本のまま残す。背の高いチェインは、1本に戻る
+fn wavy() -> Tatting = readSample("tatting\tflat\t1\t\nlap 1\nchain 0,0 3,1.5 6,0 0 9 - b 1\nring 6,0 6,5 6,0 3 9 - b 1\nchain 6,0 9,-1.5 12,0 0 9 - b 1")
+assert partsOf(withoutParts(wavy(), [2])).length == 2
+fn tallBow() -> Tatting = readSample("tatting\tflat\t1\t\nlap 1\nchain 0,0 2,6 4,0 0 24 - b 1")
+assert partsOf(withoutParts(drewOver(tallBow(), 1, dropAt(1, 5)), [3])).map(q => q.counts) == [[24]]
+// チェインの半分を動かすと、途中のリングも付いてくる
+assert partsOf(slidParts(bowed(), [1], p(0, 2))).map(q => round(q.start.y * 10)) == [20, 54, 54]
+// 同じ所に2つ続けたリングは、2つとも、もう1本のシャトルで作る
+assert laceSentences(readSample("tatting\tflat\t1\t\nlap 1\nchain 0,0 3,1 6,0 0 9 - b 1\nring 6,0 6,5 6,0 3 9 - b 1\nring 6,0 10,3 6,0 3 9 - b 1")).slice(1) == ["シャトル2で、リング：9目。", "シャトル2で、リング：9目。"]
+// 縁飾りのリングを後から分けても、模様の間は変わらない
+fn splitPitch(text: string) -> Point = pitchOf(lapAt(splitToggled(readSample(`tatting\tflat\t3\t\nlap 3\nring 0,0 0,7 0,0 4.6 9 - f 1\n${text}`), 1), 0))
+assert [splitPitch("chain 0,0 3,-2 6,0 0 9 - b 1"), splitPitch("ring 6,0 6,7 6,0 4.6 9 - f 1"), splitPitch("chain 0,0 3,-2 6,0 0 9 - b 1\nring 6,0 6,7 6,0 4.6 9 - f 1")] == [p(6, 0), p(12, 0), p(9, 0)]
+// 先から続きを作っていれば、進んだ所から次の模様を始める
+assert splitPitch("ring 0,7 6,7 0,7 4.6 9 - f 1") == p(0, 7)
+// チェインの終わりを引くと、模様の間が広がる。始めのリングは、動かない
+assert partsOf(bent(sampleEdge(), 2, Grip.Tail, p(8, 0))).map(q => [q.start.x, q.end.x]) == [[0, 0], [0, 8]]
+// 小さいリングの根元のそばから描いた物は、リングを分けない
+assert partsOf(drew(readSample("tatting\tflat\t1\t\nlap 1\nring 0,0 0,1.5 0,0 1.2 9 - f 1"), bowFrom(p(0.1, 0.65), p(7, 0), -2))).map(q => isSplit(q)) == [false, false]
+
 // === 円の図の、模様をまたぐ描き方 ===
 
-fn drewFrom(work: Tatting, line: Point[], after: number) -> Tatting = withDrawing(work, drawnFrom(work, knotsOf(work), homed(work, knotsOf(work), line, after), after))
+fn drewFrom(work: Tatting, line: Point[], after: number) -> Tatting = withDrawing(drawnFrom(work, knotsOf(work), homed(work, knotsOf(work), passedTip(work, knotsOf(work), line.at(0) ?? p(0, 0), after), line, after), after))
 fn fourRings() -> Tatting = readSample("tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 9,9 n f 1")
 fn tenths(q: Point) -> number[] = [round(q.x * 10) / 10, round(q.y * 10) / 10]
 // どの模様の続きを描いても、1つめの模様の続きになって、1周が閉じる

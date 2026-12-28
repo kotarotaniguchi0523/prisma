@@ -5,7 +5,8 @@ use { Lap, Link, Part, PicotSize, Tatting, partsOf, seated, tattingOf } from "./
 //
 //   tatting タブ 円か平らか タブ 次の周の模様の数 タブ 下書き
 //   lap 模様の数
-//   ring か chain か middle  始点 真ん中 終点（x,y） 幅 目数,目数,… ピコ 面 糸       ピコは s n l の並び。なければ -
+//   ring か chain か middle  始点 真ん中 終点（x,y） 幅 目数,目数,… ピコ 面 糸       ピコは s n l の並びで、持ち替える所は t。なければ -
+//                                                                             糸は番号。後半の糸が違えば 1/2 のように書く
 //   link 部品 所 部品 所 いくつ先の模様                                           部品は、出てきた順の番号
 
 fn tattingMark() -> string = "tatting"
@@ -14,7 +15,7 @@ fn laceText(work: Tatting, sketch: string) -> string = [laceHead(work, sketch)].
 fn laceLines(work: Tatting) -> string[]:
   let ids = partsOf(work).map(p => p.id)
   work.laps.map(l => [`lap ${l.fold}`].concat(l.parts.map(p => partText(p)))).flat().concat(work.links.map(l => `link ${ids.indexOf(l.part) + 1} ${l.place} ${ids.indexOf(l.to) + 1} ${l.toPlace} ${l.turn}`))
-fn partText(p: Part) -> string = [p.isMiddle ? "middle" : p.isRing ? "ring" : "chain", spotText(p.start), spotText(p.middle), spotText(p.end), tidy(p.wide), p.counts.map(c => `${c}`).join(","), p.picots.isEmpty() ? "-" : p.picots.map(s => match s { case Small => "s", case Normal => "n", case Long => "l" }).join(""), p.isBack ? "b" : "f", `${p.yarn}`].join(" ")
+fn partText(p: Part) -> string = [p.isMiddle ? "middle" : p.isRing ? "ring" : "chain", spotText(p.start), spotText(p.middle), spotText(p.end), tidy(p.wide), p.counts.map(c => `${c}`).join(","), p.picots.isEmpty() ? "-" : p.picots.map(s => match s { case Small => "s", case Normal => "n", case Long => "l", case Turn => "t" }).join(""), p.isBack ? "b" : "f", p.laterYarn == p.yarn ? `${p.yarn}` : `${p.yarn}/${p.laterYarn}`].join(" ")
 fn spotText(p: Point) -> string = `${tidy(p.x)},${tidy(p.y)}`
 fn tidy(n: number) -> string = `${round(n * 1000) / 1000}`
 
@@ -34,7 +35,8 @@ fn laceRead(work: Tatting, lines: string[]) -> Tatting:
   let added = laps.map((l, n) => l with { parts: parts.slice(starts.at(n) ?? 0, starts.at(n + 1) ?? parts.length).flat() })
   work with { laps: work.laps.slice(0, -1).concat(outer).concat(added), links: work.links.concat(words.filter(w => w.at(0) == some("link")).map(w => linkIn(w))), nextId: before + parts.flat().length }
 fn isPartLine(words: string[]) -> bool = ["ring", "chain", "middle"].includes(words.at(0) ?? "")
-fn partIn(words: string[], id: number) -> Part[] = !isPartLine(words) || words.length < 9 ? [] : [seated(Part(id=id, isRing=words.at(0) != some("chain"), isMiddle=words.at(0) == some("middle"), start=spotIn(words.at(1)), middle=spotIn(words.at(2)), end=spotIn(words.at(3)), wide=numberIn(words.at(4)), counts=(words.at(5) ?? "0").split(",").map(c => numberIn(some(c))), picots=words.at(6) == some("-") ? [] : (words.at(6) ?? "").split("").map(c => c == "s" ? PicotSize.Small : c == "l" ? PicotSize.Long : PicotSize.Normal), isBack=words.at(7) == some("b"), yarn=max(1, numberIn(words.at(8))), seats=[], labels=[], trail=[]))]
+fn partIn(words: string[], id: number) -> Part[] = !isPartLine(words) || words.length < 9 ? [] : [seated(Part(id=id, isRing=words.at(0) != some("chain"), isMiddle=words.at(0) == some("middle"), start=spotIn(words.at(1)), middle=spotIn(words.at(2)), end=spotIn(words.at(3)), wide=numberIn(words.at(4)), counts=(words.at(5) ?? "0").split(",").map(c => numberIn(some(c))), picots=words.at(6) == some("-") ? [] : (words.at(6) ?? "").split("").map(c => c == "s" ? PicotSize.Small : c == "l" ? PicotSize.Long : c == "t" ? PicotSize.Turn : PicotSize.Normal), isBack=words.at(7) == some("b"), yarn=yarnIn(words.at(8), 0), laterYarn=yarnIn(words.at(8), -1), seats=[], labels=[], trail=[], walked=[]))]
+fn yarnIn(text: string?, at: number) -> number = max(1, numberIn((text ?? "").split("/").at(at)))
 fn spotIn(text: string?) -> Point:
   let parts = (text ?? "").split(",")
   Point(x=numberIn(parts.at(0)), y=numberIn(parts.at(1)))

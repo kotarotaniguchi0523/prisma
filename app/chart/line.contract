@@ -32,7 +32,9 @@ fn isOver(area: Area, p: Point) -> bool = p.x >= area.left && p.x <= area.left +
 // ペンの線。「x,y x,y」と点を並べた文字を読む
 fn pointsIn(line: string) -> Point[] = line == "" ? [] : line.split(" ").map(p => p.split(",").map(n => parseNumber(n) ?? 0)).map(p => Point(x=p.at(0) ?? 0, y=p.at(1) ?? 0))
 // from から to への、長さ1の向き。同じ点なら上向き
-fn heading(from: Point, to: Point) -> Point = apart(from, to) < 0.01 ? Point(x=0, y=-1) : Point(x=(to.x - from.x) / apart(from, to), y=(to.y - from.y) / apart(from, to))
+fn heading(from: Point, to: Point) -> Point:
+  let far = apart(from, to)
+  far < 0.01 ? Point(x=0, y=-1) : Point(x=(to.x - from.x) / far, y=(to.y - from.y) / far)
 // at から、向き d へ along、その左へ side だけ動いた点
 fn moved(at: Point, d: Point, along: number, side: number) -> Point = Point(x=at.x + d.x * along + d.y * side, y=at.y + d.y * along - d.x * side)
 // 線を1本ずつの並びで持ち、文字にするのは最後の1回だけにする。式の途中で文字にすると、組み立てる時に式が大きくなりすぎる

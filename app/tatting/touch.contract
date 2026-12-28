@@ -1,6 +1,6 @@
 use { Point, apart, boundsOf, isOver, isWithin, thinned, pi } from "../chart/line.contract"
-use { totalsBefore, largest } from "../chart/fabric.contract"
-use { Lap, Link, Part, Tatting, ending, lapAt, lapOf, partsOf, shiftOf, shifted, tipOf, unshifted, pitchOf, Shift } from "./lace.contract"
+use { largest } from "../chart/fabric.contract"
+use { Lap, Link, Part, Tatting, ending, lapAt, lapOf, partsOf, shiftOf, shifted, tipOf, unshifted, pitchOf, Shift, turnOf } from "./lace.contract"
 
 // 図の上の点が、どの模様の、どのリングやピコを指しているか
 
@@ -9,12 +9,13 @@ type Knot = { lap: number, part: number, place: number, copy: number, at: Point,
 // もうほかへつないであるピコは、つなぐ先にならない。先に作った方のピコへつなぐ
 fn knotsOf(work: Tatting) -> Knot[] = work.laps.map((l, i) => knotsIn(work, l, i)).flat()
 fn knotsIn(work: Tatting, lap: Lap, i: number) -> Knot[]:
-  let first = lap.parts.map(p => placesOf(p).filter(n => !work.links.some(k => k.part == p.id && k.place == n)).map(n => Knot(lap=i, part=p.id, place=n, copy=0, at=tipOf(p, n), isPicot=n > 0 && n < ending()))).flat()
+  let first = lap.parts.map(p => placesOf(p).filter(n => !work.links.some(k => k.part == p.id && k.place == n)).map(n => Knot(lap=i, part=p.id, place=n, copy=0, at=tipOf(p, n), isPicot=isPicotAt(p, n)))).flat()
   range(lap.fold).map(c => copiedKnots(work, lap, c, first)).flat()
 fn copiedKnots(work: Tatting, lap: Lap, copy: number, first: Knot[]) -> Knot[]:
   let s = shiftOf(work, lap, copy)
   first.map(k => k with { copy: copy, at: shifted(s, k.at) })
-// リングの終点は、始点と同じ所
+fn isPicotAt(part: Part, place: number) -> bool = place > 0 && place < ending() && turnOf(part) != place
+// リングの終点は、始点か、持ち替える所にある
 fn placesOf(part: Part) -> number[] = range(part.picots.length + 1).concat(part.isRing ? [] : [ending()])
 fn knotNear(knots: Knot[], p: Point, within: number) -> Knot[] = sortBy(knots.filter(k => k.at.x > p.x - within && k.at.x < p.x + within && k.at.y > p.y - within && k.at.y < p.y + within), k => apart(k.at, p)).slice(0, 1).filter(k => apart(k.at, p) < within)
 
@@ -34,8 +35,7 @@ fn lineNear(bodies: LaceBody[], p: Point, within: number) -> OnLine[] = sortBy(b
 fn onLine(part: Part, copy: number, p: Point) -> OnLine:
   let gaps = part.trail.map(q => apart(q, p))
   let i = gaps.indexOf(sortBy(gaps, g => g).at(0) ?? 0)
-  let walked = totalsBefore(part.trail.map((q, n) => n == 0 ? 0 : apart(q, part.trail.at(n - 1) ?? q)).slice(1).concat([0]))
-  let far = (walked.at(i) ?? 0) / max(0.0001, walked.at(-1) ?? 1)
+  let far = (part.walked.at(i) ?? 0) / max(0.0001, part.walked.at(-1) ?? 1)
   let run = max(0, min(part.counts.length - 1, part.seats.slice(1, -1).filter(s => s.far <= far).length))
   let from = part.seats.at(run)?.far ?? 0
   let to = part.seats.at(run + 1)?.far ?? 1

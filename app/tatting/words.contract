@@ -1,36 +1,49 @@
 use { Point } from "../chart/line.contract"
 use { LaceMark } from "./draw.contract"
-use { Lap, Part, PicotSize, Tatting, lapAt, lapOf, partsOf, Link, ending } from "./lace.contract"
+use { Lap, Part, PicotSize, Tatting, lapAt, lapOf, partsOf, Link, isSplit, turnOf, isRooted, lastPlace } from "./lace.contract"
 use { LacePlan } from "./preview.contract"
 use { landings } from "./touch.contract"
 
 // タティングの言葉。読み上げ、書き出す文章、注意に使う
 
-fn picotName(size: PicotSize) -> string = match size { case Small => "つなぐピコ", case Normal => "ピコ", case Long => "長いピコ" }
-fn kindName(part: Part) -> string = part.isRing ? "リング" : "チェイン"
+fn picotName(size: PicotSize) -> string = match size { case Small => "つなぐピコ", case Normal => "ピコ", case Long => "長いピコ", case Turn => "シャトルを替える所" }
+fn kindName(part: Part) -> string = isSplit(part) ? "スプリットリング" : part.isRing ? "リング" : "チェイン"
 // 決めていない所は「？」
 fn countText(count: number) -> string = count > 0 ? `${count}` : "？"
 fn countWords(count: number) -> string = `${countText(count)}目`
 fn picotSizes() -> PicotSize[] = [PicotSize.Normal, PicotSize.Small, PicotSize.Long]
-// 「リング：4目、ピコ、5目」。つなぐ所は、ピコの代わりに「つなぐ」と書く
-fn partSentence(work: Tatting, part: Part) -> string:
+// 「リング：4目、ピコ、5目」。つなぐ所は、ピコの代わりに「つなぐ」と書く。
+// スプリットリングの後半は、根元からもう1度作るので、線を回る向きと逆に読む
+fn partSentence(work: Tatting, lap: Lap, part: Part) -> string:
+  let isSecond = isOnChain(lap, lap.parts.map(p => p.id).indexOf(part.id))
   let joined = work.links.filter(l => l.part == part.id).map(l => l.place)
   let head = joined.includes(0) ? "つなぐ、" : ""
-  let tail = joined.includes(ending()) ? "、つなぐ" : ""
-  `${kindName(part)}：${head}${part.counts.map((c, i) => `${countWords(c)}${i < part.picots.length ? `、${joined.includes(i + 1) ? "つなぐ" : picotName(part.picots.at(i) ?? PicotSize.Normal)}、` : ""}`).join("")}${tail}`
+  let tail = !isRooted(part) && joined.includes(lastPlace(part)) ? "、つなぐ" : ""
+  let turn = turnOf(part)
+  let runs = part.counts.map(c => countWords(c))
+  let picots = part.picots.map((s, i) => joined.includes(i + 1) ? "つなぐ" : picotName(s))
+  let later = turn == 0 ? "" : `、シャトル${isSecond ? 1 : 2}で${sideWords(backward(runs.slice(turn)), backward(picots.slice(turn)))}`
+  `${isSecond ? "シャトル2で、" : ""}${kindName(part)}：${head}${sideWords(turn == 0 ? runs : runs.slice(0, turn), picots)}${later}${tail}`
+fn backward(words: string[]) -> string[] = sortBy(words, (w, i) => -1 * i)
+fn sideWords(runs: string[], picots: string[]) -> string = runs.map((r, i) => i == 0 ? r : `${picots.at(i - 1) ?? ""}、${r}`).join("、")
+// 前のチェインから、ずっと同じ面で作るリングは、裏返さずに、もう1本のシャトルで作る
+fn isOnChain(lap: Lap, i: number) -> bool:
+  let before = (lap.fold > 1 ? lap.parts : []).concat(lap.parts.slice(0, i))
+  let since = before.map((p, n) => p.isRing ? -1 : n).filter(n => n >= 0).slice(-1).map(n => before.slice(n)).flat()
+  lap.parts.slice(i, i + 1).some(p => p.isRing && !since.isEmpty() && since.every(q => q.isBack == p.isBack))
 // 次の部品と面が違えば、そこで裏返す
 fn turnsAfter(lap: Lap, i: number) -> bool = match lap.parts.at(i + 1 < lap.parts.length ? i + 1 : 0) { case some(next) => (i + 1 < lap.parts.length || lap.fold > 1) && lap.parts.slice(i, i + 1).some(p => p.isBack != next.isBack), case none => false }
 fn lapSentences(work: Tatting, i: number) -> string[]:
   let lap = lapAt(work, i)
-  let parts = lap.parts.map((p, n) => `${partSentence(work, p)}。${turnsAfter(lap, n) ? "裏返す。" : ""}`)
+  let parts = lap.parts.map((p, n) => `${partSentence(work, lap, p)}。${turnsAfter(lap, n) ? "裏返す。" : ""}`)
   lap.parts.isEmpty() ? [] : [`${work.laps.length > 1 ? `${i + 1}周め。` : ""}${lap.fold > 1 ? `次を${lap.fold}回くり返す。` : ""}`].filter(t => t != "").concat(parts)
 fn laceSentences(work: Tatting) -> string[] = range(work.laps.length).map(i => lapSentences(work, i)).flat()
 
 // 図に、輪として出てくるピコ。先へつないだピコは、輪を描かない。凡例に使う
 fn picotsUsed(work: Tatting) -> PicotSize[] = picotSizes().filter(s => partsOf(work).some(p => p.picots.some((q, i) => q == s && !work.links.some(l => l.part == p.id && l.place == i + 1))))
 // ピコのほかに、図に出てくる印
-fn marksUsed(work: Tatting) -> LaceMark[] = (work.links.isEmpty() ? [] : [LaceMark.Joined]).concat(partsOf(work).isEmpty() ? [] : [LaceMark.Begun])
-fn markName(mark: LaceMark) -> string = match mark { case Joined => "つなぐ所", case Begun => "作り始め" }
+fn marksUsed(work: Tatting) -> LaceMark[] = (work.links.isEmpty() ? [] : [LaceMark.Joined]).concat(partsOf(work).some(p => isSplit(p)) ? [LaceMark.Turned] : []).concat(partsOf(work).isEmpty() ? [] : [LaceMark.Begun])
+fn markName(mark: LaceMark) -> string = match mark { case Joined => "つなぐ所", case Turned => "シャトルを替える所", case Begun => "作り始め" }
 
 // === 注意 ===
 

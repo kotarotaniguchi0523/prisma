@@ -1,8 +1,8 @@
 use { Area } from "../chart/draw.contract"
-use { Plane, Point } from "../chart/line.contract"
+use { Plane, Point, Ghost } from "../chart/line.contract"
 use { Tint, Yarn } from "../chart/work.contract"
-use { Part, PicotSize, Tatting, lapAt, lapOf, partOf, partsOf, guessed } from "../tatting/lace.contract"
-use { allCopies, laceInk, onPaper, picotGlyph, startMark, threadInk } from "../tatting/draw.contract"
+use { Part, PicotSize, Tatting, lapAt, lapOf, partOf, partsOf, guessed, isSplit, turnOf, lapWith } from "../tatting/lace.contract"
+use { allCopies, laceInks, onPaper, picotGlyph, startMark, threadInk } from "../tatting/draw.contract"
 use { LaceChoice, soleId } from "../tatting/touch.contract"
 use { countWords, laceNoticeWords, laceNotices, partSentence, picotName, countText, picotSizes } from "../tatting/words.contract"
 use { Balloon } from "./balloon.contract"
@@ -23,25 +23,31 @@ component LacePaper(work: Tatting, sheet: Plane, yarns: Yarn[]):
           stroke="ink.quiet"
           stroke-width=1.2
           stroke-linejoin="round"
-      for part in partsOf(work) key=part.id:
-        LaceLine(
-          work=work,
-          sheet=sheet,
-          part=part,
-          tint=(yarns.find(y => y.id == part.yarn)?.tint ?? Tint.Plain)
-        )
+        for part in partsOf(work) key=part.id:
+          LaceLine(
+            work=work,
+            sheet=sheet,
+            part=part,
+            yarns=yarns
+          )
 
-component LaceLine(work: Tatting, sheet: Plane, part: Part, tint: Tint):
+component LaceLine(work: Tatting, sheet: Plane, part: Part, yarns: Yarn[]):
   view:
-    for ghost in [laceInk(sheet, work, part, allCopies(work, part.id))] key=0:
-      svg style=OverPlane(sheet):
-        path d=ghost.ink
-          fill="none"
-          stroke=threadOf(tint)
-          stroke-width=hookWidth(sheet) * 1.4
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        path d=ghost.dots fill=threadOf(tint)
+    for one, i in laceInks(sheet, work, part, allCopies(work, part.id)) key=i:
+      LaceInk(
+        ghost=one.ghost,
+        sheet=sheet,
+        tint=(yarns.find(y => y.id == one.yarn)?.tint ?? Tint.Plain)
+      )
+component LaceInk(ghost: Ghost, sheet: Plane, tint: Tint):
+  view:
+    path d=ghost.ink
+      fill="none"
+      stroke=threadOf(tint)
+      stroke-width=hookWidth(sheet) * 1.4
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    path d=ghost.dots fill=threadOf(tint)
 
 // 目数の数字。1つめの模様にだけ書く
 component LaceCounts(work: Tatting, sheet: Plane, chosen: LaceChoice[]):
@@ -87,15 +93,17 @@ component RingPicots(x: number, y: number, held: PicotSize, on: action(PicotSize
 // === 選んだ物のそば ===
 
 // リングかチェインを1つ選んでいる時は、区間の目数と、作る順と、面を直せる
-component LaceBubble(work: Tatting, sheet: Plane, spare: number, choice: LaceChoice, area: Area, pickRun: action(number), setCount: action(number), reorder: action(number), turn: action(), swap: action(), erase: action(), close: action()):
+component LaceBubble(work: Tatting, sheet: Plane, spare: number, choice: LaceChoice, area: Area, pickRun: action(number), setCount: action(number), reorder: action(number), turn: action(), swap: action(), toggleSplit: action(), erase: action(), close: action()):
   derive single = partOf(work, soleId(choice))
   derive notices = laceNotices(work).filter(n => choice.ids.includes(n.part))
   view:
     Balloon(area=area, sheetWide=sheet.wide, sheetTall=sheet.tall, wide=420, away=30, spare=spare):
       for part in single key=part.id:
-        row gap=8 align-items="center" justify-content="center" aria-label=partSentence(work, part) testId="lace-counts":
+        row gap=8 align-items="center" justify-content="center" aria-label=partSentence(work, lapWith(work, part.id), part) testId="lace-counts":
           DockRow():
             for count, i in part.counts key=i:
+              if i > 0 && i == turnOf(part):
+                Divider()
               RunKey(count=count, chosen=i == choice.run, on=pickRun(i), id=`run-${i}`)
           Stepper(
             label="目数。0は、まだ決めない",
@@ -137,6 +145,14 @@ component LaceBubble(work: Tatting, sheet: Plane, spare: number, choice: LaceCho
               say=(part.isRing ? "チェインに替える" : "リングに替える"),
               on=swap,
               id="lace-swap"
+            )
+          if part.isRing && !part.isMiddle:
+            IconKey(
+              name="スプリットリング",
+              say=(isSplit(part) ? "ふつうのリングに戻す" : "スプリットリングにする"),
+              on=toggleSplit,
+              id="lace-split",
+              chosen=isSplit(part)
             )
         IconKey(name="消しゴム", say="消す", on=erase, id="lace-erase")
         Divider()

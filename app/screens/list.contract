@@ -72,18 +72,15 @@ component WorkCard(work: Work, open: action()):
 
 component ChartPicture(picture: Picture, yarns: Yarn[]):
   view:
-    box position="relative" width=picture.wide height=picture.tall flex-shrink=0:
-      svg position="absolute" left=0 top=0 width=picture.wide height=picture.tall:
-        path d=picture.border fill="paper"
+    svg width=picture.wide height=picture.tall flex-shrink=0:
+      path d=picture.border fill="paper"
       for yarn in yarns.filter(y => picture.dyes.some(e => e.yarn == y.id)) key=yarn.id:
-        svg position="absolute" left=0 top=0 width=picture.wide height=picture.tall:
-          path d=(picture.dyes.find(e => e.yarn == yarn.id)?.d ?? "") fill=tintOf(yarn.tint)
-      svg position="absolute" left=0 top=0 width=picture.wide height=picture.tall:
-        path d=picture.ink
-          fill="none"
-          stroke="ink"
-          stroke-width=1
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        path d=picture.dots fill="ink"
-        path d=picture.border fill="none" stroke="ink" stroke-width=1 stroke-linejoin="round"
+        path d=(picture.dyes.find(e => e.yarn == yarn.id)?.d ?? "") fill=tintOf(yarn.tint)
+      path d=picture.ink
+        fill="none"
+        stroke="ink"
+        stroke-width=1
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      path d=picture.dots fill="ink"
+      path d=picture.border fill="none" stroke="ink" stroke-width=1 stroke-linejoin="round"

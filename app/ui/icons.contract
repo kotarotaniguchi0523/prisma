@@ -54,6 +54,7 @@ fn icon(name: string) -> string = match name {
   case "前へ" => "M15 6L9 12L15 18",
   case "後へ" => "M9 6L15 12L9 18",
   case "リングとチェイン" => "M8 13C2 8 3 3 8 3C13 3 14 8 8 13ZM3 20Q12 11 21 20",
+  case "スプリットリング" => "M12 21C4 14 5 7 12 7C19 7 20 14 12 21M12 11V2M9 5L12 2L15 5",
   case _ => "",
 }
 

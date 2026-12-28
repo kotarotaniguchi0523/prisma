@@ -1,5 +1,5 @@
 use { Ghost, Line, Oval, Plane, Point, apart, boundsOf, curve, moved, oval, penned, rounded, segment, fitPlane } from "../chart/line.contract"
-use { Lap, Link, Part, PicotSize, Shift, Tatting, curvesOf, lapAt, lapOf, partsOf, seatOf, shiftOf, shifted, tallOfPicot, isClosed, origin, outerLap, wayRound } from "./lace.contract"
+use { Lap, Link, Part, PicotSize, Shift, Tatting, curvesOf, lapAt, lapOf, partsOf, seatOf, shiftOf, shifted, tallOfPicot, Seat, isClosed, origin, outerLap, wayRound, turnOf } from "./lace.contract"
 use { LaceChoice, landings, placedOf } from "./touch.contract"
 
 // タティングの図の線。図の中の位置を、紙の上の位置（左上が原点）に直して、SVG の path の文字列を作る
@@ -34,18 +34,25 @@ fn onPaper(sheet: Plane, p: Point) -> Point = Point(x=sheet.centerX + p.x * shee
 fn offPaper(sheet: Plane, p: Point) -> Point = Point(x=(p.x - sheet.centerX) / sheet.unit, y=(sheet.centerY - p.y) / sheet.unit)
 
 // part のある周の、copies の模様の分だけ描く
-fn laceInk(sheet: Plane, work: Tatting, part: Part, copies: number[]) -> Ghost:
+fn laceInk(sheet: Plane, work: Tatting, part: Part, copies: number[]) -> Ghost = inkAfter(sheet, work, part, copies, 0)
+// 糸ごとに分けた線。後半の糸が違うスプリットリングだけ、前半の糸で全部を描いた上に、後半を重ねる
+type ColoredInk = { yarn: number, ghost: Ghost }
+fn laceInks(sheet: Plane, work: Tatting, part: Part, copies: number[]) -> ColoredInk[] = [ColoredInk(yarn=part.yarn, ghost=laceInk(sheet, work, part, copies))].concat(part.laterYarn == part.yarn ? [] : [ColoredInk(yarn=part.laterYarn, ghost=inkAfter(sheet, work, part, copies, turnOf(part)))])
+// 持ち替える所 turn より後ろだけを描く。0 なら全部
+fn inkAfter(sheet: Plane, work: Tatting, part: Part, copies: number[], turn: number) -> Ghost:
   let lap = lapAt(work, lapOf(work, part.id))
-  let links = work.links.filter(l => l.part == part.id)
+  let links = work.links.filter(l => l.part == part.id && (turn == 0 || l.place > turn))
   let shifts = copies.map(c => shiftOf(work, lap, c))
   let landed = links.map(l => landings(work, l, copies))
-  let curves = curvesOf(part)
-  let lines = shifts.map((s, i) => curves.concat(picotLines(part, links, landed.map(l => l.at(i) ?? []))).map(l => paperLine(sheet, s, l)))
+  let curves = curvesOf(part).slice(turn == 0 ? 0 : 1)
+  let lines = shifts.map((s, i) => curves.concat(picotLines(part, turn, links, landed.map(l => l.at(i) ?? []))).map(l => paperLine(sheet, s, l)))
   let joins = links.map((l, n) => shifts.map((s, i) => (landed.at(n) ?? []).slice(i, i + 1).flat().map(to => joinLine(sheet, s, part, l, to))).flat()).flat()
   Ghost(ink=penned(lines.flat().concat(joins.filter(l => apart(l.a, l.b) > 1))), dots=rounded(joins.map(l => dotOn(sheet, l.b))))
 fn paperLine(sheet: Plane, s: Shift, l: Line) -> Line = l with { a: onPaper(sheet, shifted(s, l.a)), by1: onPaper(sheet, shifted(s, l.by1)), by2: onPaper(sheet, shifted(s, l.by2)), b: onPaper(sheet, shifted(s, l.b)) }
 // ピコの輪。先へつないだピコは、輪を作らずに、相手まで線を引く
-fn picotLines(part: Part, links: Link[], reached: Point[][]) -> Line[] = part.picots.map((p, i) => links.some((l, n) => l.place == i + 1 && !(reached.at(n) ?? []).isEmpty()) ? [] : [loopLine(seatOf(part, i + 1).at, seatOf(part, i + 1).out, p, 1, 1)]).flat()
+fn picotLines(part: Part, turn: number, links: Link[], reached: Point[][]) -> Line[] = part.picots.map((p, i) => i < turn ? [] : p == PicotSize.Turn ? [turnLine(seatOf(part, i + 1))] : links.some((l, n) => l.place == i + 1 && !(reached.at(n) ?? []).isEmpty()) ? [] : [loopLine(seatOf(part, i + 1).at, seatOf(part, i + 1).out, p, 1, 1)]).flat()
+// もう1本のシャトルに持ち替える所に、線をまたぐ短い印を付ける
+fn turnLine(seat: Seat) -> Line = segment(moved(seat.at, seat.out, 0.5, 0), moved(seat.at, seat.out, -0.5, 0))
 // d は、輪が伸びる向き。u は長さ1の大きさ、wide は輪の太り方
 fn loopLine(at: Point, d: Point, size: PicotSize, u: number, wide: number) -> Line:
   let tall = tallOfPicot(size) * 1.33 * u
@@ -80,12 +87,13 @@ fn picotGlyph(size: PicotSize, wide: number, tall: number) -> Ghost:
   let u = tall / 3
   let base = Point(x=wide / 2, y=tall * 0.8)
   Ghost(ink=penned([curve(Point(x=4, y=base.y + 2), Point(x=wide / 3, y=base.y - 1), Point(x=wide * 2 / 3, y=base.y - 1), Point(x=wide - 4, y=base.y + 2)), loopLine(base, Point(x=0, y=-1), size, u, 1.3)]), dots="")
-// 凡例に使う、つなぐ所と作り始めの絵
-enum LaceMark = Joined | Begun
+// 凡例に使う、つなぐ所、持ち替える所、作り始めの絵
+enum LaceMark = Joined | Turned | Begun
 fn markGlyph(mark: LaceMark, wide: number, tall: number) -> Ghost:
   let at = Point(x=wide / 2, y=tall / 2)
   let r = tall / 6
   match mark {
     case Joined => Ghost(ink=penned([segment(Point(x=wide * 0.2, y=at.y), Point(x=wide * 0.8, y=at.y))]), dots=rounded([oval(at, Point(x=0, y=-1), r, r)])),
+    case Turned => Ghost(ink=penned([segment(Point(x=wide * 0.2, y=at.y), Point(x=wide * 0.8, y=at.y)), segment(Point(x=at.x, y=at.y - r * 1.5), Point(x=at.x, y=at.y + r * 1.5))]), dots=""),
     case Begun => Ghost(ink=penned(triangle(Point(x=at.x - r * 1.4, y=at.y - r), Point(x=at.x + r * 1.4, y=at.y - r), Point(x=at.x, y=at.y + r * 1.4))), dots=""),
   }

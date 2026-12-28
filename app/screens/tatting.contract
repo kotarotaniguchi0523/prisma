@@ -4,7 +4,7 @@ use { Page } from "../chart/board.contract"
 use { Figure } from "../chart/figure.contract"
 use { PicotSize, Tatting, lapAt, lapOf, outerLap, partsOf, foldIn } from "../tatting/lace.contract"
 use { LaceChoice, knotsOf, laceBodies, lineNear, placedOf, soleId } from "../tatting/touch.contract"
-use { counted, dyedPart, reordered, swappedKind, turnedOver, withFold, withNextLap, withoutParts } from "../tatting/edit.contract"
+use { counted, dyedPart, reordered, swappedKind, turnedOver, withFold, withNextLap, withoutParts, splitToggled } from "../tatting/edit.contract"
 use { LacePlan, Reach, gripsOf, lacePlanOf, lacePlanned, lacePull, laceRubbed, laceSpan, rubbedOff, rubbedParts, ghostParts, choiceOn } from "../tatting/preview.contract"
 use { laceInk, laceSheetOf, offPaper, allCopies } from "../tatting/draw.contract"
 use { lacePlanWords, noticedParts } from "../tatting/words.contract"
@@ -24,11 +24,9 @@ use { Troubles } from "../ui/shelf.contract"
 enum LaceDoing = Lining | LaceRubbing | LaceEnclosing | LaceChosen(choice: LaceChoice) | LaceDyeing(yarn: number) | LaceSketching
 
 // いま線をなぞったら、どうなるか。見本を出す時も、離した時も、ここで決める
-fn laceLinePlan(work: Tatting, reach: Reach, sheet: Plane, doing: LaceDoing, size: PicotSize, line: Point[]) -> LacePlan = line.isEmpty() ? LacePlan.Nothing : match doing {
-  case LaceChosen(choice) => lacePull(work, reach, sheet, choice, line) ?? lacePlanOf(work, reach, sheet, size, line, soleId(choice)),
-  case Lining => lacePlanOf(work, reach, sheet, size, line, 0),
-  case _ => LacePlan.Nothing,
-}
+fn laceLinePlan(work: Tatting, reach: Reach, sheet: Plane, doing: LaceDoing, size: PicotSize, line: Point[]) -> LacePlan:
+  let choice = chosenIn(doing)
+  line.isEmpty() || choice.isEmpty() && doing != LaceDoing.Lining ? LacePlan.Nothing : choice.map(c => lacePull(work, reach, sheet, c, line)).flat().at(0) ?? lacePlanOf(work, reach, sheet, size, line, choice.map(c => soleId(c)).at(0) ?? 0)
 fn chosenIn(doing: LaceDoing) -> LaceChoice[] = match doing { case LaceChosen(choice) => [choice], case _ => [] }
 
 component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
@@ -148,7 +146,7 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
         case LaceDyeing(yarn)
           match lineNear(reach.bodies, offPaper(sheet, line.at(0) ?? Point(x=0, y=0)), 1.5).at(0):
             case some(on)
-              put(dyedPart(lace, on.part, yarn))
+              put(dyedPart(lace, on.part, on.run, yarn))
             case none
               summoned = []
         case _
@@ -304,6 +302,10 @@ component ChosenLace(work: Tatting, sheet: Plane, spare: number, choice: LaceCho
     put(turnedOver(work, id))
   action swap:
     put(swappedKind(work, id))
+    pickRun(0)
+  action toggleSplit:
+    put(splitToggled(work, id))
+    pickRun(0)
   action erase:
     put(withoutParts(work, choice.ids))
     leave()
@@ -329,6 +331,7 @@ component ChosenLace(work: Tatting, sheet: Plane, spare: number, choice: LaceCho
       reorder=reorder,
       turn=turn,
       swap=swap,
+      toggleSplit=toggleSplit,
       erase=erase,
       close=leave
     )

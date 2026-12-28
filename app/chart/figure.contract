@@ -5,7 +5,7 @@ use { frameIn, headText, rowText, sketchIn, stackedLines } from "../crochet/save
 use { hookSentence } from "../crochet/words.contract"
 use { Tatting, partsOf } from "../tatting/lace.contract"
 use { laceFrame, laceHead, laceLineCount, laceLines, laceRead } from "../tatting/saved.contract"
-use { allCopies, laceInk, trimmedLace } from "../tatting/draw.contract"
+use { allCopies, laceInk, trimmedLace, laceInks, ColoredInk } from "../tatting/draw.contract"
 use { laceSentences } from "../tatting/words.contract"
 use { Ghost, Plane, fitPlane } from "./line.contract"
 
@@ -38,7 +38,10 @@ fn pieceInk(figure: Figure, sheet: Plane, i: number) -> Ghost = match figure {
   case Hook(work) => Ghost(ink=hookInkOf(sheet, work, i), dots=hookDotsOf(sheet, work, i)),
   case Tat(work) => partsOf(work).slice(i, i + 1).map(p => laceInk(sheet, work, p, allCopies(work, p.id))).at(0) ?? Ghost(ink="", dots=""),
 }
-fn pieceYarn(figure: Figure, i: number) -> number = match figure { case Hook(work) => work.rows.at(i)?.yarn ?? 1, case Tat(work) => partsOf(work).at(i)?.yarn ?? 1 }
+fn pieceInks(figure: Figure, sheet: Plane, i: number) -> ColoredInk[] = match figure {
+  case Hook(work) => [ColoredInk(yarn=work.rows.at(i)?.yarn ?? 1, ghost=pieceInk(figure, sheet, i))],
+  case Tat(work) => partsOf(work).slice(i, i + 1).map(p => laceInks(sheet, work, p, allCopies(work, p.id))).flat(),
+}
 
 // === 文章 ===
 
