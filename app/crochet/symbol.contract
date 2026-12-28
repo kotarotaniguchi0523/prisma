@@ -56,8 +56,8 @@ fn stanceOf(symbol: HookSymbol) -> Stance = match symbol.gather {
   case Cross => Stance(feet=[0, symbol.count + 1], wide=symbol.count + 2),
   case _ => symbol.base == Base.Ring || symbol.base == Base.Picot || isHung(symbol) ? Stance(feet=[], wide=0) : together(1),
 }
-// なぞって続ける時に、最後の足の左に残す目の数
-fn skippedAfter(symbol: HookSymbol) -> number = symbol.gather == Gather.Forked ? symbol.count + 1 : 0
+// 足のない目も使う記号か
+fn skipsLoops(symbol: HookSymbol) -> bool = symbol.gather == Gather.Forked || symbol.gather == Gather.Joined || symbol.gather == Gather.Cross
 // 足の数。stanceOf の feet を数えた物と同じ
 fn legsOf(symbol: HookSymbol) -> number = symbol.gather == Gather.Together || isCrossed(symbol.gather) ? symbol.count : symbol.gather == Gather.Joined || symbol.gather == Gather.Cross ? 2 : symbol.base == Base.Ring || symbol.base == Base.Picot || isHung(symbol) ? 0 : 1
 fn together(count: number) -> Stance = Stance(feet=range(count), wide=count)
@@ -197,7 +197,7 @@ assert gathers().every(g => symbolsIn(codeOf(gathered(Base.Double, g, 2))) == [g
 assert bases().every(b => symbolsIn(codeOf(plain(b))) == [plain(b)])
 assert symbolsIn("zz") == []
 assert gathers().map(g => gathered(Base.Double, g, 2)).concat(bases().map(b => plain(b))).every(s => legsOf(s) == stanceOf(s).feet.length)
-assert gathers().map(g => gathered(Base.Double, g, 2)).every(s => skippedAfter(s) == stanceOf(s).wide - 1 - (stanceOf(s).feet.at(-1) ?? 0))
+assert gathers().map(g => gathered(Base.Double, g, 2)).every(s => skipsLoops(s) == (stanceOf(s).wide > legsOf(s)))
 assert stanceOf(gathered(Base.Double, Gather.Cross, 2)) == Stance(feet=[0, 3], wide=4)
 assert nameOf(gathered(Base.Double, Gather.LeftOver, 4)) == "長編み1目と3目の左上交差"
 assert hookName(HookTool(symbol=plain(Base.Double), into=Into.Top, times=5)) == "長編み5目編み入れる"

@@ -164,6 +164,22 @@ assert headsAt(halfWay(), 2, 12) == [4]
 // 端の目を1周の途中でやめたら、クロス編みの中のすき間が広くても、編み残しと言う
 assert hookNoticesAt(on(on(ringed(1, into(Base.Single, 10)), 1, range(8), made(Gather.Cross, 2)), 2, [0], into(Base.Single, 1)), 2) == [HookNotice.Unfinished(10, 8)]
 assert headIds(on(on(flatOf(5), 0, range(4), made(Gather.Cross, 2)), 0, [4], into(Base.Double, 1)), 1, 3) == headIds(on(on(flatOf(5), 0, range(4), made(Gather.Cross, 2)), 0, [4], into(Base.Double, 1)), 1, 0)
+// 模様ごとに入る幅があれば、模様1つに1つずつ入る。なぞった残りが足りない所には、続けて入れない
+assert feetAt(on(twelveAround() with { fold: 3 }, 2, [0, 1, 2], made(Gather.Together, 3)), 3) == [0, 1, 2, 4, 5, 6, 8, 9, 10]
+assert feetAt(on(flatOf(7), 0, range(7), made(Gather.Forked, 1)), 1) == [0, 3]
+// 段の切れ目をまたぐクロス編みも、間の目を使っている。Y字編みで途中までの1周は、編み残しと言う
+fn overSeam() -> Crochet = on(on(twelveAround() with { fold: 3 }, 2, [2], made(Gather.Cross, 2)), 3, [0], into(Base.Single, 1))
+assert hookNoticesAt(overSeam(), 3) == []
+assert hookNoticesAt(on(on(ringed(1, into(Base.Single, 11)), 1, range(9), made(Gather.Forked, 1)), 2, [0], into(Base.Single, 1)), 2) == [HookNotice.Unfinished(11, 9)]
+// くり返しは、クロス編みが飛ばした目にも重ねない
+fn besideCross() -> Crochet = on(on(flatOf(12), 0, [4], made(Gather.Cross, 2)), 0, [0], into(Base.Single, 1))
+assert feetAt(settledRow(repeated(besideCross(), 1, [idAt(besideCross(), 1, 0)], 1)), 1) == [0, 1, 2, 3, 4, 7, 8, 9, 10, 11]
+assert periodOf(on(ringed(1, into(Base.Single, 4)), 1, [0], made(Gather.Cross, 2)), 2, [idAt(on(ringed(1, into(Base.Single, 4)), 1, [0], made(Gather.Cross, 2)), 2, 0)]) == 4
+// 鎖を七宝編みに替えると、束に編んだ目は、輪の間の細編みをすくう
+fn renetted() -> Crochet = settledRow(strung(on(netted(), 1, [2], into(Base.Double, 1)), 1, idAt(netted(), 1, 1), loveKnots(2)))
+assert hookStitchesAt(renetted().rows, 2).every(s => s.into == Into.Top)
+// わとクロス編みの間に段を差し込むと、足の数だけの目ができる
+assert hookNoticesAt(settledRow(settledRow(inserted(ringed(4, made(Gather.Cross, 2)), 0, into(Base.Single, 1)))), 2) == []
 
 // === ペン先 ===
 
@@ -174,7 +190,8 @@ assert spotAt(shell(), 1, 4) == [Spot(row=1, loop=4)]
 
 // === 残して、開き直す ===
 
-fn reopened(work: Crochet) -> Crochet = crochetIn(chartText(work, "")).map(w => settledRow(settledRow(settledRow(w)))).at(0) ?? flatOf(1)
+fn opened(text: string) -> Crochet = crochetIn(text).map(w => settledRow(settledRow(settledRow(w)))).at(0) ?? flatOf(1)
+fn reopened(work: Crochet) -> Crochet = opened(chartText(work, ""))
 assert sentences(reopened(shell())) == sentences(shell())
 assert feetAt(reopened(eighteenAround()), 3) == feetAt(eighteenAround(), 3)
 assert headsAt(reopened(eighteenAround()), 3, 18) == headsAt(eighteenAround(), 3, 18)
@@ -184,4 +201,6 @@ assert crochetIn("crochet\tround\t6\t\nfljh 1 ring-0\nfljh 1 zz/r/0") == []
 // === 編み方を選ぶ絵 ===
 
 fn sampleRound() -> Crochet = on(ringed(6, into(Base.Double, 2)), 1, [0, 1], into(Base.Double, 2))
-fn sampleFlat() -> Crochet = shell()
+// 描く手順からではなく、残した文字から作る。画面で使うので、短い計算にする
+fn sampleFlat() -> Crochet = opened("crochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6\nbrth 1 sc/t/0 dc/t/3 dc/t/3 dc/t/3 dc/t/3 dc/t/3 sc/t/6")
+assert chartText(sampleFlat(), "") == chartText(shell(), "")

@@ -1,5 +1,5 @@
 use { pi } from "../chart/line.contract"
-use { Base, Into, HookSymbol, chain, heightOf, isHung, isRing, loopsMade, slackOf, plain, HookTool } from "./symbol.contract"
+use { Base, Into, HookSymbol, chain, heightOf, isHung, isRing, loopsMade, slackOf, plain, HookTool, skipsLoops } from "./symbol.contract"
 use { totalsBefore } from "../chart/fabric.contract"
 
 // かぎ針の編み地。domain/crochet/fabric.sou と placement.sou を写したもの。
@@ -52,6 +52,10 @@ fn hookStitchesAt(rows: HookRow[], i: number) -> HookStitch[] = rowAt(rows, i).m
 // 上の段がすくえる輪の数。row.loops は位置を求め直すまで古いので、目から数える
 fn loopsIn(row: HookRow) -> number = sum(row.stitches.map(s => loopsMade(s.symbol)))
 fn loopCount(work: Crochet, i: number) -> number = sum(rowAt(work.rows, i).map(r => loopsIn(r)))
+// 目が使う、下の段の輪の全部。クロス編みや Y字編みでは、飛ばす目も入る。total は、下の段の輪の数
+fn coveredBy(stitch: HookStitch, total: number, isRound: bool) -> number[] = stitch.feet.isEmpty() || !skipsLoops(stitch.symbol) || stitch.into == Into.InRing ? stitch.feet : nextLoops(stitch.feet.at(0) ?? 0, stitch.symbol.count + 2, total, isRound)
+// 輪 first から左へ count 本。円では、段の切れ目をまたいで続く
+fn nextLoops(first: number, count: number, total: number, isRound: bool) -> number[] = range(min(count, total)).map(n => isRound ? (first + n) % total : first + n).filter(f => f < total)
 // 名札の集まり。文字にしておくと、300目の段でも、1つずつ探すより速い
 fn idText(ids: number[]) -> string = `|${ids.join("|")}|`
 fn has(text: string, id: number) -> bool = text.includes(`|${id}|`)
@@ -96,7 +100,7 @@ fn laidAround(row: HookRow, below: HookRow, made: number[]) -> HookRow:
   let base = max(below.top, crowded)
   let around = 2 * pi() * (base + tall)
   let placed = row.stitches.map((s, i) => s with { x: ((starts.at(i) ?? 0) + (made.at(i) ?? 0) / 2) / total + turn, y: headAt(base, s.symbol), spread: isPost(s) ? ((made.at(i) ?? 0) - 1) / total * 2 * pi() * headAt(base, s.symbol) : 0 })
-  let seated = placed.map((s, i) => isPost(s) ? s : seatedOn(s, placed.at(i - 1), nextAround(placed, i), base + tall, (made.at(i) ?? 0) / total * around))
+  let seated = placed.map((s, i) => isPost(s) ? s : seatedOn(s, placed.at(i - 1), nextAround(placed, i), base + tall, 1 / (2 * pi() * (base + tall)), (made.at(i) ?? 0) / total * around))
   let loops = seated.map((s, i) => range(made.at(i) ?? 0).map(n => Loop(x=((starts.at(i) ?? 0) + n + 0.5) / total + turn, y=isPost(s) ? s.y : arcAt(placed.at(i - 1)?.y ?? s.y, s.y, nextAround(placed, i)?.y ?? s.y, (n + 0.5) / (made.at(i) ?? 1))))).flat()
   row with { stitches: seated, loops: loops, base: base, top: max(base + tall, highest(seated.map(s => s.y))) }
 // 1周して、最後の目の次は最初の目。前の目は at(i - 1) で同じになる
@@ -117,10 +121,11 @@ fn footX(below: HookRow, feet: number[], isRound: bool) -> number:
   right + (left - right + (isRound && (feet.at(-1) ?? 0) < (feet.at(0) ?? 0) ? 1 : 0)) / 2
 
 // 鎖とピコットの高さ。鎖は、両どなりの目の頭のあいだに、弧で渡す
-fn seatedOn(stitch: HookStitch, before: HookStitch?, after: HookStitch?, level: number, chord: number) -> HookStitch:
+// each は、長さ1が、図の x でいくつか
+fn seatedOn(stitch: HookStitch, before: HookStitch?, after: HookStitch?, level: number, each: number, chord: number) -> HookStitch:
   let right = before?.y ?? level
   let left = after?.y ?? level
-  isHung(stitch.symbol) ? stitch with { y: (right + left) / 2 + bulgeOf(slackOf(stitch.symbol), chord) } : stitch with { x: before?.x ?? stitch.x, y: right }
+  isHung(stitch.symbol) ? stitch with { y: (right + left) / 2 + bulgeOf(slackOf(stitch.symbol), chord) } : stitch with { x: match before { case some(b) => b.x + b.spread / 2 * each, case none => stitch.x }, y: right }
 // 弧の、右から t の所の高さ。middle は真ん中の高さ
 fn arcAt(right: number, middle: number, left: number, t: number) -> number = right + (left - right) * t + (middle - (right + left) / 2) * 4 * t * (1 - t)
 
@@ -144,7 +149,7 @@ fn hungBetween(stitch: HookStitch, before: HookStitch?, after: HookStitch?, leve
   // 端の鎖は、となりの目から外へ伸ばす
   let right = match before { case some(b) => b.x + b.spread / 2, case none => (match after { case some(a) => a.x - a.spread / 2, case none => reach }) - reach }
   let left = match after { case some(a) => a.x - a.spread / 2, case none => right + reach }
-  seatedOn(stitch with { x: (right + left) / 2, spread: left - right }, before, after, level, left - right)
+  seatedOn(stitch with { x: (right + left) / 2, spread: left - right }, before, after, level, 1, left - right)
 fn hungLoops(stitch: HookStitch, count: number, before: HookStitch?, after: HookStitch?) -> Loop[] = range(count).map(n => Loop(x=stitch.x + stitch.spread * ((n + 1) / (count + 1) - 0.5), y=arcAt(before?.y ?? stitch.y, stitch.y, after?.y ?? stitch.y, (n + 1) / (count + 1))))
 
 // 立っている目の横の位置。order は、段の中で何番めの立っている目か
