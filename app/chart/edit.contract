@@ -1,6 +1,6 @@
-use { Symbol, cellsWide, loopsUsed } from "./symbol.contract"
+use { Symbol, cellsWide, loopsMade, loopsUsed } from "./symbol.contract"
 use { Stitch, Row, Spot, distinct, largest, nowhere, plain, rowsPerFrame, reversed, rowAt, knitOver, loopsOf, reconnected, turned, filled, castOn, many, markOf, repeatIn, waitingFor, waiting } from "./fabric.contract"
-use { Edge, Stage, edgeOfStages, topOfStages, At, Block, Repeat, Fabric, cutRow, cutCells, aligned, topDrop, unevenRows, unfit, spotWithin, droppedAt, Side } from "./shape.contract"
+use { Edge, Stage, edgeOfStages, topOfStages, At, Block, Repeat, Fabric, cutRow, cutCells, aligned, topDrop, unevenRows, unfit, spotWithin, droppedAt, Side, isCut, mended, mostCells } from "./shape.contract"
 use { Cell, cellsOf, startOf, arranged, laidOut, workedFrom, workedTo, tornColumns, ledged } from "./placement.contract"
 use { mirroredPart, mirroredStitch, mirroredLeft, mirroredRight } from "./mirror.contract"
 
@@ -24,7 +24,8 @@ enum Edit =
   | InsertRow(alike: Alike)
   | RemoveRow(alike: Alike)
   | Shape(right: Edge, left: Edge, height: number)
-  | Grow(rows: number)
+  // 高さを rows 段にそろえ、右と左に目を足す。右と左は、負ならその数だけ落とす
+  | Stretch(rows: number, right: number, left: number)
   | TurnRow(row: number)
   // 囲んだ所を編まずに残して返す、残した所も編む
   | Rest(block: Block)
@@ -39,18 +40,49 @@ enum Edit =
 // changed の段と、そのすぐ上の段だけ、目のつながりを作り直す
 type Turnout = { row: Row, changed: bool }
 
+// 新しく作った段と、幅を変えた段は、直す所がなくてもつなぎ直す
 fn turnoutsAt(edit: Edit, fabric: Fabric, number: number) -> Turnout[]:
-  number > fabric.rows.length ? topped(edit, plainOver(fabric, number), number) : rowAt(fabric.rows, number - 1).map(row => turnoutsOf(edit, fabric, row, number, fabric.nextId + number * 1000)).flat()
+  let firstId = fabric.nextId + number * 1000
+  let isNew = number > fabric.rows.length
+  let spare = spareOf(edit, fabric)
+  let isWider = spare.right != 0 || spare.left != 0
+  (isNew ? [plainOver(fabric, number)] : rowAt(fabric.rows, number - 1)).map(row => turnoutsOf(edit, fabric, isWider ? sideways(row, spare, firstId + 700) : row, number, firstId)).flat().map(t => isNew || isWider ? t with { changed: true } : t)
 
 // いちばん上の段から、往復編みで表目の段を足していった時の number 段め（仮決め61）
 fn plainOver(fabric: Fabric, number: number) -> Row:
   let last = fabric.rows.at(-1) ?? castOn(1, 1)
   // 休ませた目も、ここで編む（段消し）
   filled(turnedBy(last, number - fabric.rows.length) with { waitsRight: [], waitsLeft: [], id: fabric.nextId + number * 1000 }, many(Symbol.Knit, loopsOf(last).length).map((s, i) => plain(fabric.nextId + number * 1000 + 500 + i, s)))
-fn topped(edit: Edit, row: Row, number: number) -> Turnout[] = match edit {
-  case Shape(right, left, height) => [Turnout(row=cutRow(row, number, right, left, (row.stitches.at(0)?.id ?? 0) - 500), changed=true)],
-  case _ => [Turnout(row=row, changed=true)],
+
+// === 外側へ広げる、外側から落とす ===
+
+// 右と左に足す目の数。負なら、その数だけ落とす
+type Spare = { right: number, left: number }
+// くり返しが図の左へはみ出すなら、その分だけ広げてからくり返す
+fn spareOf(edit: Edit, fabric: Fabric) -> Spare = match edit {
+  case Stretch(rows, right, left) => Spare(right=right, left=left),
+  case RepeatBlock(block, across, up) => Spare(right=0, left=max(0, block.column + block.columns * across - 1 - fabric.columns)),
+  case _ => Spare(right=0, left=0),
 }
+fn sideways(row: Row, spare: Spare, firstId: number) -> Row:
+  let kept = trimmed(trimmed(row.stitches, -1 * spare.right, Side.Right, firstId), -1 * spare.left, Side.Left, firstId + 100)
+  // 休ませた目の外側に足す目は、その段でも休ませる
+  let right = max(0, spare.right)
+  let left = max(0, spare.left)
+  let gaps = spare.right == 0 ? row.gaps : row.gaps.map(g => g + spare.right)
+  let worked = beside(row, row.stitches.slice(0, 1), row.waitsRight.isEmpty() ? right : 0, firstId).concat(kept).concat(beside(row, row.stitches.slice(-1), row.waitsLeft.isEmpty() ? left : 0, firstId + right))
+  filled(row with { gaps: gaps, waitsRight: row.waitsRight.isEmpty() ? [] : waitingFor(right).concat(row.waitsRight), waitsLeft: row.waitsLeft.isEmpty() ? [] : row.waitsLeft.concat(waitingFor(left)) }, worked)
+// 作り目は下の段の目を使わないので、組が釣り合うかを見ずに落とす
+fn trimmed(stitches: Stitch[], cut: number, side: Side, firstId: number) -> Stitch[] = cut <= 0 ? stitches : stitches.at(0)?.symbol == some(Symbol.CastOn) ? (side == Side.Right ? stitches.slice(cut) : stitches.slice(0, max(0, stitches.length - cut))) : side == Side.Right ? mended(stitches, cut, side, firstId) : reversed(mended(reversed(stitches), cut, side, firstId))
+// 端の目と同じ編み方と糸で続ける。端だけの伏せ目は、そこで目を減らした印なので、続けない
+fn beside(row: Row, edge: Stitch[], count: number, firstId: number) -> Stitch[]:
+  let symbol = edge.map(s => s.symbol).filter(s => s == Symbol.CastOn || s == Symbol.Purl || loopsMade(s) == 0 && row.kinds.length == 1).at(0) ?? Symbol.Knit
+  let yarn = edge.map(s => s.yarn).filter(y => row.stitches.every(s => s.yarn == y)).at(0) ?? 1
+  range(count).map(i => plain(firstId + i, symbol) with { yarn: yarn })
+// できない広げ方なら、その理由
+fn stretchRefusal(fabric: Fabric, rows: number, spare: Spare) -> string:
+  let cut = max(0, -1 * spare.right) + max(0, -1 * spare.left)
+  rows > fabric.rows.length && fabric.rows.slice(-1).every(r => r.made == 0) ? "いちばん上の段で、全部の目を伏せています。" : (spare.right != 0 || spare.left != 0) && isCut(fabric) ? "形に切った後は、目の数を変えられません。" : cut > 0 && fabric.rows.some(r => waiting(r) + r.gaps.length > 0) ? "休む目や目のないマスがある図からは、目を落とせません。" : cut > 0 && fabric.rows.some(r => r.width <= cut) ? "目が残らない段があります。" : ""
 
 fn turnoutsOf(edit: Edit, fabric: Fabric, row: Row, number: number, firstId: number) -> Turnout[] = match edit {
   case Stain(targets, yarn) => [Turnout(row=dyedRow(row, targets, number, yarn), changed=false)],
@@ -58,7 +90,7 @@ fn turnoutsOf(edit: Edit, fabric: Fabric, row: Row, number: number, firstId: num
   case InsertRow(alike) => inserted(renumbered(turnedBy(row, countBelow(alike.rows, number)), alike.marks, 1), alike.rows.includes(number), firstId),
   case RemoveRow(alike) => alike.rows.includes(number) ? [] : [Turnout(row=unlinked(renumbered(turnedBy(row, countBelow(alike.rows, number)), alike.marks, -1), alike.loosened), changed=alike.rows.includes(number - 1))],
   case Shape(right, left, height) => cutCells(right, number) + cutCells(left, number) == 0 ? [Turnout(row=row, changed=false)] : [Turnout(row=cutRow(row, number, right, left, firstId), changed=true)],
-  case Grow(rows) => [Turnout(row=row, changed=false)],
+  case Stretch(rows, right, left) => [Turnout(row=row, changed=false)],
   case Rest(block) => isIn(block, number) ? resized(edit, fabric, row, number, firstId) : [Turnout(row=row, changed=false)],
   case Unrest(block) => isIn(block, number) ? resized(edit, fabric, row, number, firstId) : [Turnout(row=row, changed=false)],
   case Lose(first, columns) => number >= first ? resized(edit, fabric, row, number, firstId) : [Turnout(row=row, changed=false)],
@@ -230,12 +262,20 @@ fn refusalOf(fabric: Fabric, edit: Edit) -> string = match edit {
   case Move(block, to) => stampRefusal(fabric, block, to),
   case Copy(block, to) => stampRefusal(fabric, block, to),
   case FlipBlock(block) => hasTorn(fabric, block) ? "切れた記号が入っています。反転する前に、その目をどうするか決めてください。" : stampRefusal(fabric, block, cornerOf(block)),
-  case RepeatBlock(block, across, up) => fits(fabric, block, cornerOf(block), across, up) ? "" : "この回数では、編み地からはみ出します。",
+  case RepeatBlock(block, across, up) => repeatRefusal(fabric, edit, block, block.column + block.columns * across - 1, block.row + block.rows * up - 1),
+  case Stretch(rows, right, left) => stretchRefusal(fabric, rows, Spare(right=right, left=left)),
   case Rest(block) => fabric.rows.slice(block.row - 1, block.row - 1 + block.rows).some(r => restsRight(r, block) || restsLeft(r, block)) ? "" : "編まずに残せるのは、段の端から続く所だけです。",
   case Lose(row, columns) => isInside(fabric, row, columns) ? "" : "上の段では、端で減らした所に当たります。",
   case Gain(row, columns) => isInside(fabric, row, columns) ? "" : "上の段では、端で減らした所に当たります。",
   case _ => "",
 }
+// last と top は、くり返した所の左端のマスと、いちばん上の段。図からはみ出す分は広げるので、途中の休む目や目のないマスだけを見る
+fn repeatRefusal(fabric: Fabric, edit: Edit, block: Block, last: number, top: number) -> string:
+  let spare = spareOf(edit, fabric)
+  let wide = stretchRefusal(fabric, top, spare)
+  max(last, top) > mostCells() ? `${mostCells()}目${mostCells()}段より大きくなります。` : wide != "" ? wide : range(min(top, fabric.rows.length) - block.row + 1).every(v => fitsRow(fabric, block.row + v, block.column, last - reach(fabric, block.row + v, spare.left))) && (top <= fabric.rows.length || fabric.rows.slice(-1).some(r => r.made + spare.left >= last)) ? "" : "くり返す所が、休む目や目のないマスに掛かっています。"
+// その段の左の端まで目が続いていれば、広げた分にも並べられる
+fn reach(fabric: Fabric, number: number, left: number) -> number = rowAt(fabric.rows, number - 1).some(r => r.waitsLeft.isEmpty() && !r.gaps.includes(r.start + r.width - 1)) ? left : 0
 fn stampRefusal(fabric: Fabric, block: Block, to: At) -> string = !fits(fabric, block, cornerOf(block), 1, 1) ? "囲みが、編み地からはみ出すか、休む目や目のないマスに掛かっています。" : to.row < 2 ? "作り目の段には置けません。" : !fits(fabric, block, to, 1, 1) ? "ここには収まりません。" : overlapping(fabric, block, to) ? "くり返した模様の、同じ所を2回含んでいます。1模様ぶんまでにしてください。" : ""
 fn fits(fabric: Fabric, block: Block, to: At, across: number, up: number) -> bool = to.row + block.rows * up - 1 <= fabric.rows.length && range(block.rows * up).every(v => fitsRow(fabric, to.row + v, to.column, to.column + block.columns * across - 1))
 fn fitsRow(fabric: Fabric, number: number, first: number, last: number) -> bool = first >= limitOf(fabric, number, first).first && last <= limitOf(fabric, number, first).last && !rowAt(fabric.rows, number - 1).some(r => r.gaps.some(g => g >= first && g <= last))
@@ -432,7 +472,8 @@ fn restingOver(fabric: Fabric, number: number) -> number:
 // 直した後の段数。段を足すのは、数字が今の段数より高い所まである時と、段数を決めて編み地を作る時だけ
 fn heightOf(edit: Edit, count: number) -> number = match edit {
   case Shape(right, left, height) => height,
-  case Grow(rows) => max(count, rows),
+  case Stretch(rows, right, left) => rows,
+  case RepeatBlock(block, across, up) => max(count, block.row + block.rows * up - 1),
   case _ => count,
 }
 
@@ -446,12 +487,12 @@ fn rowsTouched(edit: Edit, fabric: Fabric) -> number[] = match edit {
   case Clear(block) => rowsOver(fabric, block.row, block.rows),
   case Move(block, to) => distinct(rowsOver(fabric, block.row, block.rows).concat(rowsOver(fabric, to.row, block.rows))),
   case Copy(block, to) => rowsOver(fabric, to.row, block.rows),
-  case RepeatBlock(block, across, up) => [block.row, block.row + block.rows * up - 1],
+  case RepeatBlock(block, across, up) => spareOf(edit, fabric).left > 0 ? [1, heightOf(edit, fabric.rows.length)] : [block.row, block.row + block.rows * up - 1],
   case FlipBlock(block) => rowsOver(fabric, block.row, block.rows),
   case InsertRow(alike) => [alike.rows.at(0) ?? 1, fabric.rows.length],
   case RemoveRow(alike) => [alike.loosened.isEmpty() ? alike.rows.at(0) ?? 1 : 1, fabric.rows.length],
   case Shape(right, left, height) => [min(fabric.rows.length + 1, min(right.drops.at(0)?.row ?? fabric.rows.length, left.drops.at(0)?.row ?? fabric.rows.length)), height],
-  case Grow(rows) => [fabric.rows.length + 1, rows],
+  case Stretch(rows, right, left) => [right != 0 || left != 0 ? 1 : fabric.rows.length + 1, rows],
   case Rest(block) => [block.row, block.row + block.rows - 1],
   case Unrest(block) => [block.row, block.row + block.rows - 1],
   case Lose(row, columns) => [row, fabric.rows.length],
@@ -496,11 +537,14 @@ fn result(job: Job) -> Fabric:
     case InsertRow(alike) => shiftedAll(base, alike, 1),
     case RemoveRow(alike) => shiftedAll(base, alike, -1),
     case Shape(right, left, height) => base with { right: right, left: left },
+    case Stretch(height, right, left) => base with { rows: rows.slice(0, height), right: below(from.right, height), left: below(from.left, height) },
     case FlipAll => base with { right: mirroredRight(from.left, from.rows), left: mirroredLeft(from.right, from.rows), nextId: from.nextId * 3 },
     case _ => base,
   }
   // 目が1つも残っていない模様は、もうくり返しではない
   arranged(next with { repeats: next.repeats.filter(r => rows.some(row => row.marks.some(m => repeatIn(m) == r.id))) })
+
+fn below(edge: Edge, height: number) -> Edge = edge with { drops: edge.drops.filter(d => d.row <= height) }
 
 fn shiftedAll(fabric: Fabric, alike: Alike, delta: number) -> Fabric = fabric with {
   right: shifted(fabric.right, alike.rows, delta),
@@ -511,12 +555,13 @@ fn shifted(edge: Edge, rows: number[], delta: number) -> Edge:
   let kept = delta < 0 ? edge.drops.filter(d => !rows.includes(d.row)) : edge.drops
   edge with { drops: kept.map(d => d with { row: d.row + delta * countBelow(rows, d.row) }) }
 
-// 小さい編み地を、1回で直す。見本とテストで使う。段の出し入れは、widenedEdit で広げてから渡す
+// 小さい編み地を、1回で直す。見本とテストで使う。段の出し入れは、widenedEdit で広げてから渡す。編み地全体の反転は、flippedAll を使う
 fn applied(edit: Edit, fabric: Fabric) -> Fabric:
   let plan = located(edit, fabric)
   let height = heightOf(plan, fabric.rows.length)
-  let done = plan == Edit.FlipAll ? mirroredPart(fabric.rows, 1, height, fabric.columns, fabric.repeats, fabric.nextId) : linked(range(height).map(i => turnoutsAt(plan, fabric, i + 1)).flat(), 0)
-  result(started(plan, fabric) with { done: done, last: height })
+  doneWith(plan, fabric, linked(range(height).map(i => turnoutsAt(plan, fabric, i + 1)).flat(), 0), height)
+fn flippedAll(fabric: Fabric) -> Fabric = doneWith(Edit.FlipAll, fabric, mirroredPart(fabric.rows, 1, fabric.rows.length, fabric.columns, fabric.repeats, fabric.nextId), fabric.rows.length)
+fn doneWith(plan: Edit, fabric: Fabric, rows: Row[], height: number) -> Fabric = result(started(plan, fabric) with { done: rows, last: height })
 
 fn hasTorn(fabric: Fabric, block: Block) -> bool = fabric.rows.slice(block.row - 1, block.row - 1 + block.rows).some(r => tornColumns(r).some(c => c >= block.column && c <= lastOf(block)))
 

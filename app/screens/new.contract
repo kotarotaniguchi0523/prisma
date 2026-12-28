@@ -1,3 +1,4 @@
+use { mostCells } from "../chart/shape.contract"
 use { sampleEdge, sampleFlower } from "../tatting/samples.contract"
 use { fitLace, laceSheetOf } from "../tatting/draw.contract"
 use { Tatting, tattingOf } from "../tatting/lace.contract"
@@ -161,7 +162,7 @@ component StartForm(title: string, done: string, label: string, instead: string,
               label="作り目",
               value=stitches,
               least=1,
-              most=200,
+              most=mostCells(),
               on=setStitches,
               id="stitches",
               mark="幅",
@@ -171,7 +172,7 @@ component StartForm(title: string, done: string, label: string, instead: string,
               label="段数",
               value=rows,
               least=2,
-              most=200,
+              most=mostCells(),
               on=setRows,
               id="rows",
               mark="高さ",

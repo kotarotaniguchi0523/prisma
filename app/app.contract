@@ -527,13 +527,13 @@ component App:
       make(chartOf(nextChartId(work), `${chart.name}（反転）`), canvas.now.fabric, Edit.FlipAll, Doing.Drawing)
   // 編み地は、作り目の段だけを先に作り、残りの段を足していく。新しい図は、端の形から始める
   action addChart(name: string, stitches: number, rows: number):
-    make(chartOf(nextChartId(work), name), castOnly(stitches), Edit.Grow(rows), Doing.Shaping(Side.Right))
+    make(chartOf(nextChartId(work), name), castOnly(stitches), Edit.Stretch(rows, 0, 0), Doing.Shaping(Side.Right))
   action addWork(name: string, stitches: number, rows: number):
     if !isOccupied:
       let added = newWork(nextWorkId(works), name)
       works = [added].concat(works)
       views = withViewing(views, firstViewing(added.id, shownChart(added).id, Doing.Shaping(Side.Right)))
-      start(workingOn(Edit.Grow(rows), castOnly(stitches), added.id, shownChart(added)))
+      start(workingOn(Edit.Stretch(rows, 0, 0), castOnly(stitches), added.id, shownChart(added)))
       nav = replace(nav, path("work", `${added.id}`))
 
   // マス目のない図は、すぐに文字にして足す。中身が空の作品を残さない

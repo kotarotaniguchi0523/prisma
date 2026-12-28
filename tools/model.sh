@@ -18,5 +18,5 @@ compile 棒針 domain/*.sou & jobs=$!
 compile かぎ針 domain/crochet/*.sou & jobs="$jobs $!"
 compile タティング domain/tatting/*.sou & jobs="$jobs $!"
 # 画面と操作は、ほかのモデルの型を借りる
-compile 画面と操作 app-state/*.sou domain/{symbols,fabric,edges,repeat,mirror,placement,ranges}.sou domain/crochet/{symbols,fabric,edit,circle}.sou domain/tatting/motif.sou & jobs="$jobs $!"
+compile 画面と操作 app-state/*.sou domain/{symbols,fabric,edges,repeat,mirror,placement,ranges,size}.sou domain/crochet/{symbols,fabric,edit,circle}.sou domain/tatting/motif.sou & jobs="$jobs $!"
 failed=0; for job in $jobs; do wait "$job" || failed=1; done; exit "$failed"

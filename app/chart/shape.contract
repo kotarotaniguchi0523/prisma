@@ -25,6 +25,8 @@ type Repeat = { id: number, rows: number, columns: number }
 // nextId は、次に作る目の名札。1段ごとに 1000 ずつ使う。columns は、いちばん広い所までのマスの数
 type Fabric = { rows: Row[], columns: number, right: Edge, left: Edge, repeats: Repeat[], nextId: number }
 
+// 1枚の図の、目と段の数の上限
+fn mostCells() -> number = 200
 // 端の形を決めて、もう切ってあるか
 fn isCut(fabric: Fabric) -> bool = !(fabric.right.drops.isEmpty() && fabric.left.drops.isEmpty())
 fn fabricOf(rows: Row[], nextId: number) -> Fabric = Fabric(rows=rows, columns=sortBy(rows.map(r => r.width), n => n).at(-1) ?? 1, right=straightEdge(), left=straightEdge(), repeats=[], nextId=nextId)

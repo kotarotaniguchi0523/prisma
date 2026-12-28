@@ -17,6 +17,16 @@ enum Doing =
   | Shaping(side: Side)
   | TornPicked(at: At)
   | Noticed(row: number)
+  // 図の大きさを変えている途中。決めるまでは、編み地を変えない
+  | Sizing(size: Size)
+
+// 変えた後の、段とマスの数。side は、マスを足したり落としたりする側
+type Size = { rows: number, columns: number, side: Side }
+fn sizeNow(fabric: Fabric) -> Size = Size(rows=fabric.rows.length, columns=fabric.columns, side=Side.Left)
+fn stretchTo(fabric: Fabric, size: Size) -> Edit:
+  let more = size.columns - fabric.columns
+  Edit.Stretch(size.rows, size.side == Side.Right ? more : 0, size.side == Side.Left ? more : 0)
+fn sizeIn(doing: Doing) -> Size[] = match doing { case Sizing(size) => [size], case _ => [] }
 
 // 左の道具のうち、どれを選んでいることになるか
 enum Tool = Symbols | Yarns | Sketch | Range | EdgeShape
@@ -37,6 +47,7 @@ fn isLooking(doing: Doing) -> bool = match doing {
   case Noticed(row) => true,
   case Enclosed(block) => true,
   case Placing(block, copying) => true,
+  case Sizing(size) => true,
   case _ => false,
 }
 // 囲んだ所を、cells をなぞったペンが、いまどうしようとしているか。何もしようとしていなければ空。

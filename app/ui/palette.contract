@@ -1,22 +1,23 @@
-use { Symbol, codeOf, nameOf, cellsWide } from "../chart/symbol.contract"
-use { glyphOf } from "../chart/draw.contract"
-use { Recent, firstRecent, withRecent } from "./doing.contract"
+use { Symbol, codeOf, nameOf, cellsWide, purlOf } from "../chart/symbol.contract"
+use { keyGlyph } from "../chart/draw.contract"
+use { Recent, firstRecent, withRecent, Size } from "./doing.contract"
 use { Yarn, nextYarn, Tint, Work } from "../chart/work.contract"
 use { Centered } from "./icons.contract"
 use { tintOf } from "./chart.contract"
 use { Pressable, IconKey, Divider, Floating, Problem, Stepper, Unseen } from "./controls.contract"
-use { Drop, Side, Stage, Step, stepLabel } from "../chart/shape.contract"
+use { Drop, Side, Stage, Step, stepLabel, mostCells } from "../chart/shape.contract"
 
 // 選んだ道具の中身。記号は、編む人が考える「何をするか」の順に並べる
 
 type Group = { name: string, symbols: Symbol[] }
 
+// 裏目の形は、台の上の「裏目」で全部まとめて切り替える
 fn groups() -> Group[] = [
-  Group(name="編む", symbols=[Symbol.Knit, Symbol.Purl, Symbol.TwistedKnit, Symbol.TwistedPurl, Symbol.Slip, Symbol.Float]),
-  Group(name="増やす", symbols=[Symbol.YarnOver, Symbol.BackwardLoop, Symbol.LeftIncrease, Symbol.RightIncrease]),
-  Group(name="減らす", symbols=[Symbol.K2tog, Symbol.Ssk, Symbol.K3tog, Symbol.Sk2p, Symbol.Cdd, Symbol.P2tog, Symbol.Ssp]),
-  Group(name="交差", symbols=[Symbol.LeftCross(1, 1, false, false), Symbol.RightCross(1, 1, false, false), Symbol.LeftCross(2, 2, false, false), Symbol.RightCross(2, 2, false, false), Symbol.LeftCross(3, 3, false, false), Symbol.RightCross(3, 3, false, false)]),
-  Group(name="止める", symbols=[Symbol.BindOff, Symbol.PurlBindOff]),
+  Group(name="編む", symbols=[Symbol.Knit, Symbol.Purl, Symbol.TwistedKnit, Symbol.LeanLeft, Symbol.LeanRight, Symbol.Drive(2), Symbol.Drive(3)]),
+  Group(name="のばす", symbols=[Symbol.Slip, Symbol.Float, Symbol.Tuck, Symbol.TwistedTuck]),
+  Group(name="増やす", symbols=[Symbol.YarnOver, Symbol.BackwardLoop, Symbol.LeftIncrease, Symbol.RightIncrease, Symbol.Into(3, false), Symbol.Into(5, false)]),
+  Group(name="減らす", symbols=[Symbol.K2tog, Symbol.Ssk, Symbol.K3tog, Symbol.Sk2p, Symbol.Cdd, Symbol.BindOff]),
+  Group(name="通す", symbols=[Symbol.LeftThrough(false), Symbol.RightThrough(false), Symbol.PassLeft, Symbol.PassRight]),
 ]
 
 // いつも出しておく記号。どの図でもよく使う5つを先に、いつも同じ所に置く。
@@ -27,7 +28,7 @@ fn symbolsAtHand(used: Symbol[], recent: Recent[], symbol: Symbol) -> Symbol[]:
   let wanted = everydaySymbols().concat(used.filter(s => s != Symbol.CastOn)).concat(recent.filter(r => r.used > 0).map(r => r.symbol)).concat([symbol])
   let kept = wanted.map(s => codeOf(s))
   // 一覧にない記号（幅の違う交差など）は、いちばん後に置く
-  let ordered = everydaySymbols().concat(groups().map(g => g.symbols).flat()).concat(wanted)
+  let ordered = everydaySymbols().concat(groups().map(g => g.symbols.concat(g.symbols.map(s => purlOf(s)))).flat()).concat(wanted)
   let codes = ordered.map(s => codeOf(s))
   ordered.filter((s, i) => kept.includes(codeOf(s)) && codes.indexOf(codeOf(s)) == i)
 
@@ -59,15 +60,48 @@ component SymbolRow(symbols: Symbol[], symbol: Symbol, isHeld: bool, on: action(
 // 記号の全部と、ふだん使わない道具
 component AllSymbols(chosen: Symbol, on: action(Symbol)):
   slot
+  state isPurl = false
+  action turn:
+    isPurl = !isPurl
   view:
     Drawer(id="all-symbols", wide=704):
       @keys:
         children
+      CrossMaker(chosen=chosen, on=on, isPurl=isPurl, turn=turn)
       for group in groups() key=group.name:
         KeyGroup(name=group.name):
-          for choice in group.symbols key=nameOf(choice):
+          for choice in group.symbols.map(s => isPurl ? purlOf(s) : s) key=codeOf(choice):
             NamedKey(name=nameOf(choice), wide=92):
               SymbolKey(symbol=choice, chosen=choice == chosen, on=on(choice), place="all")
+
+// 裏目の形との切り替えと、交差。交差は、上を通る目と下を通る目の数だけ種類がある。数を選ぶと、左上と右上の絵が替わる。
+// 裏目の形にすると、下を通る目が裏目になる
+component CrossMaker(chosen: Symbol, on: action(Symbol), isPurl: bool, turn: action()):
+  state over = 2
+  state under = 2
+  action setOver(n: number):
+    over = n
+  action setUnder(n: number):
+    under = n
+  view:
+    row gap=8 align-items="center" justify-content="center" flex-wrap="wrap" role="group" aria-label="交差":
+      button aria-label="裏目の形にする" aria-pressed=isPurl press=turn testId="all-purl" width=48 height=48 box-sizing="border-box" border-radius=12 border-style="solid" border-width=1 border-color=(isPurl ? "chosen" : "rule") background-color=(isPurl ? "chosen.wash" : "panel.raised") class=Pressable:
+        Centered():
+          Glyph(symbol=Symbol.Purl, size=36)
+      Divider()
+      Stepper(label="上を通る目", value=over, least=1, most=6, on=setOver, id="cross-over", mark="上を通る")
+      Stepper(
+        label="下を通る目",
+        value=under,
+        least=1,
+        most=6,
+        on=setUnder,
+        id="cross-under",
+        mark="下を通る"
+      )
+      for cross in [Symbol.LeftCross(under, over, isPurl, false), Symbol.RightCross(over, under, false, isPurl)] key=codeOf(cross):
+        DockKey(name=nameOf(cross), chosen=cross == chosen, on=on(cross), place="all", wide=104):
+          Glyph(symbol=cross, size=min(32, 92 / (over + under)))
 
 // 台のすぐ上に開く、大きい台。選ぶと閉じる。名前を知りたい時も、ここを見る。keys は、いちばん上に並べる道具
 component Drawer(id: string, wide: number, @keys: view):
@@ -112,13 +146,15 @@ component DockKey(name: string, chosen: bool, on: action(), place: string, wide:
         children
 
 // 1マスの記号は one、幅の広い記号は全体で whole の幅にする
-fn glyphSize(symbol: Symbol, one: number, whole: number) -> number = cellsWide(symbol) > 1 ? whole / cellsWide(symbol) : one
+fn glyphSize(symbol: Symbol, one: number, whole: number) -> number = keyCells(symbol) > 1 ? whole / keyCells(symbol) : one
+// 編み出し増し目は、ボタンの上では1マスの形にする。広い V のままでは、数が読めない
+fn keyCells(symbol: Symbol) -> number = match symbol { case Into(count, purl) => 1, case _ => cellsWide(symbol) }
 
 // 記号を1つだけ描く。size は1マスの幅
 component Glyph(symbol: Symbol, size: number):
-  derive glyph = glyphOf(symbol, size / 2, 18, size / 44)
+  derive glyph = keyGlyph(symbol, size / 2, 18, size / 44)
   view:
-    svg width=size * cellsWide(symbol) height=36 aria-hidden=true:
+    svg width=size * keyCells(symbol) height=36 aria-hidden=true:
       path d=glyph.line
         fill="none"
         stroke="ink"
@@ -253,3 +289,60 @@ component ShapeRow(side: Side, stages: Stage[], drops: Drop[], keep: number, pic
         text dropWords(drops) testId="drops" font-size=10
 
 fn dropWords(drops: Drop[]) -> string = drops.length <= 12 ? `${drops.map(d => `${d.row}`).join("、")}段めで減らします。` : `${drops.at(0)?.row ?? 0}段めから${drops.at(-1)?.row ?? 0}段めまでに、${drops.length}回減らします。`
+
+// 図の大きさ。目と段の数を、いまの数から変える。canWiden は、目の数も変えられるか
+component SizeRow(size: Size, canWiden: bool, isSame: bool, problem: string, on: action(Size), decide: action(), cancel: action()):
+  action setColumns(n: number):
+    on(size with { columns: n })
+  action setRows(n: number):
+    on(size with { rows: n })
+  view:
+    column gap=6 min-width=0:
+      row gap=6 align-items="center" justify-content="center" flex-wrap="wrap":
+        if canWiden:
+          IconKey(
+            name="左へ広げる",
+            say="左がわの目を変える",
+            on=on(size with { side: Side.Left }),
+            id="size-left",
+            chosen=size.side == Side.Left
+          )
+          IconKey(
+            name="右へ広げる",
+            say="右がわの目を変える",
+            on=on(size with { side: Side.Right }),
+            id="size-right",
+            chosen=size.side == Side.Right
+          )
+          Stepper(
+            label="目の数",
+            value=size.columns,
+            least=1,
+            most=mostCells(),
+            on=setColumns,
+            id="size-columns",
+            mark="幅",
+            types=true
+          )
+          Divider()
+        Stepper(
+          label="段の数",
+          value=size.rows,
+          least=2,
+          most=mostCells(),
+          on=setRows,
+          id="size-rows",
+          mark="高さ",
+          types=true
+        )
+        IconKey(name="閉じる", say="大きさを変えない", on=cancel, id="size-cancel")
+        IconKey(
+          name="決める",
+          say="この大きさにする",
+          on=decide,
+          id="size-decide",
+          main=true,
+          off=(isSame || problem != "")
+        )
+      if problem != "":
+        Problem(words=problem)

@@ -1,6 +1,6 @@
 use { Row } from "../chart/fabric.contract"
 use { Fabric } from "../chart/shape.contract"
-use { frameOf } from "../chart/placement.contract"
+use { frameOf, riseMost, risesIn, rowsNear } from "../chart/placement.contract"
 use { Yarn, Tint } from "../chart/work.contract"
 use { Sheet, rowGrid, rowTens, rowTorn, rowLines, rowDots, rowDye, rowMarks, outline, blockBox, sheetWide, sheetTall, topOf, leftOf, rowRest, rowLedges, hasGrid, hasInk } from "../chart/draw.contract"
 
@@ -34,7 +34,14 @@ component ChartSheet(fabric: Fabric, sheet: Sheet, yarns: Yarn[], marks: bool = 
       svg style=Over(sheet):
         path d=border fill="paper"
       for row, i in fabric.rows key=row.id:
-        ChartRow(sheet=sheet, row=row, number=i + 1, yarns=yarns, marks=marks)
+        ChartRow(
+          sheet=sheet,
+          row=row,
+          number=i + 1,
+          yarns=yarns,
+          marks=marks,
+          near=(hasInk(sheet) ? rowsNear(fabric.rows, i) : [])
+        )
       svg style=Over(sheet):
         for repeat, k in fabric.repeats key=k:
           path d=frameOf(fabric, repeat).map(b => blockBox(sheet, b)).join("")
@@ -43,7 +50,7 @@ component ChartSheet(fabric: Fabric, sheet: Sheet, yarns: Yarn[], marks: bool = 
             stroke-width=2
         path d=border fill="none" stroke="ink" stroke-width=edgeWidth(sheet) stroke-linejoin="round"
 
-component ChartRow(sheet: Sheet, row: Row, number: number, yarns: Yarn[], marks: bool):
+component ChartRow(sheet: Sheet, row: Row, number: number, yarns: Yarn[], marks: bool, near: Row[]):
   view:
     svg position="absolute" left=0 top=topOf(sheet, number) width=sheetWide(sheet) height=sheet.tall:
       for yarn in yarns.slice(1, 9).filter(y => row.stitches.some(s => s.yarn == y.id)) key=yarn.id:
@@ -56,7 +63,7 @@ component ChartRow(sheet: Sheet, row: Row, number: number, yarns: Yarn[], marks:
       path d=rowTens(sheet, row, number) fill="none" stroke="rule.strong" stroke-width=1.5
       path d=rowRest(sheet, row) fill="none" stroke="rule.strong" stroke-width=1
       path d=rowTorn(sheet, row) fill="alert"
-      path d=(hasInk(sheet) ? rowLines(sheet, row, 0) : "")
+      path d=(hasInk(sheet) ? rowLines(sheet, row, 0, near.isEmpty() ? [] : risesIn(near, min(number - 1, riseMost()))) : "")
         fill="none"
         stroke="ink"
         stroke-width=inkWidth(sheet)

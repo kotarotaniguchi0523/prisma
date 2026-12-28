@@ -5,13 +5,13 @@ use { Row, noticedRows, noticesAt, noticesOf, numberOf, rowAt } from "../chart/f
 use { At, Block, Edge, Fabric, Side, Step, Stage, isCut, withStep } from "../chart/shape.contract"
 use { Edit, Shaping, blockOf, insertAbove, removeAt, refusalOf, shapeRefusal, keepsCells } from "../chart/edit.contract"
 use { Craft, Band, Canvas, Chart, Work, edited, baseYarn, usedSymbols } from "../chart/work.contract"
-use { Sheet, blockBox, cellsAlong, rowBox, sheetOf, sheetTall, sheetWide, topOf, leftOf, cutRight, cutLeft, zoomToFit } from "../chart/draw.contract"
-use { Doing, Draft, Tool, Viewing, hasHandle, turnedTo, isLooking, isTorn, landingOf, Landing, Recent, draftStages, drafted, draggedDraft, emptyDrafts, redrafted, undrafted, toolOf, heldYarn, pickedRow, withStages, cutOf, draggedCut } from "../ui/doing.contract"
+use { Sheet, blockBox, cellsAlong, rowBox, sheetOf, sheetTall, sheetWide, topOf, leftOf, cutRight, cutLeft, zoomIn, Area } from "../chart/draw.contract"
+use { Doing, Draft, Tool, Viewing, hasHandle, turnedTo, isLooking, isTorn, landingOf, Landing, Recent, draftStages, drafted, draggedDraft, emptyDrafts, redrafted, undrafted, toolOf, heldYarn, pickedRow, withStages, cutOf, draggedCut, Size, sizeIn, sizeNow, stretchTo } from "../ui/doing.contract"
 use { Remedy, noticeWords, remedies } from "../chart/remedy.contract"
 use { Preview, blockPreview, cellsPreview, dyePreview, landingPreview, symbolPreview } from "../chart/preview.contract"
 use { stitchAt } from "../chart/placement.contract"
 use { ChartSheet, inkWidth, Over, StitchNumbers, labelled, labelStep, tintOf } from "../ui/chart.contract"
-use { AllSymbols, Dock, RingSymbols, RingYarns, ShapeRow, SketchRow, SymbolRow, YarnRow, symbolsAtHand } from "../ui/palette.contract"
+use { AllSymbols, Dock, RingSymbols, RingYarns, ShapeRow, SketchRow, SymbolRow, YarnRow, symbolsAtHand, SizeRow } from "../ui/palette.contract"
 use { BlockBubble, NoticeBubble, PlaceBubble, RowBubble, TornBubble, sizeOf } from "../ui/bubbles.contract"
 use { Divider, IconKey, Pill, Pressable } from "../ui/controls.contract"
 use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, aroundBottom, aroundTop, aroundWide, numbersIn, BrokenChart, ChartStart, PenPlace, isEndless } from "../ui/frame.contract"
@@ -21,7 +21,8 @@ use { pen-canvas } from "local/pen"
 // 編集画面。図を画面いっぱいに置き、道具はその上に浮かべる。文字は、作品と図の名前、数、注意の中身だけ。
 // 選んだ物にできることは、その物のすぐそばに出す
 
-fn wholeZoom(fabric: Fabric, ratio: number, screen: Screen) -> number = max(0.03, min(1, floor(100 * zoomToFit(fabric, ratio, screen.width - aroundWide() - 24, screen.height - aroundTop() - aroundBottom() - 8)) / 100))
+// paper は、100%の時の紙
+fn wholeZoom(paper: Sheet, screen: Screen) -> number = max(0.03, min(1, floor(100 * zoomIn(paper, screen.width - aroundWide() - 24, screen.height - aroundTop() - aroundBottom() - 8)) / 100))
 
 // 選んだ糸は、図を切り替えても変えない。していること、入れかけの端の数字、倍率は、図ごとに覚えておく
 component Editor(id: string):
@@ -109,10 +110,14 @@ component ChartEditor:
   derive yarn = heldYarn(held, lastYarn)
   derive noticed = noticedRows(fabric.rows)
   derive blank = canvas.past.isEmpty() && canvas.now.sketch == "" && isBlank(fabric)
-  derive whole = wholeZoom(fabric, work.ratio, screen)
+  derive paper = sheetOf(fabric, work.ratio, 1)
+  derive whole = wholeZoom(paper, screen)
+  derive sizing = sizeIn(doing).at(0)
+  derive spread = spreadOf(fabric, sizing ?? sizeNow(fabric))
   // 開いた時は、記号が読める大きさまでで止める
   derive zoom = viewing.zoom ?? max(0.4, whole)
-  derive sheet = sheetOf(fabric, work.ratio, zoom)
+  // 大きさを変えている間は、広がった先まで見えるように縮める
+  derive sheet = sheetOf(fabric, work.ratio, sizing == none ? zoom : min(zoom, wholeZoom(paper with { columns: paper.columns + max(0, spread.left + spread.right), rows: paper.rows + max(0, spread.up) }, screen)))
   derive locked = isCut(fabric)
   derive tool = toolOf(held)
   derive hasDraft = !locked && !(drafts.now.right.isEmpty() && drafts.now.left.isEmpty())
@@ -286,6 +291,10 @@ component ChartEditor:
     putDraft(side, withStages(drafts.now, side, stages))
   action addStep(side: Side, step: Step):
     putStages(side, withStep(draftStages(drafts.now, side), step))
+  action openSize:
+    start(Doing.Sizing(sizeNow(fabric)))
+  action setSize(size: Size):
+    putViewing(viewing with { doing: Doing.Sizing(size) })
   action decideShape:
     let decided = cut
     if !busy:
@@ -313,9 +322,13 @@ component ChartEditor:
       box position="absolute" inset=0:
         scroll width="100%" height="100%" overflow-x="auto" overflow-y="auto" scroll-padding="72px 8px 88px":
           // 図が小さい時は真ん中に、大きい時は端から見えるようにする
-          box min-width="100%" min-height="100%" width=sheetWide(sheet) + aroundWide() height=sheetTall(sheet) + aroundTop() + aroundBottom() padding=`${aroundTop()}px 0 ${aroundBottom()}px` box-sizing="border-box" display="flex" align-items="center" justify-content="center":
-            box position="relative" width=sheetWide(sheet) height=sheetTall(sheet) flex-shrink=0:
+          box min-width="100%" min-height="100%" width=sheetWide(sheet) + max(0, spread.left + spread.right) * sheet.wide + aroundWide() height=sheetTall(sheet) + max(0, spread.up) * sheet.tall + aroundTop() + aroundBottom() padding=`${aroundTop()}px 0 ${aroundBottom()}px` box-sizing="border-box" display="flex" align-items="center" justify-content="center":
+            box position="relative" width=sheetWide(sheet) height=sheetTall(sheet) flex-shrink=0 margin=`${max(0, spread.up) * sheet.tall}px ${max(0, spread.right) * sheet.wide}px 0 ${max(0, spread.left) * sheet.wide}px`:
+              for area in spreadAreas(sheet, fabric, spread) key=0:
+                SpreadPaper(area=area)
               ChartSheet(fabric=fabric, sheet=sheet, yarns=work.yarns, marks=work.marks)
+              if sizing != none:
+                SpreadCover(sheet=sheet, spread=spread)
               svg style=Over(sheet):
                 path d=selected fill="chosen" fill-opacity=0.16 stroke="chosen" stroke-width=2
               box style=Over(sheet) pointer-events="none":
@@ -391,6 +404,9 @@ component ChartEditor:
                 zoomed=zoomBy
                 undoing=undo
                 redoing=redo
+              if sizing == none && !isDrafting:
+                box position="absolute" left=-52 top=0:
+                  IconKey(name="広げる", say="図の大きさを変える", on=openSize, id="resize")
               if !summoned.isEmpty():
                 if tool == Tool.Yarns:
                   RingYarns(
@@ -488,64 +504,75 @@ component ChartEditor:
         Pill():
           ZoomKeys(zoom=zoom, on=zoomBy, whole=showWhole)
       Dock():
-        // 記号のほかの道具は、使っている間と、入れかけの数字がある間だけ、台に出す
-        if tool == Tool.Yarns || tool == Tool.Sketch:
-          IconKey(name="閉じる", say="記号に戻る", on=start(Doing.Drawing), id="tool-symbols")
-        if hasDraft && tool != Tool.EdgeShape:
-          EdgeKey(on=start(Doing.Shaping(Side.Right)), waits=true)
-        if tool == Tool.Symbols || tool == Tool.Range:
-          IconKey(
-            name="囲む",
-            say="囲む",
-            on=start(tool == Tool.Range ? Doing.Drawing : Doing.Enclosing),
-            id="tool-range",
-            chosen=tool == Tool.Range
+        for size in sizeIn(doing) key=0:
+          SizeRow(
+            size=size,
+            canWiden=!locked,
+            isSame=(size.rows == fabric.rows.length && size.columns == fabric.columns),
+            problem=refusalOf(fabric, stretchTo(fabric, size)),
+            on=setSize,
+            decide=editThen(stretchTo(fabric, size), held),
+            cancel=start(held)
           )
-          Divider()
-        match tool:
-          case Yarns
-            YarnRow(yarns=work.yarns, yarn=yarn, on=pickYarn)
-          case Sketch
-            SketchRow(
-              erasing=erasing,
-              pick=setErasing,
-              clear=sketched(""),
-              blank=canvas.now.sketch == ""
-            )
-          case EdgeShape
-            for side in [shapingSide(held)] key=0:
-              ShapeRow(
-                blank=!hasDraft,
-                side=side,
-                stages=draftStages(drafts.now, side),
-                drops=(side == Side.Right ? cut.right : cut.left).drops,
-                keep=drafts.now.keep,
-                pick=pickSide,
-                setKeep=setKeep(side),
-                add=addStep(side),
-                back=undo,
-                blankBack=lastDraft == none,
-                decide=decideShape,
-                skip=start(Doing.Drawing),
-                problem=shapeRefusal(fabric, cut)
-              )
-          case _
-            SymbolRow(
-              symbols=symbolsAtHand(usedSymbols(fabric), recent, symbol),
-              symbol=symbol,
-              isHeld=(tool == Tool.Symbols),
-              on=pickSymbol
-            )
+        if sizing == none:
+          // 記号のほかの道具は、使っている間と、入れかけの数字がある間だけ、台に出す
+          if tool == Tool.Yarns || tool == Tool.Sketch:
+            IconKey(name="閉じる", say="記号に戻る", on=start(Doing.Drawing), id="tool-symbols")
+          if hasDraft && tool != Tool.EdgeShape:
+            EdgeKey(on=start(Doing.Shaping(Side.Right)), waits=true)
+          if tool == Tool.Symbols || tool == Tool.Range:
             IconKey(
-              name=(isOpen ? "しまう" : "全部"),
-              say=`${isOpen ? "しまう" : "ほかの記号と道具"}。いまは${nameOf(symbol)}`,
-              on=toggle,
-              id="symbols-more",
-              chosen=isOpen
+              name="囲む",
+              say="囲む",
+              on=start(tool == Tool.Range ? Doing.Drawing : Doing.Enclosing),
+              id="tool-range",
+              chosen=tool == Tool.Range
             )
-        // ペン先のまわりの道具を、指でしまう
-        if !summoned.isEmpty():
-          IconKey(name="閉じる", say="閉じる", on=dismiss, id="ring-close")
+            Divider()
+          match tool:
+            case Yarns
+              YarnRow(yarns=work.yarns, yarn=yarn, on=pickYarn)
+            case Sketch
+              SketchRow(
+                erasing=erasing,
+                pick=setErasing,
+                clear=sketched(""),
+                blank=canvas.now.sketch == ""
+              )
+            case EdgeShape
+              for side in [shapingSide(held)] key=0:
+                ShapeRow(
+                  blank=!hasDraft,
+                  side=side,
+                  stages=draftStages(drafts.now, side),
+                  drops=(side == Side.Right ? cut.right : cut.left).drops,
+                  keep=drafts.now.keep,
+                  pick=pickSide,
+                  setKeep=setKeep(side),
+                  add=addStep(side),
+                  back=undo,
+                  blankBack=lastDraft == none,
+                  decide=decideShape,
+                  skip=start(Doing.Drawing),
+                  problem=shapeRefusal(fabric, cut)
+                )
+            case _
+              SymbolRow(
+                symbols=symbolsAtHand(usedSymbols(fabric), recent, symbol),
+                symbol=symbol,
+                isHeld=(tool == Tool.Symbols),
+                on=pickSymbol
+              )
+              IconKey(
+                name=(isOpen ? "しまう" : "全部"),
+                say=`${isOpen ? "しまう" : "ほかの記号と道具"}。いまは${nameOf(symbol)}`,
+                on=toggle,
+                id="symbols-more",
+                chosen=isOpen
+              )
+          // ペン先のまわりの道具を、指でしまう
+          if !summoned.isEmpty():
+            IconKey(name="閉じる", say="閉じる", on=dismiss, id="ring-close")
       if isOpen:
         AllSymbols(chosen=symbol, on=pickSymbol):
           IconKey(
@@ -558,6 +585,7 @@ component ChartEditor:
           // いちど切った編み地は、もう一度は切れない
           if !locked:
             EdgeKey(on=start(Doing.Shaping(Side.Right)), waits=hasDraft)
+          IconKey(name="広げる", say="図の大きさを変える", on=openSize, id="tool-size")
       box position="absolute" left=0 right=0 top=72 z-index=4:
         Troubles()
 
@@ -587,6 +615,56 @@ fn shapingSide(doing: Doing) -> Side = match doing { case Shaping(side) => side,
 keyframes fade-out:
   from, 60% opacity=0.16
   to opacity=0
+
+// 大きさを変えている間に、図の外へ広がるマスの数。負なら、その数だけなくなる
+type Spread = { left: number, right: number, up: number }
+fn spreadOf(fabric: Fabric, size: Size) -> Spread:
+  let more = size.columns - fabric.columns
+  Spread(left=size.side == Side.Left ? more : 0, right=size.side == Side.Right ? more : 0, up=size.rows - fabric.rows.length)
+
+// 図の下に敷く、広がる所の紙。目を足せるのは四角い図だけなので、形に切った図では、いちばん上の段の上にだけ敷く
+fn spreadAreas(sheet: Sheet, fabric: Fabric, spread: Spread) -> Area[]:
+  let up = max(0, spread.up) * sheet.tall
+  let left = max(0, spread.left) * sheet.wide
+  up + max(0, spread.left + spread.right) == 0 ? [] : isCut(fabric) ? fabric.rows.slice(-1).map(r => Area(left=leftOf(sheet, r.start, r.width), top=-1 * up, wide=r.width * sheet.wide, tall=up)) : [Area(left=-1 * left, top=-1 * up, wide=sheetWide(sheet) + max(0, spread.left + spread.right) * sheet.wide, tall=sheetTall(sheet) + up)]
+component SpreadPaper(area: Area):
+  view:
+    box position="absolute"
+      testId="spread"
+      left=area.left
+      top=area.top
+      width=area.wide
+      height=area.tall
+      box-sizing="border-box"
+      background-color="paper"
+      border-style="solid"
+      border-width=2
+      border-color="chosen"
+// なくなる所を、紙のまわりの色で覆う
+component SpreadCover(sheet: Sheet, spread: Spread):
+  view:
+    box style=Over(sheet) pointer-events="none" overflow="hidden":
+      box position="absolute"
+        left=0
+        top=0
+        width=max(0, -1 * spread.left) * sheet.wide
+        height=sheetTall(sheet)
+        background-color="desk"
+        opacity=0.85
+      box position="absolute"
+        right=0
+        top=0
+        width=max(0, -1 * spread.right) * sheet.wide
+        height=sheetTall(sheet)
+        background-color="desk"
+        opacity=0.85
+      box position="absolute"
+        left=0
+        top=0
+        width=sheetWide(sheet)
+        height=max(0, -1 * spread.up) * sheet.tall
+        background-color="desk"
+        opacity=0.85
 
 // 切ると無くなる所を、紙のまわりの色で覆う
 component CutCover(sheet: Sheet, right: Edge, left: Edge):

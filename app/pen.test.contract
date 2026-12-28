@@ -642,3 +642,51 @@ test "袖ぐりのある身頃を、始めから書き出しまで描き切る":
   tap "done"
   clock +5000
   expect sent sharePaper times == 1
+
+test "図からはみ出す回数でも、足りない分だけ広げてくり返し、1回で取り消せる":
+  clock +200
+  tap "symbol-裏目"
+  emit "pen" traced with "159.5,55"
+  clock +1000
+  tap "tool-range"
+  emit "pen" traced with "159.5,55 115.5,22"
+  tap "block-repeat-open"
+  tap "across-more"
+  tap "up-more"
+  tap "up-more"
+  tap "block-repeat"
+  clock +1000
+  expect tree has "row-7"
+  tap "row-6"
+  expect text "sentence" == "6段め（裏を見て）: 裏目、表目、裏目、表目、裏目、表目"
+  tap "row-close"
+  tap "undo"
+  expect tree missing "row-4"
+
+test "1目から3目を編み出すと、下の段の空く所まで1回で直せる":
+  clock +200
+  tap "symbols-more"
+  tap "all-編み出し3目"
+  emit "pen" traced with "115.5,55"
+  clock +1000
+  tap "next-notice"
+  expect text "notice" == "下の段の目は4目ですが、この段は2目しか使いません。2目余ります。"
+  tap "remedy-0"
+  clock +1000
+  expect tree missing "next-notice"
+  tap "row-2"
+  expect text "sentence" == "2段め（裏を見て）: 裏目×2、裏目の編み出し3目、裏目"
+  tap "row-above"
+  expect text "sentence" == "3段め（表を見て）: 表目×6"
+
+test "数を選んで交差を置き、裏目の形に切り替えられる":
+  clock +200
+  tap "symbols-more"
+  tap "cross-under-less"
+  tap "all-purl"
+  expect tree has "all-裏目の左上2目一度"
+  tap "all-左上2目と1目の交差（下側が裏目）"
+  emit "pen" traced with "159.5,22 71.5,22"
+  clock +1000
+  tap "row-3"
+  expect text "sentence" == "3段め（表を見て）: 左上2目と1目の交差（下側が裏目）、表目"

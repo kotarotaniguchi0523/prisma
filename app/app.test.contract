@@ -555,3 +555,49 @@ test "初めて開くと、棒針、かぎ針、タティングの見本が並�
   expect tree has "tool-rub"
   expect disabled "undo"
   expect tree missing "next-notice"
+
+test "図の大きさは、目と段をまとめて変えられ、1回で取り消せる":
+  at "/work/2"
+  clock +200
+  tap "resize"
+  expect disabled "size-decide"
+  type "size-columns" "40"
+  type "size-rows" "30"
+  expect tree has "spread"
+  // 決めるまでは、変わらない
+  expect tree missing "row-22"
+  tap "size-decide"
+  clock +2000
+  expect tree has "row-30"
+  expect tree missing "size-decide"
+  expect name "symbols-more" == "ほかの記号と道具。いまは裏目"
+  tap "undo"
+  expect tree missing "row-22"
+  tap "symbols-more"
+  tap "tool-size"
+  type "size-rows" "9"
+  tap "size-decide"
+  clock +1000
+  expect tree missing "row-10"
+
+test "形に切った図は、段だけを足せる":
+  at "/work/1"
+  clock +200
+  tap "resize"
+  expect tree missing "size-columns"
+  type "size-rows" "31"
+  tap "size-decide"
+  clock +1000
+  expect tree has "row-31"
+
+test "描けない大きさは、理由を出して決められない":
+  at "/work/2"
+  clock +200
+  tap "resize"
+  type "size-columns" "1"
+  expect enabled "size-decide"
+  type "size-columns" "28"
+  expect disabled "size-decide"
+  tap "size-cancel"
+  expect tree missing "size-decide"
+  expect tree has "resize"

@@ -1,4 +1,4 @@
-use { cellsWide, Symbol } from "./symbol.contract"
+use { cellsWide, Symbol, codeOf, hasTall, isTall } from "./symbol.contract"
 use { Stitch, Row, markOf, rowAt, totalsBefore, waiting, plain } from "./fabric.contract"
 use { At, Block, Drop, Edge, Fabric, Repeat, straightEdge } from "./shape.contract"
 
@@ -63,6 +63,32 @@ fn placed(row: Row) -> Placed[] = laidOut(row).map((c, p) => Placed(stitch=c.sti
 
 fn stitchAt(fabric: Fabric, at: At) -> Stitch? = placedAt(fabric, at.row).filter(p => at.column >= p.column && at.column < p.column + p.width).map(p => p.stitch).at(0)
 fn placedAt(fabric: Fabric, number: number) -> Placed[] = rowAt(fabric.rows, number - 1).map(r => placed(r)).flat()
+
+// === 縦にのびる記号 ===
+
+// 縦にのびる記号のうち、1つのマスに入る分。nth は、のびるマスの下から何番めか、of はその数。
+// 根元の目が表目、裏目、作り目なら、その記号の代わりに絵の下の端が入る。isPurl は、根元が裏目か
+type Rise = { column: number, symbol: Symbol, nth: number, of: number, isPurl: bool }
+fn riseMost() -> number = 12
+// その段の絵を決めるのに要る、上下の段。縦にのびる記号がなければ空
+fn rowsNear(rows: Row[], i: number) -> Row[] = rows.slice(i, i + 2).some(r => hasTall(r.kinds)) ? rows.slice(max(0, i - riseMost()), i + 1 + riseMost()) : []
+fn risesAt(rows: Row[], i: number) -> Rise[] = risesIn(rowsNear(rows, i), min(i, riseMost()))
+// near の下から at 番めの段の分
+fn risesIn(near: Row[], at: number) -> Rise[]:
+  // どのマスに何があるかを、段ごとに1つの文字にしておく。文字の中を探すのは、上限に数えられない
+  let tall = near.map(r => hasTall(r.kinds) ? `,${placed(r).filter(p => isTall(p.stitch.symbol)).map(p => `${p.column}${codeOf(p.stitch.symbol)}`).join(",")},` : "")
+  let roots = near.map((r, i) => (tall.at(i + 1) ?? "") == "" ? "" : `,${placed(r).filter(p => isRoot(p.stitch.symbol)).map(p => p.column).join(",")},`)
+  rowAt(near, at).map(r => placed(r).map(p => riseOf(p, tall, roots, at))).flat().flat()
+fn isRoot(symbol: Symbol) -> bool = symbol == Symbol.Knit || symbol == Symbol.Purl || symbol == Symbol.CastOn
+fn riseOf(p: Placed, tall: string[], roots: string[], at: number) -> Rise[]:
+  let symbol = isTall(p.stitch.symbol) ? [p.stitch.symbol] : isRoot(p.stitch.symbol) ? [Symbol.Slip, Symbol.Float, Symbol.Tuck, Symbol.TwistedTuck].filter(s => (tall.at(at + 1) ?? "").includes(`,${p.column}${codeOf(s)},`)) : []
+  symbol.map(s => riseBy(p, s, tall, roots, at))
+fn riseBy(p: Placed, symbol: Symbol, tall: string[], roots: string[], at: number) -> Rise:
+  let key = `,${p.column}${codeOf(symbol)},`
+  let up = range(riseMost()).find(n => !(tall.at(at + 1 + n) ?? "").includes(key)) ?? riseMost()
+  let down = isTall(p.stitch.symbol) ? range(at).find(n => !(tall.at(at - 1 - n) ?? "").includes(key)) ?? at : 0
+  let rooted = isTall(p.stitch.symbol) && at > down && (roots.at(at - 1 - down) ?? "").includes(`,${p.column},`) ? 1 : 0
+  Rise(column=p.column, symbol=symbol, nth=down + rooted, of=down + rooted + 1 + up, isPurl=p.stitch.symbol == Symbol.Purl)
 
 // くり返しの枠を描く所。右下の角が残っている、いちばん下の1模様
 fn frameOf(fabric: Fabric, repeat: Repeat) -> Block[] = fabric.rows.map((r, i) => r.marks.includes(markOf(repeat.id, 1)) ? i + 1 : 0).filter(n => n > 0).slice(0, 2).map(n => cornersIn(fabric, markOf(repeat.id, 1), n).map(column => Block(row=n, column=column, rows=repeat.rows, columns=repeat.columns))).flat().slice(0, 1)
