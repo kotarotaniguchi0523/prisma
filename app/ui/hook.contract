@@ -1,11 +1,11 @@
 use { OverPlane } from "./frame.contract"
-use { Plane, Ghost, Point } from "../chart/line.contract"
+use { Plane, Ghost, Point, inkParts } from "../chart/line.contract"
 use { Area } from "../chart/draw.contract"
 use { hookGlyph } from "../crochet/preview.contract"
-use { Base, Gather, HookSymbol, Into, HookTool, chain, gathered, heightOf, isChain, plain, hookName, hookOf } from "../crochet/symbol.contract"
+use { Base, Gather, HookSymbol, Into, HookTool, chain, gathered, heightOf, plain, hookName, hookOf, loveKnots } from "../crochet/symbol.contract"
 use { Counts, Crochet, Ending, HookRow, isPost, rowAt } from "../crochet/fabric.contract"
 use { lineInk, rowDots, pointAt } from "../crochet/draw.contract"
-use { groupOf } from "../crochet/edit.contract"
+use { groupOf, hasCount } from "../crochet/edit.contract"
 use { hookNoticeWords, hookNoticesAt, hookSentence } from "../crochet/words.contract"
 use { Choice } from "../crochet/touch.contract"
 use { Tint, Yarn } from "../chart/work.contract"
@@ -43,12 +43,13 @@ component HookPaper(work: Crochet, sheet: Plane, yarns: Yarn[]):
 
 component HookLine(sheet: Plane, row: HookRow, below: HookRow[], tint: Tint):
   view:
-    path d=lineInk(sheet, row, below)
-      fill="none"
-      stroke=threadOf(tint)
-      stroke-width=hookWidth(sheet)
-      stroke-linecap="round"
-      stroke-linejoin="round"
+    for part, i in inkParts(lineInk(sheet, row, below)) key=i:
+      path d=part
+        fill="none"
+        stroke=threadOf(tint)
+        stroke-width=hookWidth(sheet)
+        stroke-linecap="round"
+        stroke-linejoin="round"
     path d=(below.isEmpty() ? "" : rowDots(sheet, row)) fill=threadOf(tint)
 
 // === 記号の絵 ===
@@ -67,13 +68,14 @@ component HookGlyph(tool: HookTool, wide: number = 44, tall: number = 38):
 component HookInk(ghost: Ghost, wide: number, tall: number, color: string, width: number, opacity: number = 1):
   view:
     svg width=wide height=tall aria-hidden=true pointer-events="none":
-      path d=ghost.ink
-        fill="none"
-        stroke=color
-        stroke-opacity=opacity
-        stroke-width=width
-        stroke-linecap="round"
-        stroke-linejoin="round"
+      for part, i in inkParts(ghost.ink) key=i:
+        path d=part
+          fill="none"
+          stroke=color
+          stroke-opacity=opacity
+          stroke-width=width
+          stroke-linecap="round"
+          stroke-linejoin="round"
       path d=ghost.dots fill=color fill-opacity=opacity
 
 // 目や線を、図の上から色で重ねる
@@ -146,10 +148,12 @@ fn intoOf(base: Base, into: Into) -> HookTool = hookOf(plain(base)) with { into:
 
 type ToolGroup = { name: string, tools: HookTool[] }
 fn toolGroups() -> ToolGroup[] = [
-  ToolGroup(name="編む", tools=everydayTools().concat([hookOf(plain(Base.DoubleTreble)), hookOf(plain(Base.Crab)), hookOf(plain(Base.Picot))])),
+  ToolGroup(name="編む", tools=everydayTools().concat([hookOf(plain(Base.DoubleTreble)), hookOf(plain(Base.TripleTreble)), hookOf(plain(Base.Crab))])),
   ToolGroup(name="増やす", tools=[manyOf(Base.Single, 2), manyOf(Base.Single, 3), manyOf(Base.HalfDouble, 2), manyOf(Base.Double, 2), manyOf(Base.Double, 3), manyOf(Base.Double, 5)]),
   ToolGroup(name="減らす", tools=[hookOf(gathered(Base.Single, Gather.Together, 2)), hookOf(gathered(Base.Single, Gather.Together, 3)), hookOf(gathered(Base.HalfDouble, Gather.Together, 2)), hookOf(gathered(Base.Double, Gather.Together, 2)), hookOf(gathered(Base.Double, Gather.Together, 3))]),
-  ToolGroup(name="ふくらむ", tools=[hookOf(gathered(Base.HalfDouble, Gather.Cluster, 3)), hookOf(gathered(Base.Double, Gather.Cluster, 3)), hookOf(gathered(Base.Double, Gather.Cluster, 5)), hookOf(gathered(Base.Double, Gather.Popcorn, 5))]),
+  ToolGroup(name="ふくらむ", tools=[hookOf(gathered(Base.HalfDouble, Gather.Cluster, 3)), hookOf(gathered(Base.Double, Gather.Cluster, 3)), hookOf(gathered(Base.Double, Gather.Cluster, 5)), hookOf(gathered(Base.Double, Gather.Popcorn, 5)), hookOf(gathered(Base.HalfDouble, Gather.TiedCluster, 3)), hookOf(gathered(Base.Double, Gather.TiedCluster, 3))]),
+  ToolGroup(name="交わる、分かれる", tools=[hookOf(gathered(Base.Double, Gather.Crossed, 2)), hookOf(gathered(Base.Double, Gather.LeftOver, 2)), hookOf(gathered(Base.Double, Gather.RightOver, 2)), hookOf(gathered(Base.Double, Gather.LeftOver, 4)), hookOf(gathered(Base.Double, Gather.RightOver, 4)), hookOf(gathered(Base.Double, Gather.Cross, 2)), hookOf(gathered(Base.Treble, Gather.Cross, 2)), hookOf(gathered(Base.Double, Gather.Forked, 1)), hookOf(gathered(Base.Double, Gather.Joined, 1))]),
+  ToolGroup(name="飾る", tools=[hookOf(plain(Base.Picot)), hookOf(plain(Base.TwistedSingle)), hookOf(plain(Base.LoopSingle)), hookOf(plain(Base.LoopDouble)), hookOf(loveKnots(2))]),
   ToolGroup(name="すくう所を変える", tools=[intoOf(Base.Single, Into.BackLoop), intoOf(Base.Single, Into.FrontLoop), intoOf(Base.Double, Into.FrontPost), intoOf(Base.Double, Into.BackPost)]),
 ]
 // いつもの6つの後に、図で使っている物と、いま持っている物を足す
@@ -188,18 +192,18 @@ component RingTools(x: number, y: number, held: HookTool, on: action(HookTool)):
 
 fn intosFor(symbol: HookSymbol) -> Into[] = heightOf(symbol) > 1 ? [Into.Top, Into.BackLoop, Into.FrontLoop, Into.FrontPost, Into.BackPost] : [Into.Top, Into.BackLoop, Into.FrontLoop]
 
-component StitchBubble(work: Crochet, sheet: Plane, spare: number, choice: Choice, area: Area, erase: action(), hookInto: action(Into), setChain: action(number), close: action()):
+component StitchBubble(work: Crochet, sheet: Plane, spare: number, choice: Choice, area: Area, erase: action(), hookInto: action(Into), setCount: action(number), close: action()):
   state isChoosing = false
   action openInto:
     isChoosing = !isChoosing
   derive group = groupOf(work, choice.row, choice.ids)
   derive posts = group.filter(s => isPost(s) && s.into != Into.InRing)
-  derive chains = group.length == 1 ? group.filter(s => isChain(s.symbol)) : []
+  derive counted = group.length == 1 ? group.filter(s => hasCount(s.symbol)) : []
   view:
     Balloon(area=area, sheetWide=sheet.wide, sheetTall=sheet.tall, wide=320, away=28, spare=spare):
       row gap=2 align-items="center" justify-content="center":
-        for one in chains key=one.id:
-          Stepper(label="鎖の数", value=one.symbol.count, least=1, most=60, on=setChain, id="chain")
+        for one in counted key=one.id:
+          Stepper(label=(one.symbol.base == Base.LoveKnot ? "七宝編みの数" : "鎖の数"), value=one.symbol.count, least=1, most=60, on=setCount, id="chain")
         if !posts.isEmpty():
           IconKey(name="すくう所", say="すくう所を変える", on=openInto, id="stitch-into", chosen=isChoosing)
         IconKey(name="消しゴム", say="消す", on=erase, id="stitch-erase")

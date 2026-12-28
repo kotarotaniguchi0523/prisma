@@ -4,7 +4,7 @@ use { Area } from "../chart/draw.contract"
 use { Base, Into, HookTool, plain, hookName, hookOf } from "../crochet/symbol.contract"
 use { Counts, Crochet, Ending, HookRow, rowAt } from "../crochet/fabric.contract"
 use { pointAt, hookSheetOf } from "../crochet/draw.contract"
-use { dyed, erased, hookedInto, inserted, removed, restarted, swapped, withCounts, withEnding, chained, loopCount } from "../crochet/edit.contract"
+use { dyed, erased, hookedInto, inserted, removed, restarted, swapped, withCounts, withEnding, loopCount, recounted } from "../crochet/edit.contract"
 use { Choice, spotNear, stitchNear, stitchesIn } from "../crochet/touch.contract"
 use { Plan, chosenInk, ghostOf, gripOf, planOf, planWords, planned, pullOf, rubbedIn, spanOf, spotsOf, belowOf, standsOf } from "../crochet/preview.contract"
 use { hookNotices, hookNoticesAt, hookNoticeWords, hooksUsed } from "../crochet/words.contract"
@@ -339,8 +339,8 @@ component ChosenStitches(work: Crochet, sheet: Plane, spare: number, choice: Cho
     leave()
   action hookInto(into: Into):
     put(hookedInto(work, choice.row, choice.ids, into))
-  action setChain(count: number):
-    put(chained(work, choice.row, choice.ids.at(0) ?? 0, count))
+  action setCount(count: number):
+    put(recounted(work, choice.row, choice.ids, count))
   view:
     Traced(ghost=chosenInk(work, sheet, choice), sheet=sheet, color="chosen")
     for grip in gripOf(work, sheet, choice) key=0:
@@ -354,7 +354,7 @@ component ChosenStitches(work: Crochet, sheet: Plane, spare: number, choice: Cho
       area=span,
       erase=erase,
       hookInto=hookInto,
-      setChain=setChain,
+      setCount=setCount,
       close=leave
     )
 

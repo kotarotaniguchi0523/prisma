@@ -1,17 +1,41 @@
 // かぎ針の記号辞書。domain/crochet/symbols.sou を写したもの。
 // 名前に日本語が使えないので、識別子は英語（US 表記）、JIS の呼び名は nameOf に持つ
 
-// 上から、わの作り目、鎖、引き抜き、細編みの仲間、背の高い目、ピコット
-enum Base = Ring | Chain | SlipStitch | Single | Crab | HalfDouble | Double | Treble | DoubleTreble | Picot
-// 何目かを1つにまとめる編み方。together は足元が目の数だけあり、cluster と popcorn は足元が1か所
-enum Gather = Plain | Together | Cluster | Popcorn
-// count は、まとめる目の数。鎖では、鎖の数。わの作り目では、鎖の輪の数で、0なら糸のわ
+// 上から、わの作り目、鎖と七宝、引き抜き、細編みの仲間、背の高い目、ピコット
+enum Base =
+  Ring
+  | Chain
+  | LoveKnot
+  | SlipStitch
+  | Single
+  | Crab
+  | TwistedSingle
+  | LoopSingle
+  | HalfDouble
+  | Double
+  | LoopDouble
+  | Treble
+  | DoubleTreble
+  | TripleTreble
+  | Picot
+// 足や頭の数が変わる編み方。Together は足元が目の数だけあり、Cluster と TiedCluster（変わり玉編み）と Popcorn は足元が1か所。
+// Crossed、LeftOver、RightOver は交差編みで、1目が残りの目と足を重ねる。上になる目は、足元の左右で言う。
+// Forked は Y字、Joined は逆Y字、Cross はクロス編み
+enum Gather = Plain | Together | Cluster | TiedCluster | Popcorn | Crossed | LeftOver | RightOver | Forked | Joined | Cross
+// count は、まとめる目の数。鎖と七宝では、その数。Y字とクロスでは、頭の間の鎖の数。逆Y字では、足の間に飛ばす目の数。
+// わの作り目では、鎖の輪の数で、0なら糸のわ
 type HookSymbol = { base: Base, gather: Gather, count: number }
 
 fn plain(base: Base) -> HookSymbol = HookSymbol(base=base, gather=Gather.Plain, count=1)
 fn chain(count: number) -> HookSymbol = HookSymbol(base=Base.Chain, gather=Gather.Plain, count=count)
 fn gathered(base: Base, gather: Gather, count: number) -> HookSymbol = HookSymbol(base=base, gather=gather, count=count)
+fn loveKnots(count: number) -> HookSymbol = HookSymbol(base=Base.LoveKnot, gather=Gather.Plain, count=count)
+fn isCrossed(gather: Gather) -> bool = gather == Gather.Crossed || gather == Gather.LeftOver || gather == Gather.RightOver
 fn isChain(symbol: HookSymbol) -> bool = symbol.base == Base.Chain
+// 目と目の間に渡す物。どこもすくわない
+fn isHung(symbol: HookSymbol) -> bool = isChain(symbol) || symbol.base == Base.LoveKnot
+// 渡す物の、鎖で数えた長さ。七宝の1目は、鎖3目ぐらいの長さに引き出す
+fn slackOf(symbol: HookSymbol) -> number = isChain(symbol) ? symbol.count : symbol.base == Base.LoveKnot ? symbol.count * 2.4 : 0
 fn isRing(symbol: HookSymbol) -> bool = symbol.base == Base.Ring
 
 // 下の段のどこをすくうか。半目と足は、編み地を表から見た言い方
@@ -19,18 +43,42 @@ enum Into = Top | BackLoop | FrontLoop | FrontPost | BackPost | Space | InRing
 // 目を1つずつ区別せずに、鎖やわの全体を編みくるむ
 fn isAround(into: Into) -> bool = into == Into.Space || into == Into.InRing
 
-// 下の段をすくう数。鎖とピコットは、どこもすくわない
-fn loopsUsed(symbol: HookSymbol) -> number = symbol.gather == Gather.Together ? symbol.count : match symbol.base { case Ring => 0, case Chain => 0, case Picot => 0, case _ => 1 }
-// 上の段がすくえる目の数
-fn loopsMade(symbol: HookSymbol) -> number = match symbol.base { case Ring => 1, case Chain => symbol.count, case Picot => 0, case _ => 1 }
+// 下の段の、どこに足を置き、何目分を使うか。feet は右からの番号で、wide には飛ばす目も入る。
+// なぞって続けて編む時は wide ずつ進むので、上に増えた目の分だけ下を飛ばし、目の数は変わらない
+type Stance = { feet: number[], wide: number }
+fn stanceOf(symbol: HookSymbol) -> Stance = match symbol.gather {
+  case Together => together(symbol.count),
+  case Crossed => together(symbol.count),
+  case LeftOver => together(symbol.count),
+  case RightOver => together(symbol.count),
+  case Forked => Stance(feet=[0], wide=symbol.count + 2),
+  case Joined => Stance(feet=[0, symbol.count + 1], wide=symbol.count + 2),
+  case Cross => Stance(feet=[0, symbol.count + 1], wide=symbol.count + 2),
+  case _ => symbol.base == Base.Ring || symbol.base == Base.Picot || isHung(symbol) ? Stance(feet=[], wide=0) : together(1),
+}
+// なぞって続ける時に、最後の足の左に残す目の数
+fn skippedAfter(symbol: HookSymbol) -> number = stanceOf(symbol).wide - 1 - (stanceOf(symbol).feet.at(-1) ?? -1)
+fn together(count: number) -> Stance = Stance(feet=range(count), wide=count)
+// 上の段がすくえる目の数。七宝は、輪と輪の間の細編みをすくう
+fn loopsMade(symbol: HookSymbol) -> number = match symbol.gather {
+  case Plain => symbol.base == Base.Chain ? symbol.count : symbol.base == Base.LoveKnot ? max(1, symbol.count - 1) : symbol.base == Base.Picot ? 0 : 1,
+  case Forked => symbol.count + 2,
+  case Cross => symbol.count + 2,
+  case _ => isCrossed(symbol.gather) ? symbol.count : 1,
+}
 // 鎖1目を1とした高さ。その目の立ち上がりに編む鎖の数と同じ
-fn heightOf(symbol: HookSymbol) -> number = match symbol.base {
+fn heightOf(symbol: HookSymbol) -> number = baseHeight(symbol.base) + (symbol.gather == Gather.Forked || symbol.gather == Gather.Joined || symbol.gather == Gather.Cross ? 1 : 0)
+fn baseHeight(base: Base) -> number = match base {
   case Single => 1,
   case Crab => 1,
+  case TwistedSingle => 1,
+  case LoopSingle => 1,
   case HalfDouble => 2,
   case Double => 3,
+  case LoopDouble => 3,
   case Treble => 4,
   case DoubleTreble => 5,
+  case TripleTreble => 6,
   case Ring => 1,
   case _ => 0,
 }
@@ -38,21 +86,35 @@ fn heightOf(symbol: HookSymbol) -> number = match symbol.base {
 fn baseName(base: Base) -> string = match base {
   case Ring => "わの作り目",
   case Chain => "鎖",
+  case LoveKnot => "七宝編み",
   case SlipStitch => "引き抜き編み",
   case Single => "細編み",
   case Crab => "バック細編み",
+  case TwistedSingle => "ねじり細編み",
+  case LoopSingle => "細編みのリング編み",
   case HalfDouble => "中長編み",
   case Double => "長編み",
+  case LoopDouble => "長編みのリング編み",
   case Treble => "長々編み",
   case DoubleTreble => "三つ巻き長編み",
+  case TripleTreble => "四つ巻き長編み",
   case Picot => "鎖3目のピコット",
 }
 fn nameOf(symbol: HookSymbol) -> string = match symbol.gather {
   case Together => `${baseName(symbol.base)}${symbol.count}目一度`,
   case Cluster => `${baseName(symbol.base)}${symbol.count}目の玉編み`,
+  case TiedCluster => `${baseName(symbol.base)}${symbol.count}目の変わり玉編み`,
   case Popcorn => `${baseName(symbol.base)}${symbol.count}目のパプコーン編み`,
-  case Plain => symbol.base == Base.Chain ? `鎖${symbol.count}目` : symbol.base == Base.Ring && symbol.count > 0 ? `鎖${symbol.count}目の輪` : baseName(symbol.base),
+  case Crossed => `${baseName(symbol.base)}${crossWords(symbol.count)}交差`,
+  case LeftOver => `${baseName(symbol.base)}${crossWords(symbol.count)}左上交差`,
+  case RightOver => `${baseName(symbol.base)}${crossWords(symbol.count)}右上交差`,
+  case Forked => `${baseName(symbol.base)}のY字編み`,
+  case Joined => `${baseName(symbol.base)}の逆Y字編み`,
+  case Cross => `${baseName(symbol.base)}のクロス編み`,
+  case Plain => isHung(symbol) ? `${baseName(symbol.base)}${symbol.count}目` : symbol.base == Base.Ring && symbol.count > 0 ? `鎖${symbol.count}目の輪` : baseName(symbol.base),
 }
+
+fn crossWords(count: number) -> string = count == 2 ? "1目" : `1目と${count - 1}目の`
 
 // 裏を見て編む段で、手がすくう所。記号の形は、裏を見て編んでも変わらない
 fn backOf(into: Into) -> Into = match into {
@@ -82,26 +144,44 @@ fn hookName(tool: HookTool) -> string = `${workName(tool.symbol, tool.into)}${to
 
 // === 短い書き方 ===
 
-fn bases() -> Base[] = [Base.Ring, Base.Chain, Base.SlipStitch, Base.Single, Base.Crab, Base.HalfDouble, Base.Double, Base.Treble, Base.DoubleTreble, Base.Picot]
+fn bases() -> Base[] = [Base.Ring, Base.Chain, Base.LoveKnot, Base.SlipStitch, Base.Single, Base.Crab, Base.TwistedSingle, Base.LoopSingle, Base.HalfDouble, Base.Double, Base.LoopDouble, Base.Treble, Base.DoubleTreble, Base.TripleTreble, Base.Picot]
 fn baseCode(base: Base) -> string = match base {
   case Ring => "ring",
   case Chain => "ch",
+  case LoveKnot => "knot",
   case SlipStitch => "sl",
   case Single => "sc",
   case Crab => "crab",
+  case TwistedSingle => "tsc",
+  case LoopSingle => "lsc",
   case HalfDouble => "hdc",
   case Double => "dc",
+  case LoopDouble => "ldc",
   case Treble => "tr",
   case DoubleTreble => "dtr",
+  case TripleTreble => "ttr",
   case Picot => "picot",
 }
-fn gatherCode(gather: Gather) -> string = match gather { case Plain => "", case Together => "tog", case Cluster => "cl", case Popcorn => "pop" }
+fn gatherCode(gather: Gather) -> string = match gather {
+  case Plain => "",
+  case Together => "tog",
+  case Cluster => "cl",
+  case TiedCluster => "tied",
+  case Popcorn => "pop",
+  case Crossed => "cross",
+  case LeftOver => "left",
+  case RightOver => "right",
+  case Forked => "fork",
+  case Joined => "join",
+  case Cross => "x",
+}
+fn gathers() -> Gather[] = [Gather.Together, Gather.Cluster, Gather.TiedCluster, Gather.Popcorn, Gather.Crossed, Gather.LeftOver, Gather.RightOver, Gather.Forked, Gather.Joined, Gather.Cross]
 fn codeOf(symbol: HookSymbol) -> string = symbol.gather == Gather.Plain && symbol.count == 1 ? baseCode(symbol.base) : `${baseCode(symbol.base)}-${symbol.count}${gatherCode(symbol.gather)}`
 // 知らない書き方なら空
 fn symbolsIn(code: string) -> HookSymbol[]:
   let parts = code.split("-")
   let rest = parts.at(1) ?? "1"
-  let gather = [Gather.Together, Gather.Cluster, Gather.Popcorn].find(g => rest.endsWith(gatherCode(g))) ?? Gather.Plain
+  let gather = gathers().find(g => rest.endsWith(gatherCode(g))) ?? Gather.Plain
   bases().filter(b => some(baseCode(b)) == parts.at(0)).map(b => HookSymbol(base=b, gather=gather, count=parseNumber(rest.replaceAll(gatherCode(gather), "")) ?? 1))
 fn intoCode(into: Into) -> string = match into { case Top => "t", case BackLoop => "b", case FrontLoop => "f", case FrontPost => "p", case BackPost => "q", case Space => "s", case InRing => "r" }
 fn intoIn(code: string) -> Into = match code { case "b" => Into.BackLoop, case "f" => Into.FrontLoop, case "p" => Into.FrontPost, case "q" => Into.BackPost, case "s" => Into.Space, case "r" => Into.InRing, case _ => Into.Top }
@@ -109,5 +189,9 @@ fn intoIn(code: string) -> Into = match code { case "b" => Into.BackLoop, case "
 assert nameOf(gathered(Base.Double, Gather.Together, 2)) == "長編み2目一度"
 assert symbolsIn(codeOf(gathered(Base.HalfDouble, Gather.Cluster, 3))) == [gathered(Base.HalfDouble, Gather.Cluster, 3)]
 assert symbolsIn(codeOf(chain(12))) == [chain(12)]
+assert gathers().every(g => symbolsIn(codeOf(gathered(Base.Double, g, 2))) == [gathered(Base.Double, g, 2)])
+assert bases().every(b => symbolsIn(codeOf(plain(b))) == [plain(b)])
 assert symbolsIn("zz") == []
+assert stanceOf(gathered(Base.Double, Gather.Cross, 2)) == Stance(feet=[0, 3], wide=4)
+assert nameOf(gathered(Base.Double, Gather.LeftOver, 4)) == "長編み1目と3目の左上交差"
 assert hookName(HookTool(symbol=plain(Base.Double), into=Into.Top, times=5)) == "長編み5目編み入れる"

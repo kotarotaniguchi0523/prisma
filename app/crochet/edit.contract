@@ -1,4 +1,4 @@
-use { Base, Into, HookTool, chain, isAround, isChain, isRing, loopsMade, loopsUsed, plain } from "./symbol.contract"
+use { Base, Into, HookTool, chain, Gather, HookSymbol, Stance, isAround, isChain, isHung, isRing, loopsMade, plain, skippedAfter, slackOf, stanceOf } from "./symbol.contract"
 use { Counts, Crochet, Ending, HookRow, HookStitch, above, isPost, postsOf, rowAt, startedWith, stitchOf, turnedIn, has, idText, loopCount, loopsIn, loosened, matesIn, hookStitchesAt, highest } from "./fabric.contract"
 use { totalsBefore, distinct } from "../chart/fabric.contract"
 
@@ -63,18 +63,21 @@ fn startedEnding(work: Crochet, below: HookRow) -> Ending = work.isRound ? below
 // どこを、どうすくうか。1つが1目ぶん
 type Footing = { into: Into, feet: number[] }
 fn workedFeet(work: Crochet, below: HookRow, loops: number[], tool: HookTool) -> Footing[]:
-  let used = max(1, loopsUsed(tool.symbol))
+  let stance = stanceOf(tool.symbol)
+  let used = max(1, stance.wide)
   let total = loopsIn(below)
   let owners = chainMiddles(below, work)
   // 鎖に触れたら、鎖の1目を割らずに、全体を編みくるむ
   let settled = distinct(alike(work, total, loops).map(l => tool.into == Into.Top && (owners.at(l) ?? -1) >= 0 ? owners.at(l) ?? l : l))
   let taken = used == 1 ? settled : runStarts(work.isRound ? turnedToRun(settled, total) : settled, used, total)
   // 1周の全部に入れる時は、最後の組が、始めの組の目をもう一度使わない
-  taken.map(l => footingOn(owners, tool.into, nextLoops(l, used, total, work.isRound && settled.length < total)))
+  taken.map(l => footingOn(owners, tool.into, standing(stance, nextLoops(l, used, total, work.isRound && settled.length < total))))
 // 頭をすくう目が鎖に乗れば束にすくい、束にすくう目がふつうの目に乗れば頭をすくう。owners は chainMiddles の答え
 fn footingOn(owners: number[], into: Into, feet: number[]) -> Footing:
   let owner = feet.isEmpty() ? -1 : owners.at(feet.at(0) ?? 0) ?? -1
   owner >= 0 && (into == Into.Top || into == Into.Space) ? Footing(into=Into.Space, feet=feet.length == 1 ? [owner] : feet) : Footing(into=into == Into.Space ? Into.Top : into, feet=feet)
+// 続いた輪 loops のうち、足を置く所
+fn standing(stance: Stance, loops: number[]) -> number[] = stance.feet.map(n => loops.slice(n, n + 1)).flat()
 // 輪 first から左へ count 本。円では、段の切れ目をまたいで続く
 fn nextLoops(first: number, count: number, total: number, isRound: bool) -> number[] = range(min(count, total)).map(n => isRound ? (first + n) % total : first + n).filter(f => f < total)
 // 2目一度は、続いた輪を used 本ずつ使う。続きの途中から始まる組は、右から数え直す
@@ -109,10 +112,16 @@ fn workedInRing(work: Crochet, turn: number, tool: HookTool) -> Crochet:
 
 // === 鎖 ===
 
-// 段 i の、目 after の左に、count 目の鎖をはさむ。after が鎖なら、その数を count にする
-fn chained(work: Crochet, i: number, after: number, count: number) -> Crochet:
+// 段 i の、目 after の左に、鎖か七宝をはさむ。after が、もうはさんだ物なら、それと替える
+fn strung(work: Crochet, i: number, after: number, symbol: HookSymbol) -> Crochet:
   let ids = idText(alikeIds(work, i, [after]))
-  numbered(work, i, hookStitchesAt(work.rows, i).map(s => !has(ids, s.id) ? [s] : isChain(s.symbol) ? [s with { symbol: chain(count) }] : [s, stitchOf(0, chain(count), Into.Top, [])]).flat())
+  numbered(work, i, hookStitchesAt(work.rows, i).map(s => !has(ids, s.id) ? [s] : isHung(s.symbol) ? [s with { symbol: symbol }] : [s, stitchOf(0, symbol, Into.Top, [])]).flat())
+fn chained(work: Crochet, i: number, after: number, count: number) -> Crochet = strung(work, i, after, chain(count))
+// 選んだ鎖か七宝の数か、頭の間の鎖の数を替える
+fn recounted(work: Crochet, i: number, ids: number[], count: number) -> Crochet:
+  let text = idText(alikeIds(work, i, ids))
+  restitched(work, i, hookStitchesAt(work.rows, i).map(s => has(text, s.id) && hasCount(s.symbol) ? s with { symbol: s.symbol with { count: count } } : s))
+fn hasCount(symbol: HookSymbol) -> bool = isHung(symbol) || symbol.gather == Gather.Forked || symbol.gather == Gather.Cross
 // ピコットも、同じように目の左に足す
 fn crowned(work: Crochet, i: number, after: number) -> Crochet:
   let ids = idText(alikeIds(work, i, [after]))
@@ -130,16 +139,16 @@ fn erased(work: Crochet, i: number, ids: number[]) -> Crochet:
   let text = idText(alikeIds(work, i, ids))
   let left = hookStitchesAt(work.rows, i).filter(s => !has(text, s.id))
   i == 0 ? work : left.every(s => !isPost(s)) ? removed(work, i) : restitched(work, i, left)
-// すくう数が変わる記号に替えると、余る足元は外れ、足りない足元は左どなりから足す。鎖の数と、わに編む所は変えない
+// 足の置き方が変わる記号に替えると、いちばん右の足元から置き直す。鎖の数と、わに編む所は変えない
 fn swapped(work: Crochet, i: number, ids: number[], tool: HookTool) -> Crochet:
   let text = idText(alikeIds(work, i, ids))
   let total = max(1, loopCount(work, i - 1))
-  numbered(work, i, hookStitchesAt(work.rows, i).map(s => !has(text, s.id) || isPost(s) != (loopsUsed(tool.symbol) > 0) ? [s] : swappedOne(s, tool, total, work.isRound)).flat())
+  numbered(work, i, hookStitchesAt(work.rows, i).map(s => !has(text, s.id) || isPost(s) == stanceOf(tool.symbol).feet.isEmpty() ? [s] : swappedOne(s, tool, total, work.isRound)).flat())
 fn swappedOne(stitch: HookStitch, tool: HookTool, total: number, isRound: bool) -> HookStitch[]:
-  let used = loopsUsed(tool.symbol)
+  let stance = stanceOf(tool.symbol)
   // どこもすくっていない目は、替えた後も、すくっていないまま
-  let feet = stitch.feet.isEmpty() ? [] : stitch.feet.length == used ? stitch.feet : nextLoops(stitch.feet.at(0) ?? 0, used, total, isRound)
-  let next = stitch with { symbol: isChain(stitch.symbol) && isChain(tool.symbol) ? stitch.symbol : tool.symbol, feet: feet, into: stitch.into == Into.InRing || isAround(stitch.into) && tool.into == Into.Top ? stitch.into : tool.into }
+  let feet = stitch.feet.isEmpty() ? [] : stitch.feet.length == stance.feet.length && stance.feet == stanceOf(stitch.symbol).feet ? stitch.feet : standing(stance, nextLoops(stitch.feet.at(0) ?? 0, stance.wide, total, isRound))
+  let next = stitch with { symbol: isHung(stitch.symbol) && stitch.symbol.base == tool.symbol.base ? stitch.symbol : tool.symbol, feet: feet, into: stitch.into == Into.InRing || isAround(stitch.into) && tool.into == Into.Top ? stitch.into : tool.into }
   [next].concat(range(tool.times - 1).map(n => next with { id: 0 }))
 fn hookedInto(work: Crochet, i: number, ids: number[], into: Into) -> Crochet:
   let text = idText(alikeIds(work, i, ids))
@@ -196,10 +205,10 @@ fn spreadIn(work: Crochet, i: number, feet: number[]) -> number:
   // 円では、いちばん広いすき間のほかが、組の幅。段の切れ目をまたいでもよい
   max(1, work.isRound ? min(wide, loopCount(work, i - 1) + 1 - highest(sorted.map((f, k) => k == 0 ? 1 : f - (sorted.at(k - 1) ?? f)))) : wide)
 // 丸に触れただけの時の、次の組までの目数。組のすぐ前に、組の終わりと同じ目があれば、その間を守る。
-// なければ、組が使う幅に、終わりの鎖が飛ばす分を足す
+// なければ、組が使う幅に、終わりの鎖や Y字編みが飛ばす分を足す
 fn periodOf(work: Crochet, i: number, ids: number[]) -> number:
   let group = groupOf(work, i, ids)
-  let packed = spreadIn(work, i, group.map(s => s.feet).flat()) + sum(group.slice(-1).filter(s => isChain(s.symbol)).map(s => s.symbol.count))
+  let packed = spreadIn(work, i, group.map(s => s.feet).flat()) + sum(group.slice(-1).map(s => isHung(s.symbol) ? floor(slackOf(s.symbol)) : 0)) + sum(group.filter(s => isPost(s)).slice(-1).map(s => skippedAfter(s.symbol)))
   max(packed, gapBefore(work, i, group))
 fn gapBefore(work: Crochet, i: number, group: HookStitch[]) -> number:
   let isBack = rowAt(work.rows, i).some(r => r.direction == "左から右")
@@ -223,7 +232,7 @@ fn relinked(work: Crochet, row: HookRow, below: HookRow[]) -> HookRow:
   row with { stitches: row.stitches.map((s, k) => !isPost(s) ? s : inRing ? s with { into: Into.InRing, feet: [0] } : s.into == Into.InRing ? s with { into: Into.Top, feet: [min(places.at(k) ?? 0, total - 1)] } : refit(s, footingOn(owners, s.into, s.feet.filter(f => f < total)))) }
 // 段 i の上に、その段の目を1目ずつ拾う段を差し込む
 fn inserted(work: Crochet, i: number, tool: HookTool) -> Crochet:
-  let one = tool with { times: 1, into: Into.Top, symbol: loopsUsed(tool.symbol) == 1 ? tool.symbol : plain(Base.Single) }
+  let one = tool with { times: 1, into: Into.Top, symbol: stanceOf(tool.symbol).wide == 1 ? tool.symbol : plain(Base.Single) }
   let lower = work with { rows: work.rows.slice(0, i + 1) }
   let count = i == 0 && work.isRound ? max(1, rowAt(work.rows, 1).map(r => postsOf(r).length).at(0) ?? work.fold) : loopCount(work, i)
   let grown = i == 0 && work.isRound ? ringed(lower, count, one, work.rows.at(1)?.ending ?? Ending.Joined) : worked(lower with { fold: 1 }, i, range(count), one)

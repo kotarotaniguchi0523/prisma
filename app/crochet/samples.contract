@@ -1,7 +1,7 @@
-use { Base, Gather, Into, HookTool, gathered, plain, chain, hookOf, intoCode } from "./symbol.contract"
-use { Crochet, Ending, flatOf, roundOf, hookStitchesAt, isSettled, loosened } from "./fabric.contract"
+use { Base, Gather, Into, HookTool, gathered, plain, chain, hookOf, intoCode, loveKnots } from "./symbol.contract"
+use { Crochet, Ending, flatOf, roundOf, hookStitchesAt, isSettled, loosened, loopCount } from "./fabric.contract"
 use { settledRow } from "./settle.contract"
-use { chained, erased, inserted, removed, repeated, swapped, withEnding, worked, workedInRing, copiesOf, slid, slideWithin } from "./edit.contract"
+use { chained, erased, inserted, removed, repeated, swapped, withEnding, worked, workedInRing, copiesOf, slid, slideWithin, periodOf, recounted, strung } from "./edit.contract"
 use { hookNoticesAt, HookNotice, sentences } from "./words.contract"
 use { chartText, crochetIn } from "./saved.contract"
 use { hookSheetOf, pointAt } from "./draw.contract"
@@ -125,6 +125,34 @@ assert hookNoticesAt(on(on(flatOf(20), 0, range(5), into(Base.Single, 1)), 1, [0
 assert [copiesOf(pair(), 2, [idAt(pair(), 2, 0)], 1).length, copiesOf(pair(), 2, [idAt(pair(), 2, 0)], 2).length] == [0, 1]
 // どこもすくっていない目は、記号を替えても、つながらない
 assert feetAt(swapped(erased(on(sevenAcross(), 1, [3], into(Base.Single, 1)), 1, [idAt(sevenAcross(), 1, 3)]), 2, [idAt(on(sevenAcross(), 1, [3], into(Base.Single, 1)), 2, 0)], into(Base.Double, 1)), 2) == []
+
+// === 足や頭が分かれる目と、七宝編み ===
+
+fn made(gather: Gather, count: number) -> HookTool = hookOf(gathered(Base.Double, gather, count))
+// クロス編みは4目ずつ使い、頭も4目できる。次の段は、間の鎖も1目ずつ拾える
+fn lattice() -> Crochet = on(flatOf(8), 0, range(8), made(Gather.Cross, 2))
+assert feetAt(lattice(), 1) == [0, 3, 4, 7]
+assert lattice().rows.slice(1).map(r => r.loops.map(l => l.x)).flat() == range(8).map(n => n + 1)
+assert sentences(on(lattice(), 1, range(8), into(Base.Single, 1))).slice(1) == ["1段め（表を見て）: 立ち上がりの鎖4目、長編みのクロス編み×2", "2段め（裏を見て）: 立ち上がりの鎖1目、細編み×8"]
+// Y字は頭が3目、逆Y字は頭が1目。飛ばした目は、編み残しと言わない
+fn branches() -> Crochet = on(on(on(flatOf(7), 0, [0], into(Base.Double, 1)), 0, [1, 2, 3], made(Gather.Joined, 1)), 0, [4, 5, 6], made(Gather.Forked, 1))
+assert feetAt(branches(), 1) == [0, 1, 3, 4]
+assert hookNoticesAt(on(branches(), 1, range(5), into(Base.Single, 1)), 1) == []
+assert hookNoticesAt(on(on(flatOf(8), 0, range(4), made(Gather.Cross, 2)), 1, [0], into(Base.Single, 1)), 1) == [HookNotice.Unfinished(8, 4)]
+// 1目と3目の交差は、4目使って4目できる
+assert feetAt(on(flatOf(8), 0, range(8), made(Gather.LeftOver, 4)), 1) == range(8)
+// 交差編みをクロス編みに替えると、足を置き直す。Y字編みをくり返すと、飛ばす目の分だけ空ける
+assert feetAt(swapped(on(flatOf(4), 0, [0, 1], made(Gather.Crossed, 2)), 1, [idAt(on(flatOf(4), 0, [0, 1], made(Gather.Crossed, 2)), 1, 0)], made(Gather.Cross, 2)), 1) == [0, 3]
+fn oneFork() -> Crochet = on(flatOf(9), 0, [0], made(Gather.Forked, 1))
+assert periodOf(oneFork(), 1, [idAt(oneFork(), 1, 0)]) == 3
+// わに編む2目一度は、すくう所が足りないと言わない
+assert hookNoticesAt(ringed(4, made(Gather.Together, 2)), 1) == []
+// 七宝編みは、目と目の間に渡す。上の段は、輪と輪の間の細編みを1目ずつすくい、束にはしない
+fn knots() -> Crochet = settledRow(strung(on(flatOf(5), 0, [0, 4], into(Base.Single, 1)), 1, idAt(on(flatOf(5), 0, [0, 4], into(Base.Single, 1)), 1, 0), loveKnots(3)))
+assert knots().rows.slice(1).map(r => r.loops.length) == [4]
+assert hookStitchesAt(on(knots(), 1, [1, 2], into(Base.Single, 1)).rows, 2).map(s => `${intoCode(s.into)}${s.feet.join("")}`) == ["t1", "t2"]
+assert loopCount(recounted(knots(), 1, [idAt(knots(), 1, 1)], 5), 1) == 6
+assert sentences(reopened(on(lattice(), 1, [0, 1], made(Gather.LeftOver, 2)))) == sentences(on(lattice(), 1, [0, 1], made(Gather.LeftOver, 2)))
 
 // === ペン先 ===
 

@@ -1,5 +1,5 @@
 use { Area } from "../chart/draw.contract"
-use { Plane, Point, Ghost } from "../chart/line.contract"
+use { Plane, Point, Ghost, inkParts } from "../chart/line.contract"
 use { Tint, Yarn } from "../chart/work.contract"
 use { Part, PicotSize, Tatting, lapAt, lapOf, partOf, partsOf, guessed, isSplit, turnOf, lapWith } from "../tatting/lace.contract"
 use { allCopies, laceInks, onPaper, picotGlyph, startMark, threadInk } from "../tatting/draw.contract"
@@ -17,7 +17,8 @@ component LacePaper(work: Tatting, sheet: Plane, yarns: Yarn[]):
   view:
     box position="relative" width=sheet.wide height=sheet.tall flex-shrink=0 background-color="paper" border-radius=(sheet.isRound ? sheet.wide / 2 : 16):
       svg style=OverPlane(sheet):
-        path d=threadInk(sheet, work) fill="none" stroke="ink" stroke-width=hookWidth(sheet) * 0.5
+        for part, i in inkParts(threadInk(sheet, work)) key=i:
+          path d=part fill="none" stroke="ink" stroke-width=hookWidth(sheet) * 0.5
         path d=startMark(sheet, work)
           fill="none"
           stroke="ink.quiet"
@@ -41,12 +42,13 @@ component LaceLine(work: Tatting, sheet: Plane, part: Part, yarns: Yarn[]):
       )
 component LaceInk(ghost: Ghost, sheet: Plane, tint: Tint):
   view:
-    path d=ghost.ink
-      fill="none"
-      stroke=threadOf(tint)
-      stroke-width=hookWidth(sheet) * 1.4
-      stroke-linecap="round"
-      stroke-linejoin="round"
+    for part, i in inkParts(ghost.ink) key=i:
+      path d=part
+        fill="none"
+        stroke=threadOf(tint)
+        stroke-width=hookWidth(sheet) * 1.4
+        stroke-linecap="round"
+        stroke-linejoin="round"
     path d=ghost.dots fill=threadOf(tint)
 
 // 目数の数字。1つめの模様にだけ書く

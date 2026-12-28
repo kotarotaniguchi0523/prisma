@@ -174,6 +174,46 @@ test "鎖は、触れるたびに1目増え、引いた長さだけ入る":
   tap "row-1"
   expect text "sentence" == "1段め（表を見て）: 立ち上がりの鎖1目、細編み×3、鎖4目、細編み×4"
 
+test "クロス編みとY字編みは、なぞった分を使い切る。間の鎖の数は、後から変えられる":
+  clock +300
+  tap "symbols-more"
+  tap "all-長編みのクロス編み"
+  emit "pen" traced with "360,172.8 216,172.8"
+  clock +400
+  tap "symbols-more"
+  tap "all-長編みのY字編み"
+  emit "pen" traced with "168,249.6 72,249.6"
+  clock +400
+  tap "row-1"
+  expect text "sentence" == "1段め（表を見て）: 立ち上がりの鎖4目、長編みのクロス編み、長編みのY字編み"
+  tap "row-1"
+  emit "pen" tracing with "139.2,153.6"
+  clock +500
+  emit "pen" traced with "139.2,153.6"
+  tap "chain-more"
+  clock +400
+  tap "stitch-close"
+  clock +2000
+  expect state works.0.charts.0.text == "crochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 dc-2x/t/0,3 dc-2fork/t/4"
+
+test "七宝編みは、目の間に触れると2目で1模様。もう1度触れると1目増える":
+  clock +300
+  emit "pen" traced with "360,192"
+  clock +400
+  emit "pen" traced with "168,192"
+  clock +400
+  tap "symbols-more"
+  tap "all-七宝編み2目"
+  emit "pen" traced with "264,144"
+  clock +400
+  tap "row-1"
+  expect text "sentence" == "1段め（表を見て）: 立ち上がりの鎖1目、細編み、七宝編み2目、細編み"
+  tap "row-1"
+  emit "pen" traced with "264,144"
+  clock +400
+  tap "row-1"
+  expect text "sentence" == "1段め（表を見て）: 立ち上がりの鎖1目、細編み、七宝編み3目、細編み"
+
 test "消しゴムでなぞった目が消える":
   answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6\nbrth 1 sc/t/0 dc/t/3 dc/t/3 dc/t/3 dc/t/3 dc/t/3 sc/t/6"
   clock +300

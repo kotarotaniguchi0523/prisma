@@ -1,3 +1,4 @@
+use { inkParts } from "../chart/line.contract"
 use { Picture } from "../chart/draw.contract"
 use { Work, Yarn, shownChart } from "../chart/work.contract"
 use { tintOf } from "../ui/chart.contract"
@@ -75,12 +76,15 @@ component ChartPicture(picture: Picture, yarns: Yarn[]):
     svg width=picture.wide height=picture.tall flex-shrink=0:
       path d=picture.border fill="paper"
       for yarn in yarns.filter(y => picture.dyes.some(e => e.yarn == y.id)) key=yarn.id:
-        path d=(picture.dyes.find(e => e.yarn == yarn.id)?.d ?? "") fill=tintOf(yarn.tint)
-      path d=picture.ink
-        fill="none"
-        stroke="ink"
-        stroke-width=1
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      path d=picture.dots fill="ink"
+        for part, i in inkParts(picture.dyes.find(e => e.yarn == yarn.id)?.d ?? "") key=i:
+          path d=part fill=tintOf(yarn.tint)
+      for part, i in inkParts(picture.ink) key=i:
+        path d=part
+          fill="none"
+          stroke="ink"
+          stroke-width=1
+          stroke-linecap="round"
+          stroke-linejoin="round"
+      for part, i in inkParts(picture.dots) key=i:
+        path d=part fill="ink"
       path d=picture.border fill="none" stroke="ink" stroke-width=1 stroke-linejoin="round"

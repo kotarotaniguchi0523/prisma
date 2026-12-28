@@ -1,5 +1,5 @@
 use { Plane } from "../chart/line.contract"
-use { HookTool, hookName, isChain } from "./symbol.contract"
+use { HookTool, hookName, isChain, isHung, baseName } from "./symbol.contract"
 use { Crochet, HookRow } from "./fabric.contract"
 use { hookGlyph } from "./preview.contract"
 use { hooksUsed } from "./words.contract"
@@ -17,5 +17,5 @@ fn numberOf(sheet: Plane, row: HookRow, i: number, pane: Pane, right: number, is
   i == 0 || y < 0 || y > pane.tall || !isNumbered(!isTight, i) ? [] : [`text\tstart\t8\t${right + 5}\t${chartTop() + y + 3}\t${i}${arrow}`]
 
 // 凡例。すくう所が違う物は、別の記号として並べる
-fn legendName(tool: HookTool) -> string = isChain(tool.symbol) ? "鎖編み" : hookName(tool)
+fn legendName(tool: HookTool) -> string = isChain(tool.symbol) ? "鎖編み" : isHung(tool.symbol) ? baseName(tool.symbol.base) : hookName(tool)
 fn hookLegend(work: Crochet) -> string[][] = hooksUsed(work).map(t => legendLine(hookGlyph(t, 40, 18), legendName(t)))

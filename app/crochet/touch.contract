@@ -1,5 +1,5 @@
 use { Plane, Point, apart, between, boundsOf, isOver, thinned, isWithin } from "../chart/line.contract"
-use { Base, isChain, isRing } from "./symbol.contract"
+use { Base, HookSymbol, isHung, isRing } from "./symbol.contract"
 use { Crochet, HookRow, HookStitch, Loop, isPost, pi, rowAt, loopCount } from "./fabric.contract"
 use { pointAt } from "./draw.contract"
 
@@ -44,13 +44,13 @@ fn steppedTo(from: number, to: number, count: number, isRound: bool) -> number[]
   let by = isRound && gap * 2 > count ? gap - count : isRound && gap * 2 < -1 * count ? gap + count : gap
   range(max(by, -1 * by)).map(n => (from + (n + 1) * (by > 0 ? 1 : -1) + count) % count)
 
-// 鎖をはさむ所。目 after の左。after が鎖なら、その鎖の数を増やす
-type Gap = { row: number, after: number, count: number, at: Loop }
+// 鎖や七宝をはさむ所。目 after の左。after が、もうはさんだ物なら、held にそれが入る
+type Gap = { row: number, after: number, held: HookSymbol?, at: Loop }
 fn gapNear(work: Crochet, sheet: Plane, p: Point) -> Gap[]:
   let at = placeOf(sheet, p)
   let gaps = work.rows.map((r, i) => i == 0 || r.top + 4 < at.y || r.base - 2 > at.y ? [] : gapsIn(r, i, sheet)).flat()
   sortBy(gaps, g => awayFrom(g.at, at, sheet)).slice(0, 1).filter(g => awayFrom(g.at, at, sheet) < 4)
-fn gapsIn(row: HookRow, i: number, sheet: Plane) -> Gap[] = row.stitches.map((s, k) => isChain(s.symbol) ? [Gap(row=i, after=s.id, count=s.symbol.count, at=Loop(x=s.x, y=s.y))] : nextIn(row, k, sheet).map(n => isChain(n.symbol) || n.symbol.base == Base.Picot ? [] : [Gap(row=i, after=s.id, count=0, at=Loop(x=(s.x + n.x) / 2, y=(s.y + n.y) / 2))]).flat()).flat()
+fn gapsIn(row: HookRow, i: number, sheet: Plane) -> Gap[] = row.stitches.map((s, k) => isHung(s.symbol) ? [Gap(row=i, after=s.id, held=some(s.symbol), at=Loop(x=s.x, y=s.y))] : nextIn(row, k, sheet).map(n => isHung(n.symbol) || n.symbol.base == Base.Picot ? [] : [Gap(row=i, after=s.id, held=none, at=Loop(x=(s.x + n.x) / 2, y=(s.y + n.y) / 2))]).flat()).flat()
 // 左どなりの目。平らな図の左端では、1目先に目があるとみなす
 fn nextIn(row: HookRow, k: number, sheet: Plane) -> HookStitch[] = k + 1 < row.stitches.length ? row.stitches.slice(k + 1, k + 2) : sheet.isRound ? row.stitches.slice(0, 1).map(s => s with { x: s.x + 1 }) : row.stitches.slice(k).map(s => s with { x: s.x + 1.4 })
 
