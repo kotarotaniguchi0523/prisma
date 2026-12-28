@@ -1,5 +1,5 @@
 use { cellsWide, Symbol, codeOf, hasTall, isTall, tallSymbols } from "./symbol.contract"
-use { Stitch, Row, markOf, rowAt, totalsBefore, waiting, plain } from "./fabric.contract"
+use { Stitch, Row, markOf, rowAt, totalsBefore, waiting, plain, largest } from "./fabric.contract"
 use { At, Block, Drop, Edge, Fabric, Repeat, straightEdge } from "./shape.contract"
 
 // 配置。段とマスは、編み地の右下を1として上と左へ数える。画面の座標は draw.contract が求める。
@@ -105,11 +105,12 @@ fn frameOf(fabric: Fabric, repeat: Repeat) -> Block[] = fabric.rows.map((r, i) =
 fn tilesIn(fabric: Fabric, repeat: Repeat, number: number) -> Block[]:
   let row = placedAt(fabric, number)
   let mark = markOf(repeat.id, 1)
+  let end = startOf(fabric, number) + (fabric.rows.at(number - 1)?.width ?? 0)
   let rows = range(repeat.rows).find(v => !(rowAt(fabric.rows, number - 1 + v).some(r => r.marks.includes(markOf(repeat.id, v + 1))))) ?? repeat.rows
-  row.filter(p => p.stitch.spot.mark == mark && p.stitch.spot.column == 1).slice(0, 1).map(corner => Block(row=number, column=corner.column, rows=rows, columns=leftOver(row.filter(p => p.column >= corner.column), mark, min(repeat.columns, fabric.columns - corner.column + 1))))
-// 右下の角から左で、模様でない目に当たるまで。休む目と目のないマスは、模様のうち
-fn leftOver(fromCorner: Placed[], mark: number, columns: number) -> number:
-  let corner = fromCorner.at(0)?.column ?? 1
-  min(columns, (fromCorner.find(p => p.stitch.spot.mark != mark)?.column ?? corner + columns) - corner)
+  row.filter(p => p.stitch.spot.mark == mark && p.stitch.spot.column == 1).slice(0, 1).map(corner => Block(row=number, column=corner.column, rows=rows, columns=leftOver(row.filter(p => p.column >= corner.column && p.column < corner.column + repeat.columns), mark, corner.column, min(repeat.columns, end - corner.column))))
+// tile は、1模様の幅にある目。左がわが模様でない目に替わっていれば、残った模様の目まで。休む目と目のないマスは、模様のうち
+fn leftOver(tile: Placed[], mark: number, corner: number, columns: number) -> number:
+  let last = largest(tile.filter(p => p.stitch.spot.mark == mark).map(p => p.column + p.width))
+  tile.some(p => p.column >= last) ? last - corner : columns
 
 assert startsOf(straightEdge() with { drops: [Drop(row=5, count=1), Drop(row=8, count=3)] }, 9) == [1, 1, 1, 1, 2, 2, 2, 2, 5]
