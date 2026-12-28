@@ -291,11 +291,11 @@ component ShapeRow(side: Side, stages: Stage[], drops: Drop[], keep: number, pic
 fn dropWords(drops: Drop[]) -> string = drops.length <= 12 ? `${drops.map(d => `${d.row}`).join("、")}段めで減らします。` : `${drops.at(0)?.row ?? 0}段めから${drops.at(-1)?.row ?? 0}段めまでに、${drops.length}回減らします。`
 
 // 図の大きさ。目と段の数を、いまの数から変える。canWiden は、目の数も変えられるか
-component SizeRow(size: Size, canWiden: bool, isSame: bool, problem: string, on: action(Size), decide: action(), cancel: action()):
+component SizeRow(size: Size, rows: number, columns: number, canWiden: bool, problem: string, on: action(Size), decide: action(), cancel: action()):
   action setColumns(n: number):
-    on(size with { columns: n })
+    on(size with { across: n - columns })
   action setRows(n: number):
-    on(size with { rows: n })
+    on(size with { up: n - rows })
   view:
     column gap=6 min-width=0:
       row gap=6 align-items="center" justify-content="center" flex-wrap="wrap":
@@ -316,7 +316,7 @@ component SizeRow(size: Size, canWiden: bool, isSame: bool, problem: string, on:
           )
           Stepper(
             label="目の数",
-            value=size.columns,
+            value=columns + size.across,
             least=1,
             most=mostCells(),
             on=setColumns,
@@ -327,7 +327,7 @@ component SizeRow(size: Size, canWiden: bool, isSame: bool, problem: string, on:
           Divider()
         Stepper(
           label="段の数",
-          value=size.rows,
+          value=rows + size.up,
           least=2,
           most=mostCells(),
           on=setRows,
@@ -342,7 +342,7 @@ component SizeRow(size: Size, canWiden: bool, isSame: bool, problem: string, on:
           on=decide,
           id="size-decide",
           main=true,
-          off=(isSame || problem != "")
+          off=(size.up == 0 && size.across == 0 || problem != "")
         )
       if problem != "":
         Problem(words=problem)

@@ -58,7 +58,7 @@ fn patternOf(kind: string, number: number) -> Symbol[]:
 fn heights() -> number[] = [$(echo $heights | tr ' ' ,)]
 component App:
   state f = castOnly($columns)
-  state job = started(Edit.Grow($rows), castOnly($columns))
+  state job = started(Edit.Stretch($rows, 0, 0), castOnly($columns))
   state writing = writingOf(canvasOf(1, 1, castOnly(1)), 0.75)
   state work = newWork(1, "")
   state reading = readingOf(newWork(1, ""), shownChart(newWork(1, "")))

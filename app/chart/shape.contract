@@ -22,14 +22,14 @@ type Block = { row: number, column: number, rows: number, columns: number }
 // 1模様の大きさ。どの目がどの模様から来たかは、目が spot で覚えている
 type Repeat = { id: number, rows: number, columns: number }
 
-// nextId は、次に作る目の名札。1段ごとに 1000 ずつ使う。columns は、いちばん広い所までのマスの数
-type Fabric = { rows: Row[], columns: number, right: Edge, left: Edge, repeats: Repeat[], nextId: number }
+// shift は、描き始めてから右に足した目の数。下書きは、足す前の右下の角から測ってある。nextId は、次に作る目の名札。1段ごとに 1000 ずつ使う。columns は、いちばん広い所までのマスの数
+type Fabric = { rows: Row[], columns: number, right: Edge, left: Edge, repeats: Repeat[], nextId: number, shift: number }
 
 // 1枚の図の、目と段の数の上限
 fn mostCells() -> number = 200
 // 端の形を決めて、もう切ってあるか
 fn isCut(fabric: Fabric) -> bool = !(fabric.right.drops.isEmpty() && fabric.left.drops.isEmpty())
-fn fabricOf(rows: Row[], nextId: number) -> Fabric = Fabric(rows=rows, columns=sortBy(rows.map(r => r.width), n => n).at(-1) ?? 1, right=straightEdge(), left=straightEdge(), repeats=[], nextId=nextId)
+fn fabricOf(rows: Row[], nextId: number) -> Fabric = Fabric(rows=rows, columns=sortBy(rows.map(r => r.width), n => n).at(-1) ?? 1, right=straightEdge(), left=straightEdge(), repeats=[], nextId=nextId, shift=0)
 
 fn stepLabel(step: Step) -> string = match step {
   case Narrow(every, count, times) => `${every}-${count}-${times}`,
@@ -113,7 +113,7 @@ fn fitsAt(here: Cut[], before: number, made: number, height: number) -> bool = h
 // 1段を両端で切る。firstId から始まる名札を、編み直した目に付ける
 fn cutRow(row: Row, number: number, right: Edge, left: Edge, firstId: number) -> Row:
   let trimmed = cutEdge(row.stitches, right, number, Side.Right, firstId)
-  filled(row, reversed(cutEdge(reversed(trimmed), left, number, Side.Left, firstId + 100)))
+  filled(row, reversed(cutEdge(reversed(trimmed), left, number, Side.Left, firstId + 250)))
 
 fn cutEdge(fromEdge: Stitch[], edge: Edge, number: number, side: Side, firstId: number) -> Stitch[]:
   let now = droppedAt(edge, number)
@@ -148,13 +148,17 @@ fn mended(fromEdge: Stitch[], cut: number, side: Side, firstId: number) -> Stitc
   let left = (ends.at(gone) ?? cut) - cut
   let remains = torn.map(s => range(left).map(n => plainLike(s, Symbol.Knit) with { id: firstId + n, torn: some(s.symbol), spot: spotWithin(s, side == Side.Right ? cellsWide(s.symbol) - left + n : left - 1 - n) })).flat()
   let kept = fromEdge.slice(gone + torn.length)
-  remains.concat(rebalanced(kept, sum(fromEdge.slice(0, gone).map(s => balanceOf(s)))))
+  remains.concat(rebalanced(kept, sum(fromEdge.slice(0, gone).concat(torn).map(s => balanceOf(s))), side, firstId + 10))
 
-fn rebalanced(kept: Stitch[], owed: number) -> Stitch[] = owed == 0 ? kept : rebalancedBy(kept, kept.map(s => balanceOf(s)), owed)
+fn rebalanced(kept: Stitch[], owed: number, side: Side, firstId: number) -> Stitch[] = owed == 0 ? kept : rebalancedBy(kept, kept.map(s => balanceOf(s)), owed, side, firstId)
 // 釣り合う所まで
-fn rebalancedBy(kept: Stitch[], balances: number[], owed: number) -> Stitch[]:
+fn rebalancedBy(kept: Stitch[], balances: number[], owed: number, side: Side, firstId: number) -> Stitch[]:
   let settled = totalsBefore(balances).indexOf(-1 * owed)
-  kept.map((s, i) => balances.at(i) != some(0) && (settled < 0 || i < settled) ? s with { symbol: Symbol.Knit, torn: some(s.symbol) } : s)
+  let changing = settled < 0 ? kept : kept.slice(0, settled)
+  let before = totalsBefore(changing.map(s => cellsWide(s.symbol) - 1))
+  changing.map((s, i) => balances.at(i) == some(0) ? [s] : knitsFor(s, side, firstId + (before.at(i) ?? 0))).flat().concat(kept.slice(changing.length))
+// 占めていたマスを、1つずつの表目にする。side の端から並べる
+fn knitsFor(stitch: Stitch, side: Side, firstId: number) -> Stitch[] = range(cellsWide(stitch.symbol)).map(n => stitch with { id: n == 0 ? stitch.id : firstId + n - 1, symbol: Symbol.Knit, torn: some(stitch.symbol), spot: spotWithin(stitch, side == Side.Right ? n : cellsWide(stitch.symbol) - 1 - n) })
 
 assert dropsIn(stagesOf([Step.Straight(2), Step.Narrow(2, 1, 2)])) == [Drop(row=5, count=1), Drop(row=7, count=1)]
 // 作り目が1段めなら、右端から編み始めるのは奇数の段

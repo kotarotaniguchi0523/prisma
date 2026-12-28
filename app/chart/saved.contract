@@ -37,7 +37,9 @@ fn rowsIn(lines: string[], below: Row[], count: number) -> Row[]:
   let starts = startsOf(edgeIn(lines.at(0) ?? ""), done + count).slice(done)
   let read = below.slice(-1).concat(lines.slice(headLines() + done, headLines() + done + count).map((l, i) => rowIn(l, done + i + 1).map(r => r with { start: starts.at(i) ?? 1 })).flat())
   range(read.length).slice(min(1, done)).map(i => reconnected(read, i).map(r => rowAt(read, i - 1).map(b => ledged(r, b)).at(0) ?? r)).flat()
-fn versionIn(lines: string[], rows: Row[]) -> Version = Version(fabric=arranged(fabricOf(rows, (rows.length + 1) * 1000) with { right: edgeIn(lines.at(0) ?? ""), left: edgeIn(lines.at(1) ?? ""), repeats: repeatsIn(lines.at(2) ?? "") }), sketch=lines.at(3) ?? "")
+fn versionIn(lines: string[], rows: Row[]) -> Version = Version(fabric=arranged(fabricOf(rows, (rows.length + 1) * 1000) with { right: edgeIn(lines.at(0) ?? ""), left: edgeIn(lines.at(1) ?? ""), repeats: repeatsIn(lines.at(2) ?? ""), shift: shiftIn(lines.at(3) ?? "") }), sketch=(lines.at(3) ?? "").split("@").at(-1) ?? "")
+// 右に目を足した図だけ、下書きの前に「@足した数@」を書く
+fn shiftIn(text: string) -> number = text.startsWith("@") ? numberIn(text.split("@"), 1) : 0
 
 // 小さい図の全部を1回で書いて読む。確かめに使う
 fn chartText(version: Version) -> string = headOf(version).concat(version.fabric.rows.map(r => rowText(r))).join("\n")
@@ -48,7 +50,7 @@ fn chartIn(text: string) -> Version?:
 
 // 段より上に書く行の数
 fn headLines() -> number = 4
-fn headOf(version: Version) -> string[] = [edgeText(version.fabric.right), edgeText(version.fabric.left), repeatsText(version.fabric.repeats), version.sketch]
+fn headOf(version: Version) -> string[] = [edgeText(version.fabric.right), edgeText(version.fabric.left), repeatsText(version.fabric.repeats), version.fabric.shift == 0 ? version.sketch : `@${version.fabric.shift}@${version.sketch}`]
 
 // f は表段、b は裏段。l は右から左へ、r は左から右へ編む。あれば「:」の後に、右と左で休む目の数と、目のないマス
 fn rowText(row: Row) -> string = `${row.side == "表段" ? "f" : "b"}${row.direction == "右から左" ? "l" : "r"}${waiting(row) + row.gaps.length == 0 ? "" : `:${row.waitsRight.length}:${row.waitsLeft.length}:${row.gaps.map(g => `${g}`).join(".")}`} ${row.stitches.map(s => stitchText(s)).join(" ")}`

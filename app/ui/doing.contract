@@ -20,12 +20,10 @@ enum Doing =
   // 図の大きさを変えている途中。決めるまでは、編み地を変えない
   | Sizing(size: Size)
 
-// 変えた後の、段とマスの数。side は、マスを足したり落としたりする側
-type Size = { rows: number, columns: number, side: Side }
-fn sizeNow(fabric: Fabric) -> Size = Size(rows=fabric.rows.length, columns=fabric.columns, side=Side.Left)
-fn stretchTo(fabric: Fabric, size: Size) -> Edit:
-  let more = size.columns - fabric.columns
-  Edit.Stretch(size.rows, size.side == Side.Right ? more : 0, size.side == Side.Left ? more : 0)
+// いまの大きさから足す、段とマスの数。負なら落とす。差で持つので、前の直しで段が増えても、ずれない。side は、マスを足す側
+type Size = { up: number, across: number, side: Side }
+fn sizeNow() -> Size = Size(up=0, across=0, side=Side.Left)
+fn stretchTo(fabric: Fabric, size: Size) -> Edit = Edit.Stretch(fabric.rows.length + size.up, size.side == Side.Right ? size.across : 0, size.side == Side.Left ? size.across : 0)
 fn sizeIn(doing: Doing) -> Size[] = match doing { case Sizing(size) => [size], case _ => [] }
 
 // 左の道具のうち、どれを選んでいることになるか

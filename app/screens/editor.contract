@@ -113,7 +113,7 @@ component ChartEditor:
   derive paper = sheetOf(fabric, work.ratio, 1)
   derive whole = wholeZoom(paper, screen)
   derive sizing = sizeIn(doing).at(0)
-  derive spread = spreadOf(fabric, sizing ?? sizeNow(fabric))
+  derive spread = spreadOf(sizing ?? sizeNow())
   // 開いた時は、記号が読める大きさまでで止める
   derive zoom = viewing.zoom ?? max(0.4, whole)
   // 大きさを変えている間は、広がった先まで見えるように縮める
@@ -292,7 +292,7 @@ component ChartEditor:
   action addStep(side: Side, step: Step):
     putStages(side, withStep(draftStages(drafts.now, side), step))
   action openSize:
-    start(Doing.Sizing(sizeNow(fabric)))
+    start(Doing.Sizing(sizeNow()))
   action setSize(size: Size):
     putViewing(viewing with { doing: Doing.Sizing(size) })
   action decideShape:
@@ -391,7 +391,7 @@ component ChartEditor:
                 sketching=(tool == Tool.Sketch)
                 erasing=erasing
                 sketch=canvas.now.sketch
-                originX=leftOf(sheet, 1, 0)
+                originX=leftOf(sheet, 1 + fabric.shift, 0)
                 originY=topOf(sheet, 0)
                 cellWidth=sheet.wide
                 cellHeight=sheet.tall
@@ -508,7 +508,8 @@ component ChartEditor:
           SizeRow(
             size=size,
             canWiden=!locked,
-            isSame=(size.rows == fabric.rows.length && size.columns == fabric.columns),
+            rows=fabric.rows.length,
+            columns=fabric.columns,
             problem=refusalOf(fabric, stretchTo(fabric, size)),
             on=setSize,
             decide=editThen(stretchTo(fabric, size), held),
@@ -618,9 +619,7 @@ keyframes fade-out:
 
 // 大きさを変えている間に、図の外へ広がるマスの数。負なら、その数だけなくなる
 type Spread = { left: number, right: number, up: number }
-fn spreadOf(fabric: Fabric, size: Size) -> Spread:
-  let more = size.columns - fabric.columns
-  Spread(left=size.side == Side.Left ? more : 0, right=size.side == Side.Right ? more : 0, up=size.rows - fabric.rows.length)
+fn spreadOf(size: Size) -> Spread = Spread(left=size.side == Side.Left ? size.across : 0, right=size.side == Side.Right ? size.across : 0, up=size.up)
 
 // 図の下に敷く、広がる所の紙。目を足せるのは四角い図だけなので、形に切った図では、いちばん上の段の上にだけ敷く
 fn spreadAreas(sheet: Sheet, fabric: Fabric, spread: Spread) -> Area[]:

@@ -1,5 +1,5 @@
 use { remedies } from "./remedy.contract"
-use { risesAt } from "./placement.contract"
+use { risesAt, frameOf } from "./placement.contract"
 use { Symbol, cellsWide, codeOf } from "./symbol.contract"
 use { Notice, Spot, Stitch, castOn, turned, plain, reconnected, notices, many, sentences, filled, markOf, addRow, Row } from "./fabric.contract"
 use { At, Step, Fabric, Repeat, Block, edgeOf, fabricOf, stagesOf } from "./shape.contract"
@@ -182,14 +182,20 @@ assert changedAt(cables22(), 3, 4, Symbol.Purl) == [[4, 1], [5, 1], [6, 1], [7, 
 // 大きさを変える。domain/size.sou と、edit-samples.examples.sou の実例
 fn stretched(fabric: Fabric, rows: number, right: number, left: number) -> Fabric = applied(Edit.Stretch(rows, right, left), fabric)
 // 6目4段の表目の、3段めだけが違う
-fn thirdRow(symbols: Symbol[]) -> Fabric:
+fn thirdRow(symbols: Symbol[]) -> Fabric = thirdOf(symbols.concat(many(Symbol.Knit, 6 - symbols.length)))
+fn thirdOf(symbols: Symbol[]) -> Fabric:
   let first = castOn(6, 1)
   let second = addRow(first, many(Symbol.Knit, 6), 11)
-  let third = addRow(second, symbols.concat(many(Symbol.Knit, 6 - symbols.length)), 21)
+  let third = addRow(second, symbols, 21)
   fabricOf([first, second, third, addRow(third, many(Symbol.Knit, 6), 31)], 1000)
 assert sentences(stretched(thirdRow([Symbol.Knit, Symbol.Ssk, Symbol.YarnOver]), 5, 1, 2).rows).slice(2) == ["3段め（表を見て）: 表目×2、右上2目一度、掛け目、表目×5", "4段め（裏を見て）: 裏目×9", "5段め（表を見て）: 表目×9"]
 assert stretched(thirdRow([Symbol.Knit, Symbol.Ssk, Symbol.YarnOver]), 3, -2, 0).rows.map(r => r.stitches.map(s => s.torn)).flat().filter(t => t != none) == [some(Symbol.YarnOver)]
 assert notices(stretched(tiled(rope(), 2, 2, 1, 1), 13, 3, -4).rows) == []
+// 編み出し増し目の相手を落とすと、3マスとも表目になる。途中で切っても、残った相手の2目一度を表目にする
+fn into() -> Fabric = thirdOf([Symbol.Knit, Symbol.Into(3, false), Symbol.K2tog, Symbol.K2tog])
+assert sentences(stretched(into(), 4, 0, -2).rows).slice(2, 3) == ["3段め（表を見て）: 表目×4"]
+assert sentences(stretched(into(), 4, -2, 0).rows).slice(2, 3) == ["3段め（表を見て）: 表目×4"]
+assert notices(stretched(into(), 4, 0, -2).rows.concat(stretched(into(), 4, -2, 0).rows).slice(0, 4)) == []
 // 段を落とすと、上の段だけがなくなる。戻しても、もとの記号は戻らない
 assert stretched(tiled(rope(), 2, 2, 1, 1), 5, 0, 0).rows == tiled(rope(), 2, 2, 1, 1).rows.slice(0, 5)
 // 休ませた目の外側に足す目は、その段でも休ませる
@@ -204,6 +210,17 @@ assert overflowing().rows.length == 7
 assert notices(overflowing().rows) == []
 assert overflowing().rows.slice(-1).map(r => r.stitches.map((s, i) => s.symbol == Symbol.Purl ? i : 0)).flat().filter(i => i > 0) == [2, 5, 8, 11]
 assert refusalOf(thirdRow([]), Edit.RepeatBlock(Block(row=2, column=1, rows=2, columns=6), 34, 1)) != ""
+// 途中の目を伏せた上には、目のないマスを空けて編む。くり返しは、そのマスに掛けない
+fn boundMiddle() -> Fabric = stretched(thirdRow([Symbol.Knit, Symbol.Knit, Symbol.BindOff]), 3, 0, 0)
+assert stretched(boundMiddle(), 5, 0, 0).rows.map(r => r.gaps) == [[], [], [], [3], [3]]
+assert notices(stretched(boundMiddle(), 5, 0, 0).rows) == []
+assert refusalOf(boundMiddle(), Edit.RepeatBlock(Block(row=2, column=4, rows=1, columns=3), 1, 4)) == ""
+assert refusalOf(boundMiddle(), Edit.RepeatBlock(Block(row=2, column=1, rows=1, columns=2), 2, 4)) != ""
+// 段を落とすと、くり返しの囲みも、残った段までになる
+fn lowered() -> Fabric = stretched(tiled(rope(), 2, 2, 1, 1), 3, 0, 0)
+assert lowered().repeats.map(r => frameOf(lowered(), r)).flat().map(b => b.rows) == [2]
+// 右に足した目の数は、下書きと一緒に残る
+assert reopened(stretched(thirdRow([]), 4, 2, 0)).shift == 2
 
 // 縦にのびる記号。domain/samples.examples.sou の「引き上げる見本」と「2目一度の上ですべらせる見本」
 fn tucked() -> Row[]:
