@@ -108,7 +108,7 @@ const sketches = {
     draw: ({ square, sentences, keys }) => knitBase(keys, '－', square, { row: 4, covers: [{ x: 110, y: 104, w: 228, h: 62 }] }) + rect(110, 104, 228, 62, { r: 9, stroke: color.line }) + mid(224, 122, sentences[3], { size: 10 })
       + ['下へ', '上へ', '段を足す', '段を消す', '表と裏', '閉じる'].map((name, i) => keys.icon(name, 150 + i * 25, 134)).join('') + badge(110, 104, 7) + badge(148, 258, 5) + badge(grid.x + square[0].length * cell + 28, 218, 6),
     parts: [['1', '一覧へ戻る', ['閉じる']], ['2', '取り消し、設定、書き出し', ['設定を開く', '書き出しを開く']],
-      ['3', '囲む、よく使う記号。右端の印で、記号の全部と、糸の色、下書き、端', ['記号を選ぶ', '糸を選ぶ', '下書きを選ぶ', '囲むを選ぶ', '端を選ぶ']],
+      ['3', '囲む、よく使う記号。右端の印で、記号の全部と、糸の色、下書き、端、大きさ', ['記号を選ぶ', '糸を選ぶ', '下書きを選ぶ', '囲むを選ぶ', '端を選ぶ']],
       ['5', '編み図。ペンで', ['目をなぞる', '線を描く', '目を囲む', '置き先に触れる', '切れた印に触れる']], ['6', '段の番号', ['段に触れる']],
       ['7', '選んだ段', ['段を差し込む', '段を消す', '見方を選ぶ']], chartPart, ['9', '図の全体を見る', []]],
     model: ['screens', 'knitting'],
@@ -124,6 +124,17 @@ const sketches = {
     title: '棒針の編集画面：端を作っている時',
     draw: ({ cut, cutRows, keys }) => knitBase(keys, '', cut, { marks: cutRows.map((row) => ({ row, col: cut[row - 1].findIndex((c) => c !== '　') + 1 })) }) + keys.pad(10, 294, [key('右端', { on: true }), ...number(2), '|', ...number(1), '|', ...number(2), key('減らす'), key('平ら'), word('2-1-2', { on: true }), key('取り消し'), key('閉じる'), key('切る', { on: true, main: true })]) + badge(14, 290, 7) + badge(150, 150, 5),
     parts: [['5', '減らす段を、ペンで上下へずらす', ['減らす段をずらす']], ['7', '端の数字', ['数字を足す', '数字を1つ戻す', '立てる目数を選ぶ', '端を決める']]],
+    model: ['knitting'],
+  },
+  size: {
+    title: '棒針の編集画面：図の大きさを変えている時',
+    draw: ({ square, keys }) => {
+      const cols = square[0].length;
+      const grown = [...each(3, (i) => each(square.length + 2, (r) => `${grid.x - (i + 1) * cell},${grid.floor - (r + 1) * cell} `)).trim().split(' '), ...each(2, (r) => each(cols, (i) => `${grid.x + i * cell},${grid.floor - (square.length + r + 1) * cell} `)).trim().split(' ')];
+      return knitBase(keys, '', square) + grown.map((p) => p.split(',').map(Number)).map(([x, y]) => rect(x, y, cell, cell, { r: 0, fill: color.accentSoft })).join('')
+        + keys.pad(48, 294, [key('左へ広げる', { on: true }), key('右へ広げる'), '|', key('幅'), ...number(17), '|', key('高さ'), ...number(11), '|', key('閉じる'), key('決める', { on: true, main: true })]) + badge(48, 290, 7) + badge(grid.x - 3 * cell, grid.floor - (square.length + 2) * cell, 5);
+    },
+    parts: [['5', '決める前に見える、広がる所', []], ['7', '図の大きさ。左上の角の印か、記号の全部から開く', ['大きさを選ぶ', '大きさを合わせる', '大きさを決める', 'やめる']]],
     model: ['knitting'],
   },
   torn: {
