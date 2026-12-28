@@ -25,7 +25,7 @@ type Size = { up: number, across: number, side: Side }
 fn sizeNow() -> Size = Size(up=0, across=0, side=Side.Left)
 fn stretchTo(fabric: Fabric, size: Size) -> Edit:
   // 開いている間に前の直しが終わって図が変わっても、描ける大きさに収める
-  let rows = size.up == 0 ? fabric.rows.length : max(2, min(mostCells(), fabric.rows.length + size.up))
+  let rows = size.up == 0 ? fabric.rows.length : max(2, min(max(mostCells(), fabric.rows.length), fabric.rows.length + size.up))
   let across = min(size.across, max(0, mostCells() - fabric.columns))
   Edit.Stretch(rows, size.side == Side.Right ? across : 0, size.side == Side.Left ? across : 0)
 fn sizeIn(doing: Doing) -> Size[] = match doing { case Sizing(size) => [size], case _ => [] }

@@ -564,7 +564,7 @@ fn result(job: Job) -> Fabric:
     case RemoveRow(alike) => shiftedAll(base, alike, -1),
     case Shape(right, left, height) => base with { right: right, left: left },
     case Stretch(height, right, left) => base with { rows: rows.slice(0, height), right: below(from.right, height), left: below(from.left, height), shift: from.shift + right },
-    case FlipAll => base with { rows: topOpened(rows, from.rows, from.left), right: mirroredRight(from.left, from.rows), left: mirroredLeft(from.right, from.rows), nextId: from.nextId * 3 },
+    case FlipAll => base with { rows: topOpened(rows, from.rows, from.left, from.columns), right: mirroredRight(from.left, from.rows), left: mirroredLeft(from.right, from.rows), nextId: from.nextId * 3 },
     case _ => base,
   }
   // 目が1つも残っていない模様は、もうくり返しではない
