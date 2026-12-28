@@ -1,5 +1,5 @@
 use { between, Line, Oval, Plane, Point, apart, curve, heading, moved, oval, penned, rounded, segment, fitPlane } from "../chart/line.contract"
-use { Base, Gather, Into, HookSymbol, baseHeight, heightOf, isChain, isHung, isRing, loopsMade, slackOf, stanceOf } from "./symbol.contract"
+use { Base, Gather, Into, HookSymbol, baseHeight, heightOf, isChain, isHung, isRing, loopsMade, slackOf, legsOf } from "./symbol.contract"
 use { Counts, Crochet, Ending, Loop, Mate, matesOf, HookRow, HookStitch, isPost, pi, rowAt, has } from "./fabric.contract"
 use { totalsBefore } from "../chart/fabric.contract"
 use { n2 } from "../chart/draw.contract"
@@ -37,7 +37,7 @@ fn feetOf(sheet: Plane, stitch: HookStitch, below: HookRow, mate: Mate) -> Point
   let u = sheet.unit
   let head = pointAt(sheet, stitch.x, stitch.y)
   // 足が何本もある記号を、わに編む時は、わの上で足を開く
-  let legs = stitch.into == Into.InRing ? stanceOf(stitch.symbol).feet.length : 1
+  let legs = stitch.into == Into.InRing ? legsOf(stitch.symbol) : 1
   stitch.into == Into.InRing || stitch.feet.isEmpty() ? range(legs).map(i => moved(pointAt(sheet, stitch.x, below.top), heading(pointAt(sheet, stitch.x, below.top), head), 0, (i - (legs - 1) / 2) * u * 0.6)) : stitch.feet.map(f => below.loops.at(f) ?? Loop(x=stitch.x, y=below.top)).map(l => pointAt(sheet, l.x, stitch.into == Into.FrontPost || stitch.into == Into.BackPost ? (below.base + l.y) / 2 : l.y)).map(p => moved(p, heading(p, head), u * (stitch.into == Into.Space ? 0.35 : 0.14), stitch.into == Into.Space ? (mate.order - (mate.count - 1) / 2) * u * 0.24 : 0))
 
 // 目の線
@@ -57,7 +57,7 @@ fn bodyInk(stitch: HookStitch, feet: Point[], heads: Head[], head: Point, u: num
     case Cross => branched(all, feet, all.heads),
     case _ => strokes(crossedInk(all).concat(capInk(all, all.heads))),
   }
-  ink with { lines: ink.lines.concat(intoInk(stitch.into, foot, d, u)) }
+  ink with { lines: ink.lines.concat(feet.map(f => intoInk(stitch.into, f, d, u)).flat()) }
 // 頭の1つ。d は、そこでの上の向き
 type Head = { at: Point, d: Point }
 // 1目を描くのに要る物。feet と heads は右から左の順で、heads は頭が何目もある時だけ使う
@@ -65,7 +65,7 @@ type Figured = { symbol: HookSymbol, feet: Point[], foot: Point, heads: Head[], 
 // 上の段がすくえる所。円では、中心から外が上
 fn headsOf(sheet: Plane, stitch: HookStitch) -> Head[]:
   let count = loopsMade(stitch.symbol)
-  count < 2 ? [] : range(count).map(i => stitch.x + (i / (count - 1) * 2 - 1) * edgeOf(sheet, stitch)).map(x => Head(at=pointAt(sheet, x, stitch.y), d=heading(pointAt(sheet, x, 0), pointAt(sheet, x, stitch.y))))
+  count < 2 ? [] : range(count).map(i => stitch.x + (i / (count - 1) * 2 - 1) * halfSpread(sheet, stitch)).map(x => Head(at=pointAt(sheet, x, stitch.y), d=heading(pointAt(sheet, x, 0), pointAt(sheet, x, stitch.y))))
 // パプコーンと変わり玉編みの、口をしぼる鎖
 fn lidOn(at: Point, d: Point, half: number) -> Oval = oval(at, sideways(d), half, half * 0.5)
 fn sideways(d: Point) -> Point = Point(x=d.y, y=-1 * d.x)
@@ -187,10 +187,10 @@ fn riseInk(sheet: Plane, row: HookRow, below: HookRow, stitch: HookStitch) -> Ov
 // 編み始めの目の、すぐ外がわ
 fn besideX(sheet: Plane, row: HookRow, stitch: HookStitch) -> number:
   let away = sheet.isRound ? 0.72 / max(1, 2 * pi() * row.top) : 0.8
-  let edge = edgeOf(sheet, stitch) + away
+  let edge = halfSpread(sheet, stitch) + away
   stitch.x + (row.direction == "右から左" ? -1 * edge : edge)
 // 輪に閉じる引き抜き編み。段の切れ目の、編み始めの目の頭の高さに置く
-fn joinDot(sheet: Plane, row: HookRow) -> Oval[] = row.ending != Ending.Joined ? [] : standingIn(row).slice(0, 1).map(s => joinAt(sheet, s.x - 0.72 / max(1, 2 * pi() * s.y), s.y - 0.02))
+fn joinDot(sheet: Plane, row: HookRow) -> Oval[] = row.ending != Ending.Joined ? [] : standingIn(row).slice(0, 1).map(s => joinAt(sheet, s.x - halfSpread(sheet, s) - 0.72 / max(1, 2 * pi() * s.y), s.y - 0.02))
 fn joinAt(sheet: Plane, x: number, y: number) -> Oval = dot(pointAt(sheet, x, y), heading(pointAt(sheet, x, 0), pointAt(sheet, x, y)), sheet.unit)
 
 // === 1段 ===
@@ -213,9 +213,9 @@ fn hungInk(sheet: Plane, stitch: HookStitch, loops: Loop[], before: Point, after
 fn nearPoint(sheet: Plane, row: HookRow, i: number, by: number, chain: HookStitch) -> Point:
   let at = i + by
   let near = at >= 0 && at < row.stitches.length ? row.stitches.at(at) : sheet.isRound ? row.stitches.at(at < 0 ? -1 : 0) : none
-  match near { case some(s) => pointAt(sheet, s.x - by * edgeOf(sheet, s), s.y), case none => pointAt(sheet, chain.x + by * (slackOf(chain.symbol) + 1) / 2, chain.y) }
+  match near { case some(s) => pointAt(sheet, s.x - by * halfSpread(sheet, s), s.y), case none => pointAt(sheet, chain.x + by * (slackOf(chain.symbol) + 1) / 2, chain.y) }
 // 頭が何目もある目の、真ん中から端までを、図の x で表す
-fn edgeOf(sheet: Plane, stitch: HookStitch) -> number = !isPost(stitch) ? 0 : stitch.spread / 2 / (sheet.isRound ? 2 * pi() * max(1, stitch.y) : 1)
+fn halfSpread(sheet: Plane, stitch: HookStitch) -> number = !isPost(stitch) ? 0 : stitch.spread / 2 / (sheet.isRound ? 2 * pi() * max(1, stitch.y) : 1)
 fn rowDots(sheet: Plane, row: HookRow) -> string = rounded(row.stitches.map(s => slipDot(sheet, s)).flat().concat(joinDot(sheet, row)))
 // 引き抜き編みの点。ほかの目なら空
 fn slipDot(sheet: Plane, stitch: HookStitch) -> Oval[] = stitch.symbol.base == Base.SlipStitch ? [dot(pointAt(sheet, stitch.x, stitch.y), Point(x=0, y=-1), sheet.unit)] : []

@@ -1,4 +1,4 @@
-use { HookSymbol, HookTool, codeOf, hookOf, intoCode, isAround, isHung, loopsMade, skippedAfter, stanceOf, Into } from "./symbol.contract"
+use { HookSymbol, HookTool, codeOf, hookOf, intoCode, isAround, isHung, skippedAfter, Into, isChain, legsOf } from "./symbol.contract"
 use { Crochet, Ending, HookNotice, HookRow, HookStitch, highest, laid, loopsIn, rowAt } from "./fabric.contract"
 use { unique } from "../chart/fabric.contract"
 
@@ -25,13 +25,14 @@ fn oneOf(symbol: HookSymbol) -> HookSymbol = isHung(symbol) ? symbol with { coun
 fn noticesOf(row: HookRow, below: HookRow, isFirst: bool) -> HookNotice[]:
   let feet = sortBy(row.stitches.map(s => s.feet).flat(), f => f)
   let total = loopsIn(below)
-  let loose = row.stitches.filter(s => s.into != Into.InRing && s.feet.length < stanceOf(s.symbol).feet.length).length
-  let used = feet.isEmpty() ? 0 : (feet.at(-1) ?? 0) - (feet.at(0) ?? 0) + 1
-  // 束にすくう目は、鎖の真ん中の1本だけを覚えているので、端の鎖の残りの半分は数えない。作り目の鎖は、1目ずつすくう
+  let loose = row.stitches.filter(s => s.into != Into.InRing && s.feet.length < legsOf(s.symbol)).length
+  let posts = row.stitches.filter(s => !s.feet.isEmpty())
   // Y字編みのように、左の目を飛ばす記号が端にある時は、飛ばす分も使った目に入れる
-  let slack = (isFirst ? 0 : endChain(below.stitches.slice(0, 1)) + endChain(below.stitches.slice(-1))) + sum(row.stitches.filter(s => !s.feet.isEmpty()).slice(-1).map(s => skippedAfter(s.symbol)))
+  let used = feet.isEmpty() ? 0 : min(total, (feet.at(-1) ?? 0) - (feet.at(0) ?? 0) + 1 + sum(posts.slice(-1).map(s => skippedAfter(s.symbol))))
+  // 束にすくう目は、鎖の真ん中の1本だけを覚えているので、端の鎖の残りの半分は数えない。作り目の鎖は、1目ずつすくう
+  let slack = isFirst ? 0 : endChain(below.stitches.slice(0, 1)) + endChain(below.stitches.slice(-1))
   // 円では、段の切れ目のすき間が、ほかの目のすき間より広い時だけ、編み残しとみなす
-  let inner = highest(feet.map((f, k) => k == 0 ? 1 : f - (feet.at(k - 1) ?? f)))
+  let inner = highest(posts.map((s, k) => k == 0 ? 1 : (s.feet.at(0) ?? 0) - ((posts.at(k - 1) ?? s).feet.at(-1) ?? 0)))
   let isClosed = row.ending != Ending.Turned && !feet.isEmpty() && total - used + 1 <= inner
   (!isClosed && total > used + slack ? [HookNotice.Unfinished(total, used)] : []).concat(loose > 0 ? [HookNotice.Loose(loose)] : [])
-fn endChain(ends: HookStitch[]) -> number = sum(ends.filter(s => isHung(s.symbol)).map(s => loopsMade(s.symbol)))
+fn endChain(ends: HookStitch[]) -> number = sum(ends.filter(s => isChain(s.symbol)).map(s => s.symbol.count))

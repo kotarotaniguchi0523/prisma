@@ -1,7 +1,7 @@
 // 円の図で、1か所に描いた目を、1周の全部の模様に入れる
 module 編み図.かぎ針.一周の模様
 
-import 編み図.かぎ針.記号 ( 輪に閉じる引き抜き編み )
+import 編み図.かぎ針.記号 ( 輪に閉じる引き抜き編み, 足の置き場 )
 import 編み図.かぎ針.編み地 ( 編み地, 名札, 輪, 段番号 )
 import 編み図.かぎ針.直し ( 編み入れ方, すくえない, 編み入れる, ある段, 段の輪, 輪のある段, 順を探す, わか, 最初の輪をすくえない, 立ち上がりか, 目のある段 )
 
@@ -23,6 +23,8 @@ let 一周に編み入れる (もとの編み地, 通った輪, 編む, 一周�
             let わに編む = List.all(先 -> わか(もとの編み地, 先), 下の輪)
             if Bool.not(わに編む) && Int.floorMod(目数, 一周に.value) /= 0
             then 模様の数で割り切れない { 段 = 番号, 目数 = 目数, 模様の数 = 一周に }
+            else if Bool.not(わに編む) && 足の置き場(編む.記号).使う幅 * 一周に.value > 目数
+            then 編み入れる(もとの編み地, 重ならない輪(下の輪, List.flatMap(何か所目 -> 回した輪(下の輪, 通った輪, 一周に.value, 何か所目), List.rangeInclusive(0, 一周に.value - 1)), 足の置き場(編む.記号).使う幅), 編む)
             else {
                 let 始まり: 編み地 | すくえない | 模様の数で割り切れない = もとの編み地
                 List.fold((途中, 何か所目) ->
@@ -33,6 +35,14 @@ let 一周に編み入れる (もとの編み地, 通った輪, 編む, 一周�
                             編み入れる(編んだ, if わに編む then 下の輪 else 回した輪(下の輪, 通った輪, 一周に.value, 何か所目), 編む), 始まり, List.rangeInclusive(0, 一周に.value - 1))
             }
         }
+
+// 模様1つ分が、記号の使う幅より狭い時は、隣の模様の目と重なる。まとめて端から分け、1周に入る数だけ入れる
+let 重ならない輪 (下の輪: List<輪>, 同じ所の輪: List<輪>, 幅: Int): List<輪> = {
+    let 順の並び = 順を探す(下の輪, 同じ所の輪)
+    let 始め = Option.withDefault(0, List.min(順の並び))
+    let 入る分 = if List.length(順の並び) == List.length(下の輪) then List.length(下の輪) else Int.max(1, List.length(List.filter(数 -> 数 * 幅 <= List.length(下の輪), List.rangeInclusive(1, List.length(下の輪))))) * 幅
+    List.concat(List.mapIndexed((順, ひとつ) -> [ひとつ | List.contains(順, 順の並び), 順 - 始め < 入る分], 下の輪))
+}
 
 // 1周なぞっても、模様1つ分だけを写す
 let 回した輪 (下の輪: List<輪>, 通った輪: List<輪>, 模様の数: Int, 何か所目: Int): List<輪> =

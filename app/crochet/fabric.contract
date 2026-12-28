@@ -110,11 +110,11 @@ fn twistOf(row: HookRow, below: HookRow, starts: number[], made: number[], total
   mean * total > 0.5 || mean * total < -0.5 ? mean : max(0, sorted.at(0) ?? 0) + min(0, sorted.at(-1) ?? 0)
 // 1周の、近い方の差
 fn nearTurn(turns: number) -> number = turns - round(turns)
-// すくう所の真ん中。円では、段の切れ目をまたぐ2目一度も、近い方の間を取る
+// すくう所の真ん中。円では、最初の足から左へ回って、最後の足までの間を取る
 fn footX(below: HookRow, feet: number[], isRound: bool) -> number:
   let right = below.loops.at(feet.at(0) ?? 0)?.x ?? 0
   let left = below.loops.at(feet.at(-1) ?? 0)?.x ?? 0
-  right + (isRound ? nearTurn(left - right) : left - right) / 2
+  right + (left - right + (isRound && (feet.at(-1) ?? 0) < (feet.at(0) ?? 0) ? 1 : 0)) / 2
 
 // 鎖とピコットの高さ。鎖は、両どなりの目の頭のあいだに、弧で渡す
 fn seatedOn(stitch: HookStitch, before: HookStitch?, after: HookStitch?, level: number, chord: number) -> HookStitch:

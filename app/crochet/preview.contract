@@ -2,9 +2,9 @@ use { Oval, Plane, Point, apart, boundsOf, isOver, isTap, oval, reachOf, rounded
 use { Area } from "../chart/draw.contract"
 use { HookSymbol, Into, HookTool, heightOf, loopsMade, nameOf, slackOf, stanceOf, Base, hookOf } from "./symbol.contract"
 use { Crochet, HookRow, HookStitch, Mate, isPost, pi, rowAt, stitchOf, flatOf, footX, has, loopCount, loopsIn } from "./fabric.contract"
-use { dot, pointAt, slipDot, stitchInk, picotInk, inkIn, rowInk, knotInk } from "./draw.contract"
+use { dot, pointAt, slipDot, stitchInk, picotInk, inkIn, rowInk, knotInk, feetOf, halfSpread } from "./draw.contract"
 use { Choice, Gap, gapNear, loopNear, loopsAlong, placeOf, spotNear, bodiesIn, bodyNear } from "./touch.contract"
-use { Footing, alikeIds, strung, copiesOf, crowned, groupOf, idText, periodOf, repeated, slid, worked, workedFeet, workedInRing, slidFeet, slideWithin, chainMiddles, footingOn, spreadIn } from "./edit.contract"
+use { Footing, alikeIds, strung, copiesOf, crowned, groupOf, idText, periodOf, repeated, slid, worked, workedFeet, workedInRing, slidFeet, slideWithin, chainMiddles, footingOn, packedIn, seatsOf } from "./edit.contract"
 
 // なぞった線が、何をすることになるか。なぞっている間の見本と、離した時の直しは、必ずここの同じ答えから作る
 
@@ -33,8 +33,9 @@ fn hangOf(work: Crochet, sheet: Plane, symbol: HookSymbol, points: Point[]) -> P
 fn hangCount(gap: Gap, symbol: HookSymbol, isTapped: bool, reach: number) -> number:
   let old = match gap.held { case some(h) => h.base == symbol.base ? h.count : 0, case none => 0 }
   isTapped ? (old == 0 ? symbol.count : old + 1) : max(1, old + round(reach / 0.72 / slackOf(symbol with { count: 1 })))
-// 段 row の輪 loop のある目
-fn headIds(work: Crochet, row: number, loop: number) -> number[] = row < 1 ? [] : rowAt(work.rows, row).map(r => r.loops.slice(loop, loop + 1).map(l => sortBy(r.stitches.filter(s => isPost(s)), s => (s.x - l.x) * (s.x - l.x)).slice(0, 1).map(s => s.id))).flat().flat()
+// 段 row の輪 loop のある目。鎖の輪なら、いちばん近い目
+fn headIds(work: Crochet, row: number, loop: number) -> number[] = row < 1 ? [] : rowAt(work.rows, row).map(r => r.loops.slice(loop, loop + 1).map(l => ownerIds(r, loop).concat(sortBy(r.stitches.filter(s => isPost(s)), s => (s.x - l.x) * (s.x - l.x)).map(s => s.id)).slice(0, 1))).flat().flat()
+fn ownerIds(row: HookRow, loop: number) -> number[] = seatsOf(row.stitches).filter(s => s.isPost && s.start <= loop && loop < s.start + s.made).map(s => s.id)
 
 // 選んだ目を、線 points で引いた時。組の先の丸から引くとくり返し、選んだ目の上から引くとずらす
 fn pullOf(work: Crochet, sheet: Plane, choice: Choice, points: Point[]) -> Plan:
@@ -54,7 +55,7 @@ fn pullOf(work: Crochet, sheet: Plane, choice: Choice, points: Point[]) -> Plan:
   let every = work.isRound ? (ahead + total) % total : ahead
   let moves = slideWithin(work, choice.row, choice.ids, work.isRound ? nearest(by, total) : by)
   // 逆の向きへ引いた時は、何もしない。組の幅より短く引いた時は、すき間なく並べる
-  let pulled = isTap(points) ? periodOf(work, choice.row, choice.ids) : every < 1 ? 0 : max(spreadIn(work, choice.row, feet), every)
+  let pulled = isTap(points) ? periodOf(work, choice.row, choice.ids) : every < 1 ? 0 : max(packedIn(work, choice.row, groupOf(work, choice.row, choice.ids)), every)
   feet.isEmpty() || total < 2 ? Plan.Nothing : isOnGrip ? (pulled < 1 ? Plan.Nothing : Plan.Repeat(choice, pulled)) : isTap(points) || !isOver(area, from) || moves == 0 ? Plan.Nothing : Plan.Slide(choice, moves)
 fn nearest(by: number, total: number) -> number = by - round(by / total) * total
 
@@ -137,7 +138,7 @@ fn chosenInk(work: Crochet, sheet: Plane, choice: Choice) -> Ghost:
 // 選んだ目が占める、画面の四角
 fn spanOf(work: Crochet, sheet: Plane, choice: Choice) -> Area:
   let below = rowAt(work.rows, choice.row - 1)
-  let box = boundsOf(groupOf(work, choice.row, choice.ids).map(s => [pointAt(sheet, s.x, s.y)].concat(below.map(b => pointAt(sheet, s.x, b.top)))).flat())
+  let box = boundsOf(groupOf(work, choice.row, choice.ids).map(s => [-1, 1].map(side => pointAt(sheet, s.x + side * halfSpread(sheet, s), s.y)).concat(below.map(b => [pointAt(sheet, s.x, b.top)].concat(feetOf(sheet, s, b, Mate(order=0, count=1)))).flat())).flat())
   let edge = max(14, sheet.unit * 0.5)
   Area(left=box.left - edge, top=box.top - edge, wide=box.wide + edge * 2, tall=box.tall + edge * 2)
 // 引くとくり返す丸の場所。編む向きの先で、選んだ目の頭のすぐ外
@@ -145,7 +146,7 @@ fn gripOf(work: Crochet, sheet: Plane, choice: Choice) -> Point[]:
   let isBack = rowAt(work.rows, choice.row).some(r => r.direction == "左から右")
   let group = groupOf(work, choice.row, choice.ids)
   let last = isBack ? group.slice(0, 1) : group.slice(-1)
-  group.every(s => s.feet.isEmpty() || s.into == Into.InRing) ? [] : last.map(s => pointAt(sheet, s.x + (isBack ? -1 : 1) * (sheet.isRound ? 1.1 / max(1, 2 * pi() * s.y) : 1.1) * max(1, 26 / sheet.unit), s.y))
+  group.every(s => s.feet.isEmpty() || s.into == Into.InRing) ? [] : last.map(s => pointAt(sheet, s.x + (isBack ? -1 : 1) * (halfSpread(sheet, s) + (sheet.isRound ? 1.1 / max(1, 2 * pi() * s.y) : 1.1) * max(1, 26 / sheet.unit)), s.y))
 
 // 消しゴムが通った目。始めに触れた目のある段だけを消す
 fn rubbedIn(work: Crochet, sheet: Plane, points: Point[]) -> Choice[]:

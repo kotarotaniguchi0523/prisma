@@ -32,9 +32,10 @@ let 目数の注意 (番号: 段番号, 下: 段, 上: 段): List<注意> = {
 // 輪編みでは、段の切れ目のすき間が、ほかの目のすき間より広い時だけ、編み残しとみなす。
 // 「長編み、鎖1目」のように1目おきに編む段は、切れ目にも1目のすき間があくのが正しい
 let 一周したか (編み方: 編み方, 下: 段, 上: 段) = {
-    let 順 = 使った順(下, 上)
+    // クロス編みのように、1つの記号の中で飛ばす分は、すき間に数えない
+    let 目ごとの順 = List.map(ひとつ -> 使った順(下, 段 { ...上, 目 = [ひとつ] }), List.filter(ひとつ -> Bool.not(List.isEmpty(ひとつ.親)), 上.目))
     let すき間 = List.map(組 -> { let (右, 左) = 組
-        左 - 右 }, List.zipShortest(順, List.drop(1, 順)))
+        Option.withDefault(0, List.min(左)) - Option.withDefault(0, List.max(右)) }, List.zipShortest(目ごとの順, List.drop(1, 目ごとの順)))
     編み方 == 輪編み && List.length(渡す輪(下.目)) - すくった端から端まで(下, 上) + 1 <= Option.withDefault(1, List.max(すき間))
 }
 

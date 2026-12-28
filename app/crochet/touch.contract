@@ -1,7 +1,7 @@
 use { Plane, Point, apart, between, boundsOf, isOver, thinned, isWithin } from "../chart/line.contract"
 use { Base, HookSymbol, isHung, isRing } from "./symbol.contract"
 use { Crochet, HookRow, HookStitch, Loop, isPost, pi, rowAt, loopCount } from "./fabric.contract"
-use { pointAt } from "./draw.contract"
+use { pointAt, halfSpread } from "./draw.contract"
 
 // ペン先が、図のどこを指しているか。目の頭、鎖をはさむすき間、囲んだ目を求める
 
@@ -50,9 +50,9 @@ fn gapNear(work: Crochet, sheet: Plane, p: Point) -> Gap[]:
   let at = placeOf(sheet, p)
   let gaps = work.rows.map((r, i) => i == 0 || r.top + 4 < at.y || r.base - 2 > at.y ? [] : gapsIn(r, i, sheet)).flat()
   sortBy(gaps, g => awayFrom(g.at, at, sheet)).slice(0, 1).filter(g => awayFrom(g.at, at, sheet) < 4)
-fn gapsIn(row: HookRow, i: number, sheet: Plane) -> Gap[] = row.stitches.map((s, k) => isHung(s.symbol) ? [Gap(row=i, after=s.id, held=some(s.symbol), at=Loop(x=s.x, y=s.y))] : nextIn(row, k, sheet).map(n => isHung(n.symbol) || n.symbol.base == Base.Picot ? [] : [Gap(row=i, after=s.id, held=none, at=Loop(x=(s.x + n.x) / 2, y=(s.y + n.y) / 2))]).flat()).flat()
+fn gapsIn(row: HookRow, i: number, sheet: Plane) -> Gap[] = row.stitches.map((s, k) => isHung(s.symbol) ? [Gap(row=i, after=s.id, held=some(s.symbol), at=Loop(x=s.x, y=s.y))] : nextIn(row, k, sheet).map(n => isHung(n.symbol) || n.symbol.base == Base.Picot ? [] : [Gap(row=i, after=s.id, held=none, at=Loop(x=(s.x + halfSpread(sheet, s) + n.x - halfSpread(sheet, n)) / 2, y=(s.y + n.y) / 2))]).flat()).flat()
 // 左どなりの目。平らな図の左端では、1目先に目があるとみなす
-fn nextIn(row: HookRow, k: number, sheet: Plane) -> HookStitch[] = k + 1 < row.stitches.length ? row.stitches.slice(k + 1, k + 2) : sheet.isRound ? row.stitches.slice(0, 1).map(s => s with { x: s.x + 1 }) : row.stitches.slice(k).map(s => s with { x: s.x + 1.4 })
+fn nextIn(row: HookRow, k: number, sheet: Plane) -> HookStitch[] = k + 1 < row.stitches.length ? row.stitches.slice(k + 1, k + 2) : sheet.isRound ? row.stitches.slice(0, 1).map(s => s with { x: s.x + 1 }) : row.stitches.slice(k).map(s => s with { x: s.x + 1.4 + halfSpread(sheet, s) * 2 })
 
 // === 目を選ぶ ===
 
