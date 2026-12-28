@@ -11,7 +11,7 @@ fn mirrored(rows: Row[], columns: number, repeats: Repeat[], fresh: number) -> R
   range(flipped.length).map(i => increasesMoved(flipped, i, fresh * 2)).flat()
 
 // i 段めの答えは、もとの図の i 段めと、その上下の段だけから決まる
-fn mirrorAt(rows: Row[], i: number, columns: number, repeats: Repeat[], fresh: number) -> Row[] = rowAt(rows, i).map(row => filled(row with { start: columns + 2 - row.start - row.width, waitsRight: flipLoops(row.waitsLeft), waitsLeft: flipLoops(row.waitsRight), gaps: row.gaps.map((g, n) => columns + 1 - (row.gaps.at(-1 - n) ?? g)), ledges: row.ledges.map(c => columns + 1 - c) }, dropsMoved(rows, i, flip(row.stitches, repeats), fresh)))
+fn mirrorAt(rows: Row[], i: number, columns: number, repeats: Repeat[], fresh: number) -> Row[] = rowAt(rows, i).map(row => filled(row with { start: columns + 2 - row.start - row.width, waitsRight: flipLoops(row.waitsLeft), waitsLeft: flipLoops(row.waitsRight), gaps: gapsMoved(rows, i, columns), ledges: row.ledges.map(c => columns + 1 - c) }, dropsMoved(rows, i, flip(row.stitches, repeats), fresh)))
 
 fn flip(stitches: Stitch[], repeats: Repeat[]) -> Stitch[] = reversed(stitches).map(s => mirroredStitch(s) with { spot: flipSpot(s, repeats), parents: flipLoops(s.parents) })
 fn flipLoops(loops: Loop[]) -> Loop[] = loops.map((l, n) => flipLoop(loops.at(-1 - n) ?? l))
@@ -44,6 +44,22 @@ fn dropsMoved(rows: Row[], i: number, flipped: Stitch[], fresh: number) -> Stitc
   let changed = flipped.map((s, n) => n < downIn ? s with { symbol: boundOff(s.symbol) } : n >= flipped.length - upOut ? s with { symbol: unbound(s.symbol) } : s)
   let lifted = reversed(rightEnd(stitchesAt(rows, i - 1)).slice(0, upIn))
   changed.slice(downOut).concat(upIn == 0 ? [] : lifted.map(s => s with { id: s.id + fresh, spot: nowhere(), parents: [Loop(stitch=s.id, nth=1, of=1)] }))
+
+// 伏せ目が移って来たマスは、もう空きではない。移って行ったマスは、上の段がそこを空けていれば、この段も空ける
+fn gapsMoved(rows: Row[], i: number, columns: number) -> number[]:
+  let row = rows.at(i) ?? castOn(1, 1)
+  let first = rows.at(i - 1)?.start ?? 1
+  let filledBy = i > 0 && !row.gaps.isEmpty() ? upFrom(rows, i - 1) : 0
+  let last = row.start + row.width - 1
+  let left = downFrom(rows, i)
+  let opened = rowAt(rows, i + 1).some(r => r.gaps.includes(last)) ? range(left).map(n => last - left + 1 + n) : []
+  let gaps = row.gaps.filter(g => filledBy == 0 || g >= first + filledBy).concat(opened)
+  gaps.map((g, n) => columns + 1 - (gaps.at(-1 - n) ?? g))
+
+// いちばん上の段には、空けたかを見る段がない。端の数字で伏せたのでなければ空ける
+fn topOpened(flipped: Row[], rows: Row[], left: Edge) -> Row[]:
+  let moved = left.drops.some(d => d.count >= 2 && d.row == rows.length) ? 0 : downFrom(rows, rows.length - 1)
+  moved == 0 ? flipped : flipped.map((r, i) => i == flipped.length - 1 ? filled(r with { gaps: range(moved).map(n => r.start + n).concat(r.gaps) }, r.stitches) : r)
 
 // 端で2目以上を巻き目で増やす段も、組になる段へ移して元の側に戻す
 fn increasesMoved(rows: Row[], i: number, fresh: number) -> Row[]:

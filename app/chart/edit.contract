@@ -2,7 +2,7 @@ use { Symbol, cellsWide, loopsMade, loopsUsed } from "./symbol.contract"
 use { Stitch, Row, Spot, distinct, largest, nowhere, plain, rowsPerFrame, reversed, rowAt, knitOver, loopsOf, reconnected, turned, filled, castOn, many, markOf, repeatIn, waitingFor, waiting } from "./fabric.contract"
 use { Edge, Stage, edgeOfStages, topOfStages, At, Block, Repeat, Fabric, cutRow, cutCells, aligned, topDrop, unevenRows, unfit, spotWithin, droppedAt, Side, isCut, mended, mostCells } from "./shape.contract"
 use { Cell, cellsOf, startOf, arranged, laidOut, workedFrom, workedTo, tornColumns, ledged, placed } from "./placement.contract"
-use { mirroredPart, mirroredStitch, mirroredLeft, mirroredRight } from "./mirror.contract"
+use { mirroredPart, mirroredStitch, mirroredLeft, mirroredRight, topOpened } from "./mirror.contract"
 
 // 編み地の直し。domain の ranges.sou、rows.sou、repeat.sou、mirror.sou、edges.sou にあたる。
 //
@@ -52,7 +52,7 @@ fn turnoutsAt(edit: Edit, fabric: Fabric, number: number) -> Turnout[]:
 fn plainOver(fabric: Fabric, number: number) -> Row:
   let last = fabric.rows.at(-1) ?? castOn(1, 1)
   // 休ませた目も、ここで編む（段消し）
-  filled(turnedBy(last, number - fabric.rows.length) with { waitsRight: [], waitsLeft: [], gaps: gapsOver(fabric, last), id: fabric.nextId + number * 1000 }, many(Symbol.Knit, loopsOf(last).length).map((s, i) => plain(fabric.nextId + number * 1000 + 500 + i, s)))
+  filled(turnedBy(last, number - fabric.rows.length) with { waitsRight: [], waitsLeft: [], start: startOver(fabric, last), gaps: gapsOver(fabric, last), id: fabric.nextId + number * 1000 }, many(Symbol.Knit, loopsOf(last).length).map((s, i) => plain(fabric.nextId + number * 1000 + 500 + i, s)))
 // 途中の目を伏せた所は、上の段でも空ける。端の数字で伏せた目は、端の形が外側へ寄るので数えない
 fn gapsOver(fabric: Fabric, last: Row) -> number[]:
   let from = startOver(fabric, last)
@@ -94,17 +94,26 @@ fn stretchRefusal(fabric: Fabric, rows: number, spare: Spare) -> string:
   let cut = max(0, -1 * spare.right) + max(0, -1 * spare.left)
   rows > fabric.rows.length && fabric.rows.slice(-1).every(r => r.made == 0) ? "いちばん上の段で、全部の目を伏せています。" : (spare.right != 0 || spare.left != 0) && isCut(fabric) ? "形に切った後は、目の数を変えられません。" : cut > 0 && fabric.rows.some(r => waiting(r) + r.gaps.length > 0) ? "休む目や目のないマスがある図からは、目を落とせません。" : cut > 0 && fabric.rows.some(r => r.width <= cut) ? "目が残らない段があります。" : ""
 
-fn turnoutsOf(edit: Edit, fabric: Fabric, row: Row, number: number, firstId: number) -> Turnout[] = match edit {
+// 目の数が変わる段か
+fn isResized(edit: Edit, number: number) -> bool = match edit {
+  case Rest(block) => isIn(block, number),
+  case Unrest(block) => isIn(block, number),
+  case Lose(first, columns) => number >= first,
+  case Gain(first, columns) => true,
+  case _ => false,
+}
+fn turnoutsOf(edit: Edit, fabric: Fabric, row: Row, number: number, firstId: number) -> Turnout[] = isResized(edit, number) ? resized(edit, fabric, row, number, firstId) : reworked(edit, fabric, row, number, firstId)
+fn reworked(edit: Edit, fabric: Fabric, row: Row, number: number, firstId: number) -> Turnout[] = match edit {
   case Stain(targets, yarn) => [Turnout(row=dyedRow(row, targets, number, yarn), changed=false)],
   case TurnRow(target) => [Turnout(row=number == target ? turned(row) : row, changed=false)],
   case InsertRow(alike) => inserted(renumbered(turnedBy(row, countBelow(alike.rows, number)), alike.marks, 1), alike.rows.includes(number), firstId),
   case RemoveRow(alike) => alike.rows.includes(number) ? [] : [Turnout(row=unlinked(renumbered(turnedBy(row, countBelow(alike.rows, number)), alike.marks, -1), alike.loosened), changed=alike.rows.includes(number - 1))],
   case Shape(right, left, height) => cutCells(right, number) + cutCells(left, number) == 0 ? [Turnout(row=row, changed=false)] : [Turnout(row=cutRow(row, number, right, left, firstId), changed=true)],
   case Stretch(rows, right, left) => [Turnout(row=row, changed=false)],
-  case Rest(block) => isIn(block, number) ? resized(edit, fabric, row, number, firstId) : [Turnout(row=row, changed=false)],
-  case Unrest(block) => isIn(block, number) ? resized(edit, fabric, row, number, firstId) : [Turnout(row=row, changed=false)],
-  case Lose(first, columns) => number >= first ? resized(edit, fabric, row, number, firstId) : [Turnout(row=row, changed=false)],
-  case Gain(first, columns) => resized(edit, fabric, row, number, firstId),
+  case Rest(block) => [Turnout(row=row, changed=false)],
+  case Unrest(block) => [Turnout(row=row, changed=false)],
+  case Lose(first, columns) => [Turnout(row=row, changed=false)],
+  case Gain(first, columns) => [Turnout(row=row, changed=false)],
   case FlipAll => [],
   case _ => rewritten(row, targetsOf(edit, fabric, row, number), number, firstId).map(t => t with { row: tiledBy(edit, fabric, t.row, number) }),
 }
@@ -555,7 +564,7 @@ fn result(job: Job) -> Fabric:
     case RemoveRow(alike) => shiftedAll(base, alike, -1),
     case Shape(right, left, height) => base with { right: right, left: left },
     case Stretch(height, right, left) => base with { rows: rows.slice(0, height), right: below(from.right, height), left: below(from.left, height), shift: from.shift + right },
-    case FlipAll => base with { right: mirroredRight(from.left, from.rows), left: mirroredLeft(from.right, from.rows), nextId: from.nextId * 3 },
+    case FlipAll => base with { rows: topOpened(rows, from.rows, from.left), right: mirroredRight(from.left, from.rows), left: mirroredLeft(from.right, from.rows), nextId: from.nextId * 3 },
     case _ => base,
   }
   // 目が1つも残っていない模様は、もうくり返しではない

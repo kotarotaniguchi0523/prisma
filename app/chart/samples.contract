@@ -2,7 +2,7 @@ use { remedies } from "./remedy.contract"
 use { risesAt, frameOf } from "./placement.contract"
 use { Symbol, cellsWide, codeOf } from "./symbol.contract"
 use { Notice, Spot, Stitch, castOn, turned, plain, reconnected, notices, many, sentences, filled, markOf, addRow, Row } from "./fabric.contract"
-use { At, Step, Fabric, Repeat, Block, edgeOf, fabricOf, stagesOf } from "./shape.contract"
+use { At, Step, Fabric, Repeat, Block, edgeOf, fabricOf, stagesOf, Drop, Edge, straightEdge } from "./shape.contract"
 use { Edit, Job, applied, started, planned, worked, result, insertAbove, removeAt, widenedEdit, shapeTo, shapeRefusal, refusalOf, flippedAll } from "./edit.contract"
 use { chartText, chartIn, rowIn, rowText } from "./saved.contract"
 use { symbolChanges } from "./preview.contract"
@@ -216,9 +216,25 @@ assert stretched(boundMiddle(), 5, 0, 0).rows.map(r => r.gaps) == [[], [], [], [
 assert notices(stretched(boundMiddle(), 5, 0, 0).rows) == []
 assert refusalOf(boundMiddle(), Edit.RepeatBlock(Block(row=2, column=4, rows=1, columns=3), 1, 4)) == ""
 assert refusalOf(boundMiddle(), Edit.RepeatBlock(Block(row=2, column=1, rows=1, columns=2), 2, 4)) != ""
+// 描いて伏せた端の上へ足した段も、反転で幅が変わらない。伏せ目が移って来たマスは、空きでなくなる
+fn boundByHand(row: number, columns: number[]) -> Fabric = applied(Edit.Draw(columns.map(c => At(row=row, column=c)), Symbol.BindOff), thirdRow([]))
+fn flippedGaps(fabric: Fabric) -> string = flippedAll(fabric).rows.map(r => `${r.start}+${r.width}:${r.gaps.join(",")}`).join(" ")
+assert flippedGaps(stretched(stretched(boundByHand(3, [1, 2]), 3, 0, 0), 5, 0, 0)) == "1+6: 1+6: 1+6: 1+6: 1+6:5,6"
+assert flippedGaps(stretched(boundByHand(4, [5, 6]), 4, 0, 0)) == "1+6: 1+6: 1+6: 1+6:1,2"
+assert flippedGaps(stretched(boundByHand(4, [5, 6]), 5, 0, 0)) == "1+6: 1+6: 1+6: 1+6:1,2 1+6:1,2"
+assert [boundByHand(4, [5, 6]), stretched(stretched(boundByHand(3, [1, 2]), 3, 0, 0), 5, 0, 0)].map(f => sentences(flippedAll(flippedAll(f)).rows) == sentences(f.rows)) == [true, true]
+// 端の数字で伏せた段の上にも、同じ列のままくり返せる
+fn narrowTop() -> Fabric = applied(Edit.Shape(boundTop(), straightEdge(), 4), thirdRow([Symbol.Knit, Symbol.Knit, Symbol.Purl]))
+fn boundTop() -> Edge = straightEdge() with { drops: [Drop(row=4, count=2)] }
+assert applied(Edit.RepeatBlock(Block(row=3, column=3, rows=1, columns=4), 1, 3), narrowTop()).rows.map(r => `${r.start}:${r.stitches.map(s => codeOf(s.symbol)).join("")}`).slice(4) == ["3:pkkk"]
+// 図を縮めてから伸ばしても、くり返しの囲みは、残った模様の分だけ
+assert framesOf(stretched(lowered(), 8, 0, 0)) == [2, 6]
 // 段を落とすと、くり返しの囲みも、残った段までになる
 fn lowered() -> Fabric = stretched(tiled(rope(), 2, 2, 1, 1), 3, 0, 0)
-assert lowered().repeats.map(r => frameOf(lowered(), r)).flat().map(b => b.rows) == [2]
+fn framesOf(fabric: Fabric) -> number[] = fabric.repeats.map(r => frameOf(fabric, r)).flat().map(b => [b.rows, b.columns]).flat()
+assert framesOf(lowered()) == [2, 6]
+assert framesOf(tiled(rope(), 2, 2, 1, 1)) == [4, 6]
+assert framesOf(stretched(stretched(tiled(rope(), 1, 2, 1, 1), 5, 0, -3), 5, 0, 3)) == [4, 4]
 // 右に足した目の数は、下書きと一緒に残る
 assert reopened(stretched(thirdRow([]), 4, 2, 0)).shift == 2
 

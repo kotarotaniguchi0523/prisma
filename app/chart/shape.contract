@@ -148,7 +148,7 @@ fn mended(fromEdge: Stitch[], cut: number, side: Side, firstId: number) -> Stitc
   let left = (ends.at(gone) ?? cut) - cut
   let remains = torn.map(s => range(left).map(n => plainLike(s, Symbol.Knit) with { id: firstId + n, torn: some(s.symbol), spot: spotWithin(s, side == Side.Right ? cellsWide(s.symbol) - left + n : left - 1 - n) })).flat()
   let kept = fromEdge.slice(gone + torn.length)
-  remains.concat(rebalanced(kept, sum(fromEdge.slice(0, gone).concat(torn).map(s => balanceOf(s))), side, firstId + 10))
+  remains.concat(rebalanced(kept, sum(fromEdge.slice(0, gone).concat(torn).map(s => balanceOf(s))), side, firstId + remains.length))
 
 fn rebalanced(kept: Stitch[], owed: number, side: Side, firstId: number) -> Stitch[] = owed == 0 ? kept : rebalancedBy(kept, kept.map(s => balanceOf(s)), owed, side, firstId)
 // 釣り合う所まで

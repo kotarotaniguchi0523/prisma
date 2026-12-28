@@ -1,5 +1,5 @@
 use { cellsWide, Symbol, codeOf, hasTall, isTall } from "./symbol.contract"
-use { Stitch, Row, markOf, rowAt, totalsBefore, waiting, plain } from "./fabric.contract"
+use { Stitch, Row, markOf, rowAt, totalsBefore, waiting, plain, largest } from "./fabric.contract"
 use { At, Block, Drop, Edge, Fabric, Repeat, straightEdge } from "./shape.contract"
 
 // 配置。段とマスは、編み地の右下を1として上と左へ数える。画面の座標は draw.contract が求める。
@@ -90,8 +90,13 @@ fn riseBy(p: Placed, symbol: Symbol, tall: string[], roots: string[], at: number
   let rooted = isTall(p.stitch.symbol) && at > down && (roots.at(at - 1 - down) ?? "").includes(`,${p.column},`) ? 1 : 0
   Rise(column=p.column, symbol=symbol, nth=down + rooted, of=down + rooted + 1 + up, isPurl=p.stitch.symbol == Symbol.Purl)
 
-// くり返しの枠を描く所。右下の角が残っている、いちばん下の1模様
-fn frameOf(fabric: Fabric, repeat: Repeat) -> Block[] = fabric.rows.map((r, i) => r.marks.includes(markOf(repeat.id, 1)) ? i + 1 : 0).filter(n => n > 0).slice(0, 2).map(n => cornersIn(fabric, markOf(repeat.id, 1), n).map(column => Block(row=n, column=column, rows=min(repeat.rows, fabric.rows.length - n + 1), columns=min(repeat.columns, fabric.columns - column + 1)))).flat().slice(0, 1)
-fn cornersIn(fabric: Fabric, mark: number, number: number) -> number[] = placedAt(fabric, number).filter(p => p.stitch.spot.mark == mark && p.stitch.spot.column == 1).map(p => p.column)
+// くり返しの枠を描く所。右下の角が残っている、いちばん下の1模様。図を縮めて切れた模様なら、残っている段とマスまで
+fn frameOf(fabric: Fabric, repeat: Repeat) -> Block[] = fabric.rows.map((r, i) => r.marks.includes(markOf(repeat.id, 1)) ? i + 1 : 0).filter(n => n > 0).slice(0, 2).map(n => tilesIn(fabric, repeat, n)).flat().slice(0, 1)
+fn tilesIn(fabric: Fabric, repeat: Repeat, number: number) -> Block[]:
+  let own = placedAt(fabric, number).filter(p => p.stitch.spot.mark == markOf(repeat.id, 1))
+  let rows = range(repeat.rows).find(v => !(rowAt(fabric.rows, number - 1 + v).some(r => r.marks.includes(markOf(repeat.id, v + 1))))) ?? repeat.rows
+  own.filter(p => p.stitch.spot.column == 1).slice(0, 1).map(corner => Block(row=number, column=corner.column, rows=rows, columns=leftOver(own, corner.column, repeat.columns)))
+// 左にもう1模様あれば、切れていない
+fn leftOver(own: Placed[], corner: number, columns: number) -> number = own.some(p => p.column >= corner + columns) ? columns : largest(own.filter(p => p.column >= corner).map(p => p.column + p.width - corner))
 
 assert startsOf(straightEdge() with { drops: [Drop(row=5, count=1), Drop(row=8, count=3)] }, 9) == [1, 1, 1, 1, 2, 2, 2, 2, 5]
