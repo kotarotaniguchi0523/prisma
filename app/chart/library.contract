@@ -1,4 +1,4 @@
-use { risesAt } from "./placement.contract"
+use { risesFor } from "./placement.contract"
 use { Row, rowsPerFrame } from "./fabric.contract"
 use { Craft, craftOf, Canvas, Chart, Work, emptyCanvas, keptCharts, shownChart, withContent } from "./work.contract"
 use { Dye, Picture, Sheet, dyesIn, hasInk, joinedDyes, outline, pictureSheet, rowDots, rowLines, sheetTall, sheetWide, topOf, rowLedges } from "./draw.contract"
@@ -53,7 +53,8 @@ fn wroteOn(writing: Writing, tries: number) -> Writing:
   let rows = writing.canvas.now.fabric.rows.slice(done, done + rowsPerFrame(1200, writing.sheet.columns, tries))
   let sheet = writing.sheet
   let inked = hasInk(sheet) ? rows : []
-  writing with { lines: writing.lines.concat(rows.map(r => rowText(r))), ink: writing.ink.concat(inked.map((r, i) => `${rowLines(sheet, r, topOf(sheet, done + i + 1), risesAt(writing.canvas.now.fabric.rows, done + i))}${rowLedges(sheet, r, topOf(sheet, done + i + 1), 0)}`)), dots: writing.dots.concat(inked.map((r, i) => rowDots(sheet, r, topOf(sheet, done + i + 1)))), dyes: writing.dyes.concat(rows.map((r, i) => dyesIn(sheet, r, done + i + 1)).flat()) }
+  let rises = risesFor(writing.canvas.now.fabric.rows, done, inked.length)
+  writing with { lines: writing.lines.concat(rows.map(r => rowText(r))), ink: writing.ink.concat(inked.map((r, i) => `${rowLines(sheet, r, topOf(sheet, done + i + 1), rises.at(i) ?? [])}${rowLedges(sheet, r, topOf(sheet, done + i + 1), 0)}`)), dots: writing.dots.concat(inked.map((r, i) => rowDots(sheet, r, topOf(sheet, done + i + 1)))), dyes: writing.dyes.concat(rows.map((r, i) => dyesIn(sheet, r, done + i + 1)).flat()) }
 // 写し終えた図を、作品に入れる
 fn withWritten(work: Work, writing: Writing) -> Work = withContent(work, writing.canvas.chart, writing.lines.join("\n"), pictureOf(writing))
 fn pictureOf(writing: Writing) -> Picture = Picture(ratio=writing.ratio, wide=sheetWide(writing.sheet), tall=sheetTall(writing.sheet), border=outline(writing.sheet, writing.canvas.now.fabric.rows), ink=writing.ink.join(""), dots=writing.dots.join(""), dyes=joinedDyes(writing.dyes))

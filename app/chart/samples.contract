@@ -1,5 +1,5 @@
 use { remedies } from "./remedy.contract"
-use { risesAt, frameOf } from "./placement.contract"
+use { frameOf, riseMost, risesFor, risesIn, rowsNear } from "./placement.contract"
 use { Symbol, cellsWide, codeOf } from "./symbol.contract"
 use { Notice, Spot, Stitch, castOn, turned, plain, reconnected, notices, many, sentences, filled, markOf, addRow, Row } from "./fabric.contract"
 use { At, Step, Fabric, Repeat, Block, edgeOf, fabricOf, stagesOf, Drop, Edge, straightEdge } from "./shape.contract"
@@ -245,7 +245,8 @@ fn tucked() -> Row[]:
   let third = addRow(second, [Symbol.Knit, Symbol.Tuck, Symbol.Knit, Symbol.Tuck], 21)
   let fourth = addRow(third, [Symbol.Knit, Symbol.Tuck, Symbol.Knit, Symbol.Knit], 31)
   [first, second, third, fourth, addRow(fourth, many(Symbol.Knit, 4), 41)]
-fn risesOf(rows: Row[]) -> string[] = range(rows.length).map(i => risesAt(rows, i).map(r => `${r.column}:${codeOf(r.symbol)}${r.nth + 1}/${r.of}${r.isPurl ? "-" : ""}`).join(" "))
+fn risesOf(rows: Row[]) -> string[] = risesFor(rows, 0, rows.length).map(row => row.map(r => `${r.column}:${codeOf(r.symbol)}${r.nth + 1}/${r.of}${r.isPurl ? "-" : ""}`).join(" "))
+assert risesFor(tucked(), 0, 5) == range(5).map(i => risesIn(rowsNear(tucked(), i), min(i, riseMost())))
 assert risesOf(tucked()) == ["", "2:tk1/3 4:tk1/2-", "2:tk2/3 4:tk2/2", "2:tk3/3", ""]
 assert notices(tucked()) == []
 fn slippedOverLace() -> Row[]:
