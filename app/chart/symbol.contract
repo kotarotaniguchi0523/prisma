@@ -264,7 +264,8 @@ assert simpleSymbols().filter(s => purlOf(s) != s).every(s => isPurlish(purlOf(s
 
 // 編まずに針へ残した目。下の段の目から、残した段まで、1つの長い絵になる
 fn isTall(symbol: Symbol) -> bool = match symbol { case Slip => true, case Float => true, case Tuck => true, case TwistedTuck => true, case _ => false }
+fn tallSymbols() -> Symbol[] = [Symbol.Slip, Symbol.Float, Symbol.Tuck, Symbol.TwistedTuck]
 fn hasTall(codes: string[]) -> bool = codes.some(c => c == "sl" || c == "fl" || c == "tk" || c == "ttk")
-assert simpleSymbols().every(s => isTall(s) == hasTall([codeOf(s)]))
+assert simpleSymbols().every(s => isTall(s) == hasTall([codeOf(s)]) && isTall(s) == tallSymbols().some(t => t == s))
 assert simpleSymbols().concat([Symbol.Into(5, true), Symbol.Drive(3)]).every(s => symbolsIn(codeOf(s)) == [s])
 assert simpleSymbols().every(s => mirrorOf(mirrorOf(s)) == s)

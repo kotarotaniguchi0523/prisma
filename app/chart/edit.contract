@@ -71,6 +71,7 @@ fn spareOf(edit: Edit, fabric: Fabric) -> Spare = match edit {
   case RepeatBlock(block, across, up) => Spare(right=0, left=max(0, block.column + block.columns * across - 1 - fabric.columns)),
   case _ => Spare(right=0, left=0),
 }
+// 1段に使える名札は1000個。端を切る分に650まで、広げる分に700から使う
 fn sideways(row: Row, spare: Spare, firstId: number) -> Row:
   let kept = trimmed(trimmed(row.stitches, -1 * spare.right, Side.Right, firstId - 650), -1 * spare.left, Side.Left, firstId - 400)
   // 休ませた目の外側に足す目は、その段でも休ませる

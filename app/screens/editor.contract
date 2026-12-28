@@ -640,30 +640,23 @@ component SpreadPaper(area: Area):
       border-width=2
       border-color="chosen"
 // なくなる所を、紙のまわりの色で覆う
+fn lostAreas(sheet: Sheet, spread: Spread) -> Area[]:
+  let wide = sheetWide(sheet)
+  let tall = sheetTall(sheet)
+  let left = max(0, -1 * spread.left) * sheet.wide
+  let right = max(0, -1 * spread.right) * sheet.wide
+  [Area(left=0, top=0, wide=left, tall=tall), Area(left=wide - right, top=0, wide=right, tall=tall), Area(left=0, top=0, wide=wide, tall=max(0, -1 * spread.up) * sheet.tall)].filter(a => a.wide * a.tall > 0)
 component SpreadCover(sheet: Sheet, spread: Spread):
   view:
     box style=Over(sheet) pointer-events="none" overflow="hidden":
-      box position="absolute"
-        left=0
-        top=0
-        width=max(0, -1 * spread.left) * sheet.wide
-        height=sheetTall(sheet)
-        background-color="desk"
-        opacity=0.85
-      box position="absolute"
-        right=0
-        top=0
-        width=max(0, -1 * spread.right) * sheet.wide
-        height=sheetTall(sheet)
-        background-color="desk"
-        opacity=0.85
-      box position="absolute"
-        left=0
-        top=0
-        width=sheetWide(sheet)
-        height=max(0, -1 * spread.up) * sheet.tall
-        background-color="desk"
-        opacity=0.85
+      for area, i in lostAreas(sheet, spread) key=i:
+        box position="absolute"
+          left=area.left
+          top=area.top
+          width=area.wide
+          height=area.tall
+          background-color="desk"
+          opacity=0.85
 
 // 切ると無くなる所を、紙のまわりの色で覆う
 component CutCover(sheet: Sheet, right: Edge, left: Edge):

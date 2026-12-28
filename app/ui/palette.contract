@@ -1,4 +1,4 @@
-use { Symbol, codeOf, nameOf, cellsWide, purlOf } from "../chart/symbol.contract"
+use { Symbol, codeOf, nameOf, cellsWide, purlOf, tallSymbols } from "../chart/symbol.contract"
 use { keyGlyph } from "../chart/draw.contract"
 use { Recent, firstRecent, withRecent, Size } from "./doing.contract"
 use { Yarn, nextYarn, Tint, Work } from "../chart/work.contract"
@@ -14,7 +14,7 @@ type Group = { name: string, symbols: Symbol[] }
 // 裏目の形は、台の上の「裏目」で全部まとめて切り替える
 fn groups() -> Group[] = [
   Group(name="編む", symbols=[Symbol.Knit, Symbol.Purl, Symbol.TwistedKnit, Symbol.LeanLeft, Symbol.LeanRight, Symbol.Drive(2), Symbol.Drive(3)]),
-  Group(name="のばす", symbols=[Symbol.Slip, Symbol.Float, Symbol.Tuck, Symbol.TwistedTuck]),
+  Group(name="のばす", symbols=tallSymbols()),
   Group(name="増やす", symbols=[Symbol.YarnOver, Symbol.BackwardLoop, Symbol.LeftIncrease, Symbol.RightIncrease, Symbol.Into(3, false), Symbol.Into(5, false)]),
   Group(name="減らす", symbols=[Symbol.K2tog, Symbol.Ssk, Symbol.K3tog, Symbol.Sk2p, Symbol.Cdd, Symbol.BindOff]),
   Group(name="通す", symbols=[Symbol.LeftThrough(false), Symbol.RightThrough(false), Symbol.PassLeft, Symbol.PassRight]),

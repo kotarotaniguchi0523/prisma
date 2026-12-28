@@ -1,4 +1,4 @@
-use { cellsWide, Symbol, codeOf, hasTall, isTall } from "./symbol.contract"
+use { cellsWide, Symbol, codeOf, hasTall, isTall, tallSymbols } from "./symbol.contract"
 use { Stitch, Row, markOf, rowAt, totalsBefore, waiting, plain } from "./fabric.contract"
 use { At, Block, Drop, Edge, Fabric, Repeat, straightEdge } from "./shape.contract"
 
@@ -90,7 +90,7 @@ fn columnsOf(near: Row[]) -> Columns = Columns(
 fn risesBy(columns: Columns, near: Row[], at: number) -> Rise[] = rowAt(near, at).filter(r => near.slice(at, at + 2).some(n => hasTall(n.kinds))).map(r => placed(r).map(p => riseOf(p, columns.tall, columns.roots, at))).flat().flat()
 fn isRoot(symbol: Symbol) -> bool = symbol == Symbol.Knit || symbol == Symbol.Purl || symbol == Symbol.CastOn
 fn riseOf(p: Placed, tall: string[], roots: string[], at: number) -> Rise[]:
-  let symbol = isTall(p.stitch.symbol) ? [p.stitch.symbol] : isRoot(p.stitch.symbol) ? [Symbol.Slip, Symbol.Float, Symbol.Tuck, Symbol.TwistedTuck].filter(s => (tall.at(at + 1) ?? "").includes(`,${p.column}${codeOf(s)},`)) : []
+  let symbol = isTall(p.stitch.symbol) ? [p.stitch.symbol] : isRoot(p.stitch.symbol) ? tallSymbols().filter(s => (tall.at(at + 1) ?? "").includes(`,${p.column}${codeOf(s)},`)) : []
   symbol.map(s => riseBy(p, s, tall, roots, at))
 fn riseBy(p: Placed, symbol: Symbol, tall: string[], roots: string[], at: number) -> Rise:
   let key = `,${p.column}${codeOf(symbol)},`
