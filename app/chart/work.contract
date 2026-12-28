@@ -30,7 +30,11 @@ fn craftOf(chart: Chart) -> Craft = chart.text.startsWith("crochet\t") ? Craft.C
 fn chartOf(id: number, name: string) -> Chart = Chart(id=id, name=name, erasedAt=none, text="", picture=none)
 fn newWork(id: number, name: string) -> Work = Work(id=id, name=name, yarns=[baseYarn()], ratio=0.75, marks=false, charts=[chartOf(1, "図1")], shown=1, sample=false, erasedAt=none)
 fn keptCharts(work: Work) -> Chart[] = work.charts.filter(c => c.erasedAt == none)
-fn shownChart(work: Work) -> Chart = keptCharts(work).filter(c => c.id == work.shown).concat(keptCharts(work)).at(0) ?? chartOf(0, "")
+fn shownChart(work: Work) -> Chart = work.charts.find(c => c.id == work.shown && c.erasedAt == none) ?? (work.charts.find(c => c.erasedAt == none) ?? chartOf(0, ""))
+// 見ている図を先頭に1度だけ入れる。消してあれば、残りを元の順で読む
+fn readingOrder(work: Work) -> Chart[]:
+  let charts = keptCharts(work)
+  charts.filter(c => c.id == work.shown).concat(charts.filter(c => c.id != work.shown))
 
 // まだない図なら、いちばん後ろに足す。どちらも、その図を見せる
 fn withChart(work: Work, changed: Chart) -> Work = work with { shown: changed.id, charts: work.charts.some(c => c.id == changed.id) ? work.charts.map(c => c.id == changed.id ? changed : c) : work.charts.concat([changed]) }

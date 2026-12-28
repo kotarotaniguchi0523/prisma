@@ -14,7 +14,7 @@ use { Dock, SketchRow, YarnRow } from "../ui/palette.contract"
 use { FoldStepper, HookInk, hookWidth, FoldLines, Lasso, Traced } from "../ui/hook.contract"
 use { LaceBubble, LaceCounts, LacePaper, PicotRow, RingPicots } from "../ui/lace.contract"
 use { Divider, IconKey, Pill } from "../ui/controls.contract"
-use { Handle, NoticeKey, OverPlane, PenPlace, PlaneDesk, Screen, TopPills, ZoomKeys, numbersIn, screenZoom, spareOver, isEndless, putsAway } from "../ui/frame.contract"
+use { Handle, NoticeKey, OverPlane, PenPlace, PlaneDesk, Screen, TopPills, ZoomKeys, numbersIn, aroundTop, screenZoom, spareOver, isEndless, putsAway } from "../ui/frame.contract"
 use { Icon } from "../ui/icons.contract"
 use { Troubles } from "../ui/shelf.contract"
 
@@ -224,7 +224,7 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
               TracedLace(work=next, sheet=sheet, id=id, color="chosen")
         if blank && stroke == "":
           FirstRing(sheet=sheet)
-      box position="absolute" left=16 top=76 pointer-events="none":
+      box position="absolute" left=16 top=aroundTop(screen) - 4 pointer-events="none":
         for words in [lacePlanWords(plan, size)].filter(w => w != "") key=0:
           PenPlace(words=words)
       TopPills(show=show, undo=undo, redo=redo, undoable=undoable, redoable=redoable):
@@ -278,7 +278,7 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
           SketchRow(erasing=erasing, pick=setErasing, clear=sketched(""), blank=page.sketch == "")
         if !summoned.isEmpty():
           IconKey(name="閉じる", say="閉じる", on=start(doing), id="ring-close")
-      box position="absolute" left=0 right=0 top=72 z-index=4:
+      box position="absolute" left=0 right=0 top=aroundTop(screen) - 8 z-index=4:
         Troubles()
 
 // リングかチェインを1つ、周の全部の模様で、色を重ねて描く。いくつも描くと計算の上限を超えるので、1つずつ分ける

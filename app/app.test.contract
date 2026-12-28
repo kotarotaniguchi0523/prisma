@@ -13,6 +13,38 @@ test "一覧から作品を開いて、戻る":
   expect tree has "new-work"
   expect tree missing "dock"
 
+test "幅を狭めても、図を足す印と書き出しの印が重ならずに収まる":
+  at "/work/3"
+  clock +2000
+  tap "fold-open"
+  resize 507x768
+  expect layout "export" right <= 507
+  expect layout "add-chart" right <= 507
+  expect layout "add-chart" bottom <= layout "fold-open" top
+  expect layout "fold-more" right <= layout "undo" left
+  resize 375x812
+  expect layout "back" left >= 0
+  expect layout "add-chart" right <= 375
+  expect layout "export" right <= 375
+  expect layout "export" bottom <= layout "pen" top
+  resize 760x820
+  expect layout "add-chart" right <= layout "fold-open" left
+  expect layout "export" right <= 760
+  resize 1180x820
+  expect layout "add-chart" right <= layout "fold-open" left
+  expect layout "add-chart" top == layout "export" top
+
+test "狭い設定画面でも長い名前の削除ボタンを画面内に収める":
+  at "/work/1/settings"
+  clock +2000
+  resize 375x812
+  type "name" "春に着るために編んでいる薄い緑色の長袖のセーターの試し編み"
+  type "chart-name" "いろいろな長さで編んでみたセーターの袖のうち一番長いもの"
+  expect layout "remove-work" left >= 0
+  expect layout "remove-work" right <= 375
+  expect layout "remove-chart" right <= 375
+  expect layout "marks" right <= 375
+
 test "記号を選ぶと、名前と使い方が出る":
   at "/work/1"
   clock +200
@@ -263,6 +295,23 @@ test "読めないファイルがあれば、作品を作らず、何も書か�
   expect tree has "shelf-again"
   expect tree missing "work-1"
   clock +3000
+  expect sent saveFile times == 0
+
+test "ファイル名と作品の番号が違う時は、別の作品を上書きしない":
+  answer call "loadFiles" with "=== work-4\ntsukurime 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\n1\n1\n\n\nfl co co"
+  clock +200
+  expect tree has "shelf-again"
+  expect tree missing "work-3"
+  clock +3000
+  expect sent saveFile times == 0
+  expect sent removeFile times == 0
+
+test "作り目の段より前で切れた図は、空の編み図として保存し直さない":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tくつ下\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\n1\n1\n\n"
+  clock +200
+  tap "work-3"
+  clock +3000
+  expect tree has "broken-chart"
   expect sent saveFile times == 0
 
 test "保存できない時は知らせて、もう一度保存できる":

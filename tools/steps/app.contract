@@ -2,7 +2,7 @@ use { Symbol } from "./chart/symbol.contract"
 use { Row, notices, sentences } from "./chart/fabric.contract"
 use { At, Block, Fabric, Step, edgeOf, straightEdge } from "./chart/shape.contract"
 use { waitingCells } from "./chart/placement.contract"
-use { Edit, applied, insertAbove, refusalOf, removeAt, widenedEdit } from "./chart/edit.contract"
+use { Edit, applied, flippedAll, insertAbove, refusalOf, removeAt, widenedEdit } from "./chart/edit.contract"
 use { remedies } from "./chart/remedy.contract"
 use { plainFabric, reopened } from "./chart/samples.contract"
 
@@ -84,8 +84,11 @@ component App:
     let why = refusalOf(fabric, edit)
     refusal = why
     if why == "":
-      // 横に並ぶ模様が2つまでなら、2回で広がりきる
-      fabric = applied(widenedEdit(widenedEdit(edit, fabric), fabric), fabric)
+      if edit == Edit.FlipAll:
+        fabric = flippedAll(fabric)
+      else:
+        // 横に並ぶ模様が2つまでなら、2回で広がりきる
+        fabric = applied(widenedEdit(widenedEdit(edit, fabric), fabric), fabric)
   action start(stitches: number, rows: number):
     fabric = plainFabric(stitches, rows)
   action reopen:
