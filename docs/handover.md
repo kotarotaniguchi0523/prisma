@@ -112,6 +112,7 @@ Exact のモジュールの書き方は、Exact のフォルダーの `modules/A
 | `exact` がエラーを出した | `exact explain <エラーの名前>` |
 | `exact test` で、書き方のエラーが急に出た | Exact の版が違うことが多い。`exact --version` では見分けられない。`git -C ../exact rev-parse HEAD` を AGENTS.md のコミットと比べ、違えば入れ直す |
 | `exact verify` や `exact press` が古い画面を答える | `app` で `exact close` を実行してからやり直す |
+| `pack-dev-sim` で `Undefined symbols: _exact_images_snapshot_slider_limits` と出る | Exact の版が古い。2026年12月27日の一時期の版にだけある不具合。AGENTS.md のコミットに合わせて入れ直す |
 | Swift の型の名前が合わない | `app/modules/<名前>/module.contract` と、Exact の `modules/AUTHORING.md` |
 | シミュレータで起動してすぐ落ちる | `exact dev ios` の画面で `l` を押すと、記録が出る |
 | 「一度に計算できる量を超えたので、できませんでした」と出る | 1回の計算の上限。AGENTS.md の「Contract で書く時の落とし穴」 |

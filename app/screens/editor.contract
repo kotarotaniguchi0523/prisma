@@ -308,7 +308,8 @@ component ChartEditor:
         turn(Doing.Enclosed(landing.block))
 
   view:
-    box position="relative" width="100%" height="100%":
+    // 下の端から引き始めた線が、ホームに戻る動きにならないようにする。もう1度払えば戻れる
+    box position="relative" width="100%" height="100%" -exact-defer-system-gestures="bottom":
       box position="absolute" inset=0:
         scroll width="100%" height="100%" overflow-x="auto" overflow-y="auto" scroll-padding="72px 8px 88px":
           // 図が小さい時は真ん中に、大きい時は端から見えるようにする

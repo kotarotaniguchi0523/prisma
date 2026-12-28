@@ -77,7 +77,7 @@ Exact は毎日変わるので、版を固定しています。**固定した版
 git clone https://github.com/kotarotaniguchi0523/prisma.git
 git clone https://github.com/expo/exact.git
 cd exact
-git checkout f01a997ad59bee5933e4c5a09a3d2afb131ad690
+git checkout 54dae02259d3ff4b3efd3c37c74da2b7ca80dded
 bun install --frozen-lockfile
 cargo install --locked --path cli   # 何分もかかる
 exact setup --check

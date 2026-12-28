@@ -181,7 +181,8 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
     doing = match doing { case LaceChosen(choice) => LaceDoing.LaceChosen(choice with { run: run }), case _ => doing }
 
   view:
-    box position="relative" width="100%" height="100%":
+    // 下の端から引き始めた線が、ホームに戻る動きにならないようにする。もう1度払えば戻れる
+    box position="relative" width="100%" height="100%" -exact-defer-system-gestures="bottom":
       PlaneDesk(
         sheet=sheet,
         screen=screen,

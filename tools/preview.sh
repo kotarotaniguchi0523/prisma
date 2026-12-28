@@ -25,6 +25,8 @@ case $1 in
     swap ui/controls.contract '  box-shadow="0 2px 10px rgb(0 0 0 / 0.10)"' ''
     # Linux 版は、キーボードの組み合わせと、自作の部品を一緒に使えない
     sed -i -E 's/ aria-keyshortcuts=(keys|"[^"]*")//' "$work"/app/*/*.contract
+    # 端の動きを後回しにする印は、iPad 版だけにある
+    sed -i 's/ -exact-defer-system-gestures="bottom"//' "$work"/app/screens/*.contract
     # 長く触れた時の名前は、置いてある部品では組み立てられない
     sed -i -E 's/ contextmenu=tell\((say|name)\)//' "$work"/app/ui/*.contract
     # Linux 版は、動きを付けられない。色を付けたままにする
