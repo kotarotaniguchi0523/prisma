@@ -1,5 +1,7 @@
 // 編み図の上に重ねる、透明なペンの面。線の点は、この面の左上を原点にした「x,y x,y …」で渡す。
 // 目や段のことは、何も知らない。線がどのマスを通ったかは、chart/draw.contract が求める。
+// つまんだ倍率と、指の真ん中。x と y も、この面の左上が原点
+type Pinch = { scale: number, x: number, y: number }
 module:
   view pen-canvas:
     // trace は、なぞった点を渡す。sketch は、下書きを描いて残す
@@ -18,8 +20,7 @@ module:
     // ペンを紙に近づけている所。離れたら空の文字
     event hovered(point: string)
     event sketched(drawing: string)
-    // 2本指で広げた、つまんだ倍率
-    event zoomed(scale: number)
+    event zoomed(pinch: Pinch)
     // ペンの軸を2回たたいたか、握った。その時にペン先があった所
     event summoned(point: string)
     // 2本指と3本指で軽くたたいた

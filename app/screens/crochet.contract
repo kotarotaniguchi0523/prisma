@@ -10,13 +10,14 @@ use { Plan, chosenInk, ghostOf, gripOf, planOf, planWords, planned, pullOf, rubb
 use { hookNotices, hookNoticesAt, hookNoticeWords, hooksUsed } from "../crochet/words.contract"
 use { Chart, Work } from "../chart/work.contract"
 use { Page } from "../chart/board.contract"
-use { Viewing, wholeToggled, zoomedBy } from "../ui/doing.contract"
+use { Viewing } from "../ui/doing.contract"
 use { labelStep, labelled } from "../ui/chart.contract"
 
+use { Pinch } from "local/pen"
 use { Dock, SketchRow, YarnRow } from "../ui/palette.contract"
 use { AllTools, HookPaper, HookRowBubble, OverPlane, RingTools, StitchBubble, ToolRow, hookWidth, toolsAtHand, FoldStepper, HookInk, FoldLines, Lasso, Traced } from "../ui/hook.contract"
 use { Divider, IconKey, Pill, Pressable } from "../ui/controls.contract"
-use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, numbersIn, PenPlace, PlaneDesk, aroundTop, screenZoom, spareOver, isEndless, putsAway } from "../ui/frame.contract"
+use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, numbersIn, PenPlace, PlaneDesk, aroundTop, screenZoom, spareOver, isEndless, putsAway, Zooms, slideOf, zoomedTo } from "../ui/frame.contract"
 use { Icon } from "../ui/icons.contract"
 use { Troubles } from "../ui/shelf.contract"
 
@@ -66,9 +67,11 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
 
   derive whole = screenZoom(hookSheetOf(fabric, 1), screen)
   // 小さい図は、ペンで1目ずつ触れられる大きさで開く。育って画面に入らなくなるまでは、大きさを変えない
-  derive zoom = viewing.zoom ?? max(0.5, min(1.6, whole))
+  derive opening = max(0.5, min(1.6, whole))
+  derive zoom = viewing.zoom ?? opening
+  derive zooms = Zooms(now=zoom, whole=whole, opening=opening, most=4)
   derive sheet = hookSheetOf(fabric, zoom)
-  derive spare = spareOver(sheet, screen)
+  derive spare = spareOver(sheet.tall, screen)
   derive noticed = hookNotices(fabric)
   derive isSketching = doing == HookDoing.Sketching
   derive isEnclosing = doing == HookDoing.Enclosing
@@ -101,12 +104,12 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
     step(-1)
   action redo:
     step(1)
-  action zoomBy(scale: number):
+  action zoomBy(pinch: Pinch):
     dismiss()
-    putViewing(zoomedBy(viewing, whole, zoom, scale))
-  action showWhole:
-    dismiss()
-    putViewing(wholeToggled(viewing, whole, zoom))
+    let next = zoomedTo(zooms, pinch.scale)
+    let slide = slideOf(screen, sheet.wide, sheet.tall, pinch, next / zoom)
+    putViewing(viewing with { zoom: some(next) })
+    scrollBy("desk", slide.x, slide.y)
   action toggle:
     let next = !isOpen
     dismiss()
@@ -281,7 +284,7 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
             if choosesFold:
               FoldStepper(value=fabric.fold, on=setFold)
         Pill():
-          ZoomKeys(zoom=zoom, on=zoomBy, whole=showWhole)
+          ZoomKeys(zooms=zooms, screen=screen, on=zoomBy)
       Dock():
         if dyeing > 0 || isSketching:
           IconKey(name="閉じる", say="記号に戻る", on=start(HookDoing.Hooking), id="tool-symbols")

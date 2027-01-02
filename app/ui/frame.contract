@@ -1,5 +1,5 @@
 use { Plane, Point, fitPlane, isTap } from "../chart/line.contract"
-use { pen-canvas } from "local/pen"
+use { pen-canvas, Pinch } from "local/pen"
 use { Chart, Work, keptCharts } from "../chart/work.contract"
 use { Divider, Floating, IconKey, NameKey, Pill, Pressable, Unseen, Problem } from "./controls.contract"
 
@@ -89,13 +89,31 @@ component NoticeKey(count: number, on: action(), what: string = "段"):
         color="alert"
         font-variant-numeric="tabular-nums"
 
-// 広げたり縮めたりするのは、2本の指。ここには、全体に戻す印だけを出す
-component ZoomKeys(zoom: number, on: action(number), whole: action()):
+// 小さい図は画面の真ん中に置くので、上にも場所が空く
+fn spareOver(tall: number, screen: Screen) -> number = max(0, screen.height - aroundTop(screen) - aroundBottom() - tall) / 2
+// 図の倍率。whole は全体が収まる時、opening は開いた時、most はいちばん広げた時
+type Zooms = { now: number, whole: number, opening: number, most: number }
+fn zoomedTo(zooms: Zooms, scale: number) -> number = max(min(0.4, zooms.whole), min(zooms.most, round(zooms.now * scale * 100) / 100))
+// 全体を見る。もう全体が見えている時は、開いた時の大きさに戻す。倍率は0.01ごとに丸めるので、その分は同じだとみなす
+fn wholeScale(zooms: Zooms) -> number = (zooms.now > zooms.whole + 0.005 ? zooms.whole : zooms.opening) / zooms.now
+// 図の左上が、スクロールする中身のどこにあるか。小さい図は、画面の真ん中に置いてある
+fn restOf(screen: Screen, wide: number, tall: number) -> Point = Point(x=max(aroundWide(), screen.width - wide) / 2, y=aroundTop(screen) + spareOver(tall, screen))
+// 図の大きさを by 倍にした時、指の下の点を動かさないために、どれだけスクロールするか
+fn slideOf(screen: Screen, wide: number, tall: number, pinch: Pinch, by: number) -> Point:
+  let before = restOf(screen, wide, tall)
+  let after = restOf(screen, wide * by, tall * by)
+  Point(x=after.x - before.x + pinch.x * (by - 1), y=after.y - before.y + pinch.y * (by - 1))
+
+// 広げたり縮めたりするのは、2本の指。ここには、全体に戻す印だけを出す。ボタンで変える時は、画面の真ん中を動かさない
+component ZoomKeys(zooms: Zooms, screen: Screen, on: action(Pinch)):
+  action zoomBy(scale: number):
+    let paper = frame("paper")
+    on(Pinch(scale=scale, x=screen.width / 2 - paper.x, y=screen.height / 2 - paper.y))
   view:
     IconKey(
       name="全体",
-      say=`全体を見る。いま${round(zoom * 100)}パーセント`,
-      on=whole,
+      say=`全体を見る。いま${round(zooms.now * 100)}パーセント`,
+      on=zoomBy(wholeScale(zooms)),
       id="zoom-whole",
       keys="Mod+0"
     )
@@ -103,11 +121,11 @@ component ZoomKeys(zoom: number, on: action(number), whole: action()):
       IconKey(
         name="足す",
         say="広げる",
-        on=on(1.25),
+        on=zoomBy(1.25),
         id="zoom-in",
         keys="Mod+= Mod+Plus Mod+Shift+Plus"
       )
-      IconKey(name="引く", say="縮める", on=on(0.8), id="zoom-out", keys="Mod+-")
+      IconKey(name="引く", say="縮める", on=zoomBy(0.8), id="zoom-out", keys="Mod+-")
 
 component BrokenChart:
   view:
@@ -139,14 +157,12 @@ fn isEndless(points: string) -> bool = points.length > 36000
 fn putsAway(summoned: number[], line: Point[]) -> bool = !summoned.isEmpty() && isTap(line)
 // 図の全体が、画面に収まる大きさ。whole は、100%の時の紙
 fn screenZoom(whole: Plane, screen: Screen) -> number = max(0.05, fitPlane(whole, screen.width - aroundWide() - 24, screen.height - aroundTop(screen) - aroundBottom() - 8))
-// 小さい図は画面の真ん中に置くので、上にも場所が空く
-fn spareOver(sheet: Plane, screen: Screen) -> number = max(0, (screen.height - aroundTop(screen) - aroundBottom() - sheet.tall) / 2)
 
 // マス目のない図の、紙とペンの面。children はペンの面の下に、over は上に重ねる。
 // fine は、図の長さ1を、いくつに分けてペンの点を拾うか
 // 開いた時に、画面の右下に合わせる点。円の図は、真ん中から見せる
 fn startOf(sheet: Plane, screen: Screen) -> Point = sheet.isRound ? Point(x=min(sheet.wide, sheet.centerX + screen.width / 2 - 64), y=min(sheet.tall, sheet.centerY + screen.height / 2 - 104)) : Point(x=sheet.wide, y=sheet.tall)
-component PlaneDesk(sheet: Plane, screen: Screen, fine: number, sketching: bool, erasing: bool, sketch: string, traced: action(string), summon: action(string), sketched: action(string), zoomed: action(number), undo: action(), redo: action(), @over: view):
+component PlaneDesk(sheet: Plane, screen: Screen, fine: number, sketching: bool, erasing: bool, sketch: string, traced: action(string), summon: action(string), sketched: action(string), zoomed: action(Pinch), undo: action(), redo: action(), @over: view):
   slot
   inject:
     drawLine: action(string, bool)
@@ -158,9 +174,9 @@ component PlaneDesk(sheet: Plane, screen: Screen, fine: number, sketching: bool,
     drawLine("", false)
   view:
     box position="absolute" inset=0:
-      scroll width="100%" height="100%" overflow-x="auto" overflow-y="auto" scroll-padding=`${aroundTop(screen) - 8}px 8px 88px`:
+      scroll id="desk" width="100%" height="100%" overflow-x="auto" overflow-y="auto" scroll-padding=`${aroundTop(screen) - 8}px 8px 88px`:
         box min-width="100%" min-height="100%" width=sheet.wide + aroundWide() height=sheet.tall + aroundTop(screen) + aroundBottom() padding=`${aroundTop(screen)}px 0 ${aroundBottom()}px` box-sizing="border-box" display="flex" align-items="center" justify-content="center":
-          box position="relative" width=sheet.wide height=sheet.tall flex-shrink=0:
+          box id="paper" position="relative" width=sheet.wide height=sheet.tall flex-shrink=0:
             children
             ChartStart(left=startOf(sheet, screen).x, top=startOf(sheet, screen).y)
             pen-canvas testId="pen"

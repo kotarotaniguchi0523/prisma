@@ -90,7 +90,7 @@ test "塗っても、編み方は変わらない":
 test "2本指で広げると、図が大きくなる":
   clock +200
   expect name "zoom-whole" == "全体を見る。いま100パーセント"
-  emit "pen" zoomed with 1.5
+  emit "pen" zoomed with {"scale": 1.5, "x": 100, "y": 100}
   expect name "zoom-whole" == "全体を見る。いま150パーセント"
 
 test "下書きは残り、取り消せる":

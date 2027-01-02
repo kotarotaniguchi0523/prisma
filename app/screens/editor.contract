@@ -14,9 +14,9 @@ use { ChartSheet, inkWidth, Over, StitchNumbers, labelled, labelStep, tintOf } f
 use { AllSymbols, Dock, RingSymbols, RingYarns, ShapeRow, SketchRow, SymbolRow, YarnRow, symbolsAtHand, SizeRow } from "../ui/palette.contract"
 use { BlockBubble, NoticeBubble, PlaceBubble, RowBubble, TornBubble, sizeOf } from "../ui/bubbles.contract"
 use { Divider, IconKey, Pill, Pressable } from "../ui/controls.contract"
-use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, aroundBottom, aroundTop, aroundWide, numbersIn, BrokenChart, ChartStart, PenPlace, isEndless } from "../ui/frame.contract"
+use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, aroundBottom, aroundTop, aroundWide, numbersIn, BrokenChart, ChartStart, PenPlace, isEndless, Zooms, slideOf, zoomedTo } from "../ui/frame.contract"
 use { Troubles } from "../ui/shelf.contract"
-use { pen-canvas } from "local/pen"
+use { pen-canvas, Pinch } from "local/pen"
 
 // 編集画面。図を画面いっぱいに置き、道具はその上に浮かべる。文字は、作品と図の名前、数、注意の中身だけ。
 // 選んだ物にできることは、その物のすぐそばに出す
@@ -115,7 +115,9 @@ component ChartEditor:
   derive sizing = sizeIn(doing).at(0)
   derive spread = spreadOf(sizing ?? sizeNow())
   // 開いた時は、記号が読める大きさまでで止める
-  derive zoom = viewing.zoom ?? max(0.4, whole)
+  derive opening = max(0.4, whole)
+  derive zoom = viewing.zoom ?? opening
+  derive zooms = Zooms(now=zoom, whole=whole, opening=opening, most=3)
   // 大きさを変えている間は、広がった先まで見えるように縮める
   derive sheet = sheetOf(fabric, work.ratio, sizing == none ? zoom : min(zoom, wholeZoom(paper with { columns: paper.columns + max(0, spread.left + spread.right), rows: paper.rows + max(0, spread.up) }, screen)))
   derive locked = isCut(fabric)
@@ -156,13 +158,12 @@ component ChartEditor:
       case none
         turn(held)
         stepHistory(1)
-  action zoomBy(scale: number):
+  action zoomBy(pinch: Pinch):
     dismiss()
-    putViewing(viewing with { zoom: some(max(min(0.4, whole), min(3, round(zoom * scale * 100) / 100))) })
-  // 全体が見えている時は、開いた時の大きさに戻す
-  action showWhole:
-    dismiss()
-    putViewing(viewing with { zoom: whole < 0.4 && zoom > whole ? some(whole) : none })
+    let next = zoomedTo(zooms, pinch.scale)
+    let slide = slideOf(screen, sheetWide(sheet), sheetTall(sheet), pinch, next / zoom)
+    putViewing(viewing with { zoom: some(next) })
+    scrollBy("desk", slide.x, slide.y)
 
   action turn(next: Doing):
     placeProblem = ""
@@ -320,10 +321,10 @@ component ChartEditor:
     // 下の端から引き始めた線が、ホームに戻る動きにならないようにする。もう1度払えば戻れる
     box position="relative" width="100%" height="100%" -exact-defer-system-gestures="bottom":
       box position="absolute" inset=0:
-        scroll width="100%" height="100%" overflow-x="auto" overflow-y="auto" scroll-padding=`${aroundTop(screen) - 8}px 8px 88px`:
+        scroll id="desk" width="100%" height="100%" overflow-x="auto" overflow-y="auto" scroll-padding=`${aroundTop(screen) - 8}px 8px 88px`:
           // 図が小さい時は真ん中に、大きい時は端から見えるようにする
           box min-width="100%" min-height="100%" width=sheetWide(sheet) + max(0, spread.left + spread.right) * sheet.wide + aroundWide() height=sheetTall(sheet) + max(0, spread.up) * sheet.tall + aroundTop(screen) + aroundBottom() padding=`${aroundTop(screen)}px 0 ${aroundBottom()}px` box-sizing="border-box" display="flex" align-items="center" justify-content="center":
-            box position="relative" width=sheetWide(sheet) height=sheetTall(sheet) flex-shrink=0 margin=`${max(0, spread.up) * sheet.tall}px ${max(0, spread.right) * sheet.wide}px 0 ${max(0, spread.left) * sheet.wide}px`:
+            box id="paper" position="relative" width=sheetWide(sheet) height=sheetTall(sheet) flex-shrink=0 margin=`${max(0, spread.up) * sheet.tall}px ${max(0, spread.right) * sheet.wide}px 0 ${max(0, spread.left) * sheet.wide}px`:
               for area in spreadAreas(sheet, fabric, spread) key=0:
                 SpreadPaper(area=area)
               ChartSheet(fabric=fabric, sheet=sheet, yarns=work.yarns, marks=work.marks)
@@ -502,7 +503,7 @@ component ChartEditor:
         if !noticed.isEmpty():
           NoticeKey(count=noticed.length, on=showNextNotice)
         Pill():
-          ZoomKeys(zoom=zoom, on=zoomBy, whole=showWhole)
+          ZoomKeys(zooms=zooms, screen=screen, on=zoomBy)
       Dock():
         for size in sizeIn(doing) key=0:
           SizeRow(

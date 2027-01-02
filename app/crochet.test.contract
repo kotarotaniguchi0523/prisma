@@ -164,9 +164,9 @@ test "鎖は、触れるたびに1目増え、引いた長さだけ入る":
   clock +400
   tap "row-1"
   expect text "sentence" == "1段め（表を見て）: 立ち上がりの鎖1目、細編み×3、鎖3目、細編み×4"
-  emit "pen" tracing with "283.2,134.4"
+  emit "pen" tracing with "260,115"
   clock +500
-  emit "pen" traced with "283.2,134.4"
+  emit "pen" traced with "260,115"
   expect text "chain" == "3"
   tap "chain-more"
   clock +400

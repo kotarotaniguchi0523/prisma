@@ -9,12 +9,13 @@ use { LacePlan, Reach, gripsOf, lacePlanOf, lacePlanned, lacePull, laceRubbed, l
 use { laceInk, laceSheetOf, offPaper, allCopies } from "../tatting/draw.contract"
 use { lacePlanWords, noticedParts } from "../tatting/words.contract"
 use { firstRing } from "../tatting/samples.contract"
-use { Viewing, wholeToggled, zoomedBy } from "../ui/doing.contract"
+use { Viewing } from "../ui/doing.contract"
+use { Pinch } from "local/pen"
 use { Dock, SketchRow, YarnRow } from "../ui/palette.contract"
 use { FoldStepper, HookInk, hookWidth, FoldLines, Lasso, Traced } from "../ui/hook.contract"
 use { LaceBubble, LaceCounts, LacePaper, TrimRow, RingTrims } from "../ui/lace.contract"
 use { Divider, IconKey, Pill } from "../ui/controls.contract"
-use { Handle, NoticeKey, OverPlane, PenPlace, PlaneDesk, Screen, TopPills, ZoomKeys, numbersIn, aroundTop, screenZoom, spareOver, isEndless, putsAway } from "../ui/frame.contract"
+use { Handle, NoticeKey, OverPlane, PenPlace, PlaneDesk, Screen, TopPills, ZoomKeys, numbersIn, aroundTop, screenZoom, spareOver, isEndless, putsAway, Zooms, slideOf, zoomedTo } from "../ui/frame.contract"
 use { Icon } from "../ui/icons.contract"
 use { Troubles } from "../ui/shelf.contract"
 
@@ -55,9 +56,11 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
 
   derive full = laceSheetOf(lace, 1)
   derive whole = screenZoom(full, screen)
-  derive zoom = viewing.zoom ?? max(0.5, min(1.4, whole))
+  derive opening = max(0.5, min(1.4, whole))
+  derive zoom = viewing.zoom ?? opening
+  derive zooms = Zooms(now=zoom, whole=whole, opening=opening, most=4)
   derive sheet = scaled(full, zoom)
-  derive spare = spareOver(sheet, screen)
+  derive spare = spareOver(sheet.tall, screen)
   // なぞっている間に何度も使う。図が変わった時だけ求め直す
   derive reach = Reach(knots=knotsOf(lace), bodies=laceBodies(lace))
   derive noticed = noticedParts(lace)
@@ -92,12 +95,12 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
     step(-1)
   action redo:
     step(1)
-  action zoomBy(scale: number):
+  action zoomBy(pinch: Pinch):
     summoned = []
-    putViewing(zoomedBy(viewing, whole, zoom, scale))
-  action showWhole:
-    summoned = []
-    putViewing(wholeToggled(viewing, whole, zoom))
+    let next = zoomedTo(zooms, pinch.scale)
+    let slide = slideOf(screen, sheet.wide, sheet.tall, pinch, next / zoom)
+    putViewing(viewing with { zoom: some(next) })
+    scrollBy("desk", slide.x, slide.y)
   action toggleFold:
     choosesFold = !choosesFold
   action setFold(count: number):
@@ -244,7 +247,7 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
           if choosesFold:
             FoldStepper(value=foldIn(lace, lap), on=setFold)
         Pill():
-          ZoomKeys(zoom=zoom, on=zoomBy, whole=showWhole)
+          ZoomKeys(zooms=zooms, screen=screen, on=zoomBy)
       Dock():
         if dyeing > 0 || isSketching:
           IconKey(name="閉じる", say="線を引く道具に戻る", on=start(LaceDoing.Lining), id="tool-lines")

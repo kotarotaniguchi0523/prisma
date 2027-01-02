@@ -55,7 +55,7 @@ private final class PenCanvas: LocalPen_PenCanvas {
       case .traced(let points): try emitTraced(pointsText(points))
       case .cancelled: try emitCancelled()
       case .hovered(let point): try emitHovered(point.map { pointsText([$0]) } ?? "")
-      case .zoomed(let scale): try emitZoomed(scale)
+      case .zoomed(let scale, let middle): try emitZoomed(Pinch(scale: scale, x: middle.x, y: middle.y))
       case .summoned(let point): try emitSummoned(pointsText([point]))
       case .undoing: try emitUndoing()
       case .redoing: try emitRedoing()
@@ -83,7 +83,7 @@ private enum PenSignal {
   case traced([CGPoint])
   case cancelled
   case hovered(CGPoint?)
-  case zoomed(Double)
+  case zoomed(Double, CGPoint)
   case summoned(CGPoint)
   case undoing
   case redoing
@@ -285,7 +285,7 @@ private final class PenSurface: UIView, PKCanvasViewDelegate, UIPencilInteractio
     let isOver = recognizer.state == .ended
     guard isOver || recognizer.state == .changed else { return }
     guard abs(recognizer.scale - 1) > (isOver ? 0 : 0.1) else { return }
-    report?(.zoomed(recognizer.scale))
+    report?(.zoomed(recognizer.scale, recognizer.location(in: self)))
     recognizer.scale = 1
   }
 }
