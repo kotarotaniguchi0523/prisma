@@ -13,7 +13,7 @@ type Group = { name: string, symbols: Symbol[] }
 
 // 裏目の形は、台の上の「裏目」で全部まとめて切り替える
 fn groups() -> Group[] = [
-  Group(name="編む", symbols=[Symbol.Knit, Symbol.Purl, Symbol.TwistedKnit, Symbol.LeanLeft, Symbol.LeanRight, Symbol.Drive(2), Symbol.Drive(3)]),
+  Group(name="編む", symbols=[Symbol.Knit, Symbol.Purl, Symbol.TwistedKnit, Symbol.LeanLeft, Symbol.LeanRight, Symbol.Drive(2), Symbol.Drive(3), Symbol.Bobble(3, 3), Symbol.Bobble(5, 5)]),
   Group(name="のばす", symbols=tallSymbols()),
   Group(name="増やす", symbols=[Symbol.YarnOver, Symbol.BackwardLoop, Symbol.LeftIncrease, Symbol.RightIncrease, Symbol.Into(3, false), Symbol.Into(5, false)]),
   Group(name="減らす", symbols=[Symbol.K2tog, Symbol.Ssk, Symbol.K3tog, Symbol.Sk2p, Symbol.Cdd, Symbol.BindOff]),

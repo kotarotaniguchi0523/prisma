@@ -59,6 +59,7 @@ fn plainGlyph(symbol: Symbol, cx: number, cy: number, u: number) -> Glyph = matc
   case TwistedKnit => lines(twist(cx, cy, u)),
   case YarnOver => lines(ring(cx, cy, 8, u)),
   case Drive(wraps) => lines(coil(cx, cy, wraps, u)),
+  case Bobble(count, rows) => lines(bobble(cx, cy, count, rows, u)),
   case RightIncrease => lines(`${upright(cx, cy, u)}${branch(cx, cy, 1, u)}`),
   case LeftIncrease => lines(`${upright(cx, cy, u)}${branch(cx, cy, -1, u)}`),
   case Ssk => lines(overlap(cx, cy, 1, u)),
@@ -105,6 +106,11 @@ fn coil(cx: number, cy: number, wraps: number, u: number) -> string:
 fn through(cx: number, cy: number, side: number, u: number) -> string = `${from(cx, cy, -20 * side, 11, u)}${to(33 * side, -18, u)}${bend([6 * side, -4, 11 * side, 3, 4 * side, 6], u)}${from(cx, cy, -20 * side, -11, u)}${to(13 * side, 7.2, u)}${from(cx, cy, 20 * side, 11, u)}${to(-13 * side, -7.2, u)}`
 // 編み出し増し目。編み出す数だけのマスに広げた V の口に、数を書く
 fn into(cx: number, cy: number, half: number, count: number, u: number) -> string = `${from(cx, cy, -1 * half, -9, u)}${to(half, 18, u)}${to(half, -18, u)}${digit(count, cx, cy - 6 * u, u * 0.9)}`
+// 玉編み。1点から広がって1点に戻る形の中に、目の数を書く。段の数が違えば、並べて書く
+fn bobble(cx: number, cy: number, count: number, rows: number, u: number) -> string:
+  let half = count == rows ? 14 : 20
+  let digits = [count, rows].slice(0, count == rows ? 1 : 2).map((n, i) => digit(n, cx + (count == rows ? 0 : i * 11 - 5.5) * u, cy, u * 0.8)).join("")
+  `${[1, -1].map(side => `${from(cx, cy, 0, 15, u)}${bend([half * side, -10, half * side, -20, 0, -30], u)}`).join("")}${digits}`
 // かぶせ目。上の線が、かぶせた目。下は、かぶせた後に編む3目
 fn passed(cx: number, cy: number, side: number, u: number) -> string = `${from(cx, cy, -58 * side, -13, u)}${by("h", 112 * side, u)}${bend([8 * side, 0, 8 * side, 9, 0, 9], u)}${from(cx, cy, -44, -4, u)}${by("v", 14, u)}${from(cx, cy, 44, -4, u)}${by("v", 14, u)}${ring(cx, cy + 3 * u, 6, u)}`
 fn digit(n: number, cx: number, cy: number, u: number) -> string = match `${n}` {

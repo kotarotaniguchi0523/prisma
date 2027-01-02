@@ -8,7 +8,7 @@ use { craftOf, Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCa
 use { samples } from "./chart/samples.contract"
 use { isStuck, settledTries } from "./chart/fabric.contract"
 use { At, Fabric, Side, isCut } from "./chart/shape.contract"
-use { Form, endingOf, Included, Printed, Printing, hasPrinted, printingOf, inkedOn, griddedOn, framedOn, wordedOn, stepIn } from "./chart/print.contract"
+use { Form, endingOf, Included, Printed, Printing, hasPrinted, printingOf, inkedOn, griddedOn, framedOn, wordedOn, nextBegun, stepIn } from "./chart/print.contract"
 use { Board, Copying, Opening, Page, boardOf, copiedOn, copyingOf, hasCopied, hasOpened, isLoose, isOn, openedOn, openingOf, settledBoard, steppedBoard, turnedPage, uncopied, unreadBoards, withBoard, withCopied, hasMissed, skippedBoard, lostKey } from "./chart/board.contract"
 use { Base, HookTool, plain, hookOf } from "./crochet/symbol.contract"
 
@@ -425,6 +425,8 @@ component App:
               passPrinting(framedOn(current))
             case Wording
               passPrinting(wordedOn(current, tries.printing))
+            case Beginning
+              passPrinting(nextBegun(current))
       case none
         printing = none
   action passPrinting(next: Printing):

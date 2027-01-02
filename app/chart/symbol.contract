@@ -1,9 +1,9 @@
 // 記号辞書。domain/symbols.sou を写したもの。
 // 名前に日本語が使えないので、識別子は英語（US 表記）、JIS の呼び名は name に持つ。対応はこの表だけに書く。
 
-enum Symbol = CastOn | Knit | Purl | TwistedKnit | TwistedPurl | Slip | Float | YarnOver | BackwardLoop | RightIncrease | LeftIncrease | PurlRightIncrease | PurlLeftIncrease | Ssk | K2tog | Ssp | P2tog | Sk2p | Cdd | K3tog | PurlSk2p | PurlCdd | PurlK3tog | BindOff | PurlBindOff | RightCross(right: number, left: number, rightPurl: bool, leftPurl: bool) | LeftCross(right: number, left: number, rightPurl: bool, leftPurl: bool) | RightThrough(purl: bool) | LeftThrough(purl: bool) | Tuck | TwistedTuck | Into(count: number, purl: bool) | Drive(wraps: number) | PassRight | PassLeft | LeanRight | LeanLeft
+enum Symbol = CastOn | Knit | Purl | TwistedKnit | TwistedPurl | Slip | Float | YarnOver | BackwardLoop | RightIncrease | LeftIncrease | PurlRightIncrease | PurlLeftIncrease | Ssk | K2tog | Ssp | P2tog | Sk2p | Cdd | K3tog | PurlSk2p | PurlCdd | PurlK3tog | BindOff | PurlBindOff | RightCross(right: number, left: number, rightPurl: bool, leftPurl: bool) | LeftCross(right: number, left: number, rightPurl: bool, leftPurl: bool) | RightThrough(purl: bool) | LeftThrough(purl: bool) | Tuck | TwistedTuck | Into(count: number, purl: bool) | Drive(wraps: number) | Bobble(count: number, rows: number) | PassRight | PassLeft | LeanRight | LeanLeft
 
-// 数や向きを選べる記号の言葉。Through は目を通す交差、Tuck は引き上げ目、Into は編み出し増し目、Drive はドライブ編み、Pass はかぶせ目、Lean は寄せ目
+// 数や向きを選べる記号の言葉。Through は目を通す交差、Tuck は引き上げ目、Into は編み出し増し目、Drive はドライブ編み、Bobble は玉編み、Pass はかぶせ目、Lean は寄せ目
 
 // 数の付かない、全部の記号。記号を足したら、ここにも足す
 fn simpleSymbols() -> Symbol[] = [Symbol.CastOn, Symbol.Knit, Symbol.Purl, Symbol.TwistedKnit, Symbol.TwistedPurl, Symbol.Slip, Symbol.Float, Symbol.YarnOver, Symbol.BackwardLoop, Symbol.RightIncrease, Symbol.LeftIncrease, Symbol.PurlRightIncrease, Symbol.PurlLeftIncrease, Symbol.Ssk, Symbol.K2tog, Symbol.Ssp, Symbol.P2tog, Symbol.Sk2p, Symbol.Cdd, Symbol.K3tog, Symbol.PurlSk2p, Symbol.PurlCdd, Symbol.PurlK3tog, Symbol.BindOff, Symbol.PurlBindOff, Symbol.RightThrough(false), Symbol.LeftThrough(false), Symbol.RightThrough(true), Symbol.LeftThrough(true), Symbol.Tuck, Symbol.TwistedTuck, Symbol.PassRight, Symbol.PassLeft, Symbol.LeanRight, Symbol.LeanLeft]
@@ -162,6 +162,7 @@ fn nameOf(symbol: Symbol) -> string = match symbol {
   case TwistedTuck => "ねじり引き上げ目",
   case Into(count, purl) => `${purl ? "裏目の" : ""}編み出し${count}目`,
   case Drive(wraps) => `ドライブ編み（${wraps}回巻き）`,
+  case Bobble(count, rows) => `${count}目${rows}段の玉編み`,
   case PassRight => "右へかぶせ目",
   case PassLeft => "左へかぶせ目",
   case LeanRight => "右寄せ目",
@@ -213,6 +214,7 @@ fn codeOf(symbol: Symbol) -> string = match symbol {
   case TwistedTuck => "ttk",
   case Into(count, purl) => `into-${count}-${purl}`,
   case Drive(wraps) => `dr-${wraps}`,
+  case Bobble(count, rows) => `bob-${count}-${rows}`,
   case PassRight => "psr",
   case PassLeft => "psl",
   case LeanRight => "lr",
@@ -230,6 +232,7 @@ fn symbolsIn(code: string) -> Symbol[]:
     case "lc" => [Symbol.LeftCross(first, second, rightPurl, leftPurl)],
     case "into" => [Symbol.Into(max(2, min(9, first)), parts.at(2) == some("true"))],
     case "dr" => [Symbol.Drive(max(2, min(3, first)))],
+    case "bob" => [Symbol.Bobble(max(2, min(9, first)), max(3, min(9, second)))],
     case _ => simpleSymbols().filter(s => codeOf(s) == code),
   }
 
@@ -267,5 +270,5 @@ fn isTall(symbol: Symbol) -> bool = match symbol { case Slip => true, case Float
 fn tallSymbols() -> Symbol[] = [Symbol.Slip, Symbol.Float, Symbol.Tuck, Symbol.TwistedTuck]
 fn hasTall(codes: string[]) -> bool = codes.some(c => c == "sl" || c == "fl" || c == "tk" || c == "ttk")
 assert simpleSymbols().every(s => isTall(s) == hasTall([codeOf(s)]) && isTall(s) == tallSymbols().some(t => t == s))
-assert simpleSymbols().concat([Symbol.Into(5, true), Symbol.Drive(3)]).every(s => symbolsIn(codeOf(s)) == [s])
+assert simpleSymbols().concat([Symbol.Into(5, true), Symbol.Drive(3), Symbol.Bobble(5, 3)]).every(s => symbolsIn(codeOf(s)) == [s])
 assert simpleSymbols().every(s => mirrorOf(mirrorOf(s)) == s)

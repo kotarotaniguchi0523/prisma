@@ -1,4 +1,4 @@
-use { between, Line, Oval, Plane, Point, apart, curve, heading, moved, oval, penned, rounded, segment, fitPlane } from "../chart/line.contract"
+use { between, Line, Oval, Plane, Point, apart, curve, heading, moved, oval, penned, rounded, segment, fitPlane, outlined } from "../chart/line.contract"
 use { Base, Gather, Into, HookSymbol, baseHeight, heightOf, isChain, isHung, isRing, loopsMade, slackOf, legsOf } from "./symbol.contract"
 use { Counts, Crochet, Ending, Loop, Mate, matesOf, HookRow, HookStitch, isPost, pi, rowAt, has } from "./fabric.contract"
 use { totalsBefore } from "../chart/fabric.contract"
@@ -51,6 +51,8 @@ fn bodyInk(stitch: HookStitch, feet: Point[], heads: Head[], head: Point, u: num
     case Together => strokes(feet.map(f => legInk(stitch.symbol, f, head, u)).flat().concat(capInk(all, [Head(at=head, d=d)]))),
     case Cluster => strokes(bundle(stitch.symbol, foot, head, d, u).concat(capInk(all, [Head(at=head, d=d)]))),
     case TiedCluster => Strokes(lines=bundle(stitch.symbol, foot, moved(head, d, u * -0.4, 0), d, u).concat(capInk(all, [Head(at=head, d=d)])), ovals=[lidOn(moved(head, d, u * -0.2, 0), d, u * 0.26)]),
+    // 横に、引き出した輪が並ぶ
+    case PulledCluster => strokes(bundle(stitch.symbol, foot, head, d, u).concat(capInk(all, [Head(at=head, d=d)])).concat([curve(foot, moved(foot, d, u * 0.9, u * -1.5), moved(head, d, u * 0.5, u * -0.75), foot)])),
     case Popcorn => Strokes(lines=bundle(stitch.symbol, foot, moved(head, d, u * -0.18, 0), d, u), ovals=[lidOn(head, d, u * 0.36)]),
     case Forked => branched(all, [foot], all.heads),
     case Joined => branched(all, feet, [Head(at=head, d=d)]),
@@ -84,6 +86,8 @@ fn plainInk(all: Figured, isShared: bool) -> Line[]:
     case TwistedSingle => short.concat([curve(moved(all.head, d, u * -0.12, u * 0.2), moved(all.head, d, u * 0.6, u * -0.5), moved(all.head, d, u * 0.6, u * 0.5), moved(all.head, d, u * -0.12, u * -0.2))]),
     case LoopSingle => short.concat([loopInk(all)]),
     case LoopDouble => tall.concat([loopInk(all)]),
+    // 足の下の方に、巻いた糸の輪を重ねる
+    case RollDouble => [segment(all.foot, all.head), slash(between(all.foot, all.head, 0.74), d, u * 0.22)].concat(outlined([0.26, 0.38, 0.5].map(t => oval(between(all.foot, all.head, t), sideways(d), u * 0.26, u * 0.13)))),
     case _ => tall,
   }
 // リング編みの、目のまわりに垂れる輪

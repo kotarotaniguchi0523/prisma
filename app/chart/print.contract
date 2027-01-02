@@ -69,20 +69,19 @@ fn tileLeft(printing: Printing, tile: Tile) -> number = (printing.paper.wide - t
 fn atRow(printing: Printing, tile: Tile, number: number) -> string = `at\t${tileLeft(printing, tile) - leftOf(printing.sheet, tile.column + tile.columns - 1, 1)}\t${chartTop() + (tile.row + tile.rows - 1 - number) * printing.sheet.tall}`
 // 段ごとではない線のための原点。縦も編み図の上の端に合わせる
 fn atChart(printing: Printing, tile: Tile) -> string = `at\t${tileLeft(printing, tile) - leftOf(printing.sheet, tile.column + tile.columns - 1, 1)}\t${chartTop() - topOf(printing.sheet, tile.row + tile.rows - 1)}`
-// 図の線、凡例、文章の順に進める
-// 棒針の図と、マス目のない図の線、凡例、文章で、進め方を分ける。1つの式にまとめると大きすぎて、組み立てられない
-enum PrintStep = Gridding | Inking | Framing | Wording
-fn stepIn(printing: Printing) -> PrintStep = match figureIn(printing).at(0) { case some(figure) => printing.tile >= printing.layout.panes.length ? PrintStep.Wording : printing.row < pieceCount(figure) ? PrintStep.Inking : PrintStep.Framing, case none => PrintStep.Gridding }
+// 図の線、凡例、文章の順に進めて、次の図に移る。
+// 棒針の図、マス目のない図の線、凡例、文章、次の図で、進め方を分ける。1つの式にまとめると大きすぎて、組み立てられない
+enum PrintStep = Gridding | Inking | Framing | Wording | Beginning
+fn stepIn(printing: Printing) -> PrintStep = figureIn(printing).map(f => figureStep(printing, f)).concat(gridIn(printing).map(f => tileIn(printing).isEmpty() && !hasWordsLeft(printing, f.rows.length) ? PrintStep.Beginning : PrintStep.Gridding)).at(0) ?? PrintStep.Gridding
+fn figureStep(printing: Printing, figure: Figure) -> PrintStep = printing.tile >= printing.layout.panes.length ? (hasWordsLeft(printing, sentenceCount(figure)) ? PrintStep.Wording : PrintStep.Beginning) : printing.row < pieceCount(figure) ? PrintStep.Inking : PrintStep.Framing
+fn hasWordsLeft(printing: Printing, count: number) -> bool = printing.included.words && printing.word < count
 fn figureIn(printing: Printing) -> Figure[] = printing.charts.slice(0, 1).map(c => match c.drawn { case Drawing(figure) => [figure], case Grid(fabric) => [] }).flat()
 fn gridIn(printing: Printing) -> Fabric[] = printing.charts.slice(0, 1).map(c => match c.drawn { case Grid(fabric) => [fabric], case Drawing(figure) => [] }).flat()
 fn griddedOn(printing: Printing, tries: number) -> Printing = gridIn(printing).map(f => gridPrinted(printing, f, tries)).at(0) ?? printing
 fn inkedOn(printing: Printing, tries: number) -> Printing = figureIn(printing).map(f => piecesPrinted(printing, f, tries)).at(0) ?? printing
 fn framedOn(printing: Printing) -> Printing = figureIn(printing).map(f => paneAt(printing, printing.tile).map(p => paneFinished(printing, f, p))).flat().at(0) ?? printing
-fn wordedOn(printing: Printing, tries: number) -> Printing = figureIn(printing).map(f => printing.included.words && printing.word < sentenceCount(f) ? sentencesPrinted(printing, f, tries) : nextBegun(printing)).at(0) ?? printing
-fn gridPrinted(printing: Printing, fabric: Fabric, tries: number) -> Printing = match tileIn(printing).at(0) {
-  case some(tile) => rowsPrinted(printing, fabric, tile, tries),
-  case none => printing.included.words && printing.word < fabric.rows.length ? wordsPrinted(printing, fabric, tries) : nextBegun(printing),
-}
+fn wordedOn(printing: Printing, tries: number) -> Printing = figureIn(printing).map(f => sentencesPrinted(printing, f, tries)).at(0) ?? printing
+fn gridPrinted(printing: Printing, fabric: Fabric, tries: number) -> Printing = match tileIn(printing).at(0) { case some(tile) => rowsPrinted(printing, fabric, tile, tries), case none => wordsPrinted(printing, fabric, tries) }
 fn nextBegun(printing: Printing) -> Printing = begun(printing with { charts: printing.charts.slice(1) })
 
 // === マス目のない図 ===

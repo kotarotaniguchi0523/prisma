@@ -14,14 +14,15 @@ enum Base =
   | HalfDouble
   | Double
   | LoopDouble
+  | RollDouble
   | Treble
   | DoubleTreble
   | TripleTreble
   | Picot
-// 足や頭の数が変わる編み方。Together は足元が目の数だけあり、Cluster と TiedCluster（変わり玉編み）と Popcorn は足元が1か所。
+// 足や頭の数が変わる編み方。Together は足元が目の数だけあり、Cluster と TiedCluster（変わり玉編み）と Popcorn と PulledCluster（引き出し玉編み）は足元が1か所。
 // Crossed、LeftOver、RightOver は交差編みで、1目が残りの目と足を重ねる。上になる目は、足元の左右で言う。
 // Forked は Y字、Joined は逆Y字、Cross はクロス編み
-enum Gather = Plain | Together | Cluster | TiedCluster | Popcorn | Crossed | LeftOver | RightOver | Forked | Joined | Cross
+enum Gather = Plain | Together | Cluster | TiedCluster | Popcorn | PulledCluster | Crossed | LeftOver | RightOver | Forked | Joined | Cross
 // count は、まとめる目の数。鎖と七宝では、その数。Y字とクロスでは、頭の間の鎖の数。逆Y字では、足の間に飛ばす目の数。
 // わの作り目では、鎖の輪の数で、0なら糸のわ
 type HookSymbol = { base: Base, gather: Gather, count: number }
@@ -78,6 +79,7 @@ fn baseHeight(base: Base) -> number = match base {
   case HalfDouble => 2,
   case Double => 3,
   case LoopDouble => 3,
+  case RollDouble => 3,
   case Treble => 4,
   case DoubleTreble => 5,
   case TripleTreble => 6,
@@ -97,6 +99,7 @@ fn baseName(base: Base) -> string = match base {
   case HalfDouble => "中長編み",
   case Double => "長編み",
   case LoopDouble => "長編みのリング編み",
+  case RollDouble => "長編みのロール編み",
   case Treble => "長々編み",
   case DoubleTreble => "三つ巻き長編み",
   case TripleTreble => "四つ巻き長編み",
@@ -109,6 +112,7 @@ fn gatherWords(symbol: HookSymbol) -> string = match symbol.gather {
   case Cluster => `${symbol.count}目の玉編み`,
   case TiedCluster => `${symbol.count}目の変わり玉編み`,
   case Popcorn => `${symbol.count}目のパプコーン編み`,
+  case PulledCluster => `${symbol.count}目の引き出し玉編み`,
   case Crossed => `${crossWords(symbol.count)}交差`,
   case LeftOver => `${crossWords(symbol.count)}左上交差`,
   case RightOver => `${crossWords(symbol.count)}右上交差`,
@@ -148,7 +152,7 @@ fn hookName(tool: HookTool) -> string = `${workName(tool.symbol, tool.into)}${to
 
 // === 短い書き方 ===
 
-fn bases() -> Base[] = [Base.Ring, Base.Chain, Base.LoveKnot, Base.SlipStitch, Base.Single, Base.Crab, Base.TwistedSingle, Base.LoopSingle, Base.HalfDouble, Base.Double, Base.LoopDouble, Base.Treble, Base.DoubleTreble, Base.TripleTreble, Base.Picot]
+fn bases() -> Base[] = [Base.Ring, Base.Chain, Base.LoveKnot, Base.SlipStitch, Base.Single, Base.Crab, Base.TwistedSingle, Base.LoopSingle, Base.HalfDouble, Base.Double, Base.LoopDouble, Base.RollDouble, Base.Treble, Base.DoubleTreble, Base.TripleTreble, Base.Picot]
 fn baseCode(base: Base) -> string = match base {
   case Ring => "ring",
   case Chain => "ch",
@@ -161,6 +165,7 @@ fn baseCode(base: Base) -> string = match base {
   case HalfDouble => "hdc",
   case Double => "dc",
   case LoopDouble => "ldc",
+  case RollDouble => "rdc",
   case Treble => "tr",
   case DoubleTreble => "dtr",
   case TripleTreble => "ttr",
@@ -172,6 +177,7 @@ fn gatherCode(gather: Gather) -> string = match gather {
   case Cluster => "cl",
   case TiedCluster => "tied",
   case Popcorn => "pop",
+  case PulledCluster => "pull",
   case Crossed => "cross",
   case LeftOver => "left",
   case RightOver => "right",
@@ -179,7 +185,7 @@ fn gatherCode(gather: Gather) -> string = match gather {
   case Joined => "join",
   case Cross => "x",
 }
-fn gathers() -> Gather[] = [Gather.Together, Gather.Cluster, Gather.TiedCluster, Gather.Popcorn, Gather.Crossed, Gather.LeftOver, Gather.RightOver, Gather.Forked, Gather.Joined, Gather.Cross]
+fn gathers() -> Gather[] = [Gather.Together, Gather.Cluster, Gather.TiedCluster, Gather.Popcorn, Gather.PulledCluster, Gather.Crossed, Gather.LeftOver, Gather.RightOver, Gather.Forked, Gather.Joined, Gather.Cross]
 fn codeOf(symbol: HookSymbol) -> string = symbol.gather == Gather.Plain && symbol.count == 1 ? baseCode(symbol.base) : `${baseCode(symbol.base)}-${symbol.count}${gatherCode(symbol.gather)}`
 // 知らない書き方なら空
 fn symbolsIn(code: string) -> HookSymbol[]:
