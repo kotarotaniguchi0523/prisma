@@ -1,5 +1,5 @@
 use { Base, Into, HookTool, chain, Gather, HookSymbol, Stance, isAround, isChain, isHung, isRing, loopsMade, plain, slackOf, stanceOf, legsOf, skipsLoops } from "./symbol.contract"
-use { Counts, Crochet, Ending, HookRow, HookStitch, above, isPost, rowAt, startedWith, stitchOf, turnedIn, has, idText, loopCount, loopsIn, loosened, matesIn, hookStitchesAt, highest, coveredBy, nextLoops, refaced } from "./fabric.contract"
+use { Counts, Crochet, Ending, HookRow, HookStitch, above, isPost, rowAt, startedWith, stitchOf, turnedIn, has, idText, loopCount, loopsIn, loosened, matesIn, hookStitchesAt, highest, coveredBy, nextLoops, refaced, deepest, picksLoop } from "./fabric.contract"
 use { totalsBefore, distinct } from "../chart/fabric.contract"
 
 // かぎ針の編み地の直し。domain/crochet/edit.sou、restitch.sou、rows.sou、repeat.sou、circle.sou を写したもの。
@@ -106,7 +106,7 @@ fn chainMiddles(row: HookRow, work: Crochet) -> number[]:
   let seats = seatsOf(row.stitches)
   row.stitches.map((s, i) => range(seats.at(i)?.made ?? 0).map(n => isChain(s.symbol) && row.id != (work.rows.at(0)?.id ?? 0) ? (seats.at(i)?.start ?? 0) + middleLoop(s.symbol.count) : -1)).flat()
 fn withStitches(work: Crochet, i: number, row: HookRow, footings: Footing[], tool: HookTool) -> Crochet:
-  let new = footings.map(f => range(tool.times).map(n => f)).flat().map((f, k) => stitchOf(work.nextId + k, tool.symbol, f.into, f.feet))
+  let new = footings.map(f => range(tool.times).map(n => f)).flat().map((f, k) => stitchOf(work.nextId + k, tool.symbol, f.into, f.feet) with { drop: min(tool.drop, deepest(i)) })
   restitched(work, i, merged(row.stitches, new.map(s => Keyed(key=keyOf(s), stitch=s)))) with { nextId: work.nextId + new.length }
 
 // わに編み入れる。目は、わのまわりの turn（0から1）の所に入る
@@ -166,11 +166,11 @@ fn swapped(work: Crochet, i: number, ids: number[], tool: HookTool) -> Crochet:
 fn swappedOne(stitch: HookStitch, tool: HookTool, total: number, isRound: bool) -> HookStitch[]:
   // どこもすくっていない目は、替えた後も、すくっていないまま
   let feet = stitch.feet.isEmpty() ? [] : stitch.feet.length == legsOf(tool.symbol) && stanceOf(tool.symbol).feet == stanceOf(stitch.symbol).feet ? stitch.feet : feetFrom(tool.symbol, stitch.feet.at(0) ?? 0, total, isRound)
-  let next = stitch with { symbol: isHung(stitch.symbol) && stitch.symbol.base == tool.symbol.base ? stitch.symbol : tool.symbol, feet: feet, into: stitch.into == Into.InRing || isAround(stitch.into) && tool.into == Into.Top ? stitch.into : tool.into }
+  let next = stitch with { symbol: isHung(stitch.symbol) && stitch.symbol.base == tool.symbol.base ? stitch.symbol : tool.symbol, feet: feet, into: stitch.into == Into.InRing || isAround(stitch.into) && tool.into == Into.Top ? stitch.into : tool.into, drop: tool.drop }
   [next].concat(range(tool.times - 1).map(n => next with { id: 0 }))
 fn hookedInto(work: Crochet, i: number, ids: number[], into: Into) -> Crochet:
   let text = idText(alikeIds(work, i, ids))
-  restitched(work, i, hookStitchesAt(work.rows, i).map(s => has(text, s.id) && isPost(s) && s.into != Into.InRing ? s with { into: into } : s))
+  restitched(work, i, hookStitchesAt(work.rows, i).map(s => has(text, s.id) && picksLoop(s) ? s with { into: into } : s))
 // 選んだ目の足元を、下の段で by 目だけ左へずらす。鎖は、すぐ右の目と一緒に動く
 fn slid(work: Crochet, i: number, ids: number[], by: number) -> Crochet:
   let text = idText(alikeIds(work, i, ids))

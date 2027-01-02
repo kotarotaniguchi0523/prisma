@@ -590,3 +590,30 @@ test "丸いモチーフと松編みの縁を、始めから書き出しまで�
   tap "done"
   clock +5000
   expect sent sharePaper times == 1
+
+test "選んだ目の足を、前々段まで下げる":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6\nbrth 1 sc/t/0 dc/t/3 dc/t/3 dc/t/3 dc/t/3 dc/t/3 sc/t/6"
+  clock +300
+  emit "pen" tracing with "360,192"
+  clock +500
+  emit "pen" traced with "360,192"
+  tap "stitch-deep"
+  clock +900
+  expect state works.0.charts.0.text == "crochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6\nbrth 1 sc/t1/0 dc/t/3 dc/t/3 dc/t/3 dc/t/3 dc/t/3 sc/t/6"
+  tap "stitch-close"
+  tap "row-2"
+  expect text "sentence" == "2段め（裏を見て）: 立ち上がりの鎖1目、細編み、長編み5目編み入れる、前々段に細編み"
+  tap "undo"
+  clock +400
+  tap "row-2"
+  expect text "sentence" == "2段め（裏を見て）: 立ち上がりの鎖1目、細編み、長編み5目編み入れる、細編み"
+
+test "前々段をすくう記号を台から選んで描く":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6"
+  clock +300
+  tap "symbols-more"
+  tap "all-前々段に長編み"
+  emit "pen" traced with "240,144"
+  clock +400
+  tap "row-2"
+  expect text "sentence" == "2段め（裏を見て）: 立ち上がりの鎖1目、前々段に長編み"

@@ -38,7 +38,7 @@ fn clumpsIn(stitches: HookStitch[], wide: number) -> Clump[]:
   firsts.map((k, n) => clumpOf(stitches.slice(k, firsts.at(n + 1) ?? stitches.length), max(0, keys.at(k) ?? 0), keys.at(firsts.at(n + 1) ?? -1000000), wide))
 fn clumpOf(stitches: HookStitch[], start: number, next: number?, wide: number) -> Clump:
   let end = (floor(start / wide) + 1) * wide
-  Clump(stitches=stitches, start=start, uses=min(end, next ?? end) - start, makes=sum(stitches.map(s => loopsMade(s.symbol))), look=stitches.map(s => `${codeOf(s.symbol)}${intoCode(s.into)}`).join(" "))
+  Clump(stitches=stitches, start=start, uses=min(end, next ?? end) - start, makes=sum(stitches.map(s => loopsMade(s.symbol))), look=stitches.map(s => `${codeOf(s.symbol)}${intoCode(s.into)}${s.drop}`).join(" "))
 
 // 同じ組が続く所。every 組ごとに wide 目を使い、times 回続く
 type Run = { from: number, every: number, wide: number, times: number }

@@ -1,3 +1,4 @@
+use { rootedNext } from "../crochet/deep.contract"
 use { fittedNext, isRaised } from "../crochet/stack.contract"
 use { Crochet, isSettled } from "../crochet/fabric.contract"
 use { settledRow, skippedRow } from "../crochet/settle.contract"
@@ -28,7 +29,7 @@ fn isSameFigure(a: Figure, b: Figure) -> bool = match a {
 
 // 位置を求め直している途中か。タティングは、直した時に全部求め終わる
 fn isMoving(figure: Figure) -> bool = match figure { case Hook(work) => !isSettled(work), case _ => false }
-fn settledFigure(figure: Figure) -> Figure = match figure { case Hook(work) => Figure.Hook(isRaised(work) ? fittedNext(work) : settledRow(work)), case _ => figure }
+fn settledFigure(figure: Figure) -> Figure = match figure { case Hook(work) => Figure.Hook(isRaised(work) ? fittedNext(work) : settledRow(rootedNext(work))), case _ => figure }
 fn skippedFigure(figure: Figure) -> Figure = match figure { case Hook(work) => Figure.Hook(skippedRow(work)), case _ => figure }
 
 // === 描く ===

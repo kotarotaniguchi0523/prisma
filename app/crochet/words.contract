@@ -1,6 +1,6 @@
-use { Into, backOf, codeOf, nameOf, workName, intoCode, HookTool, hookName } from "./symbol.contract"
+use { Into, backOf, codeOf, nameOf, workName, dropName, intoCode, HookTool, hookName } from "./symbol.contract"
 use { Crochet, HookRow, HookStitch, isPost, rowAt, HookNotice, isJoined } from "./fabric.contract"
-use { replaces, riserOf } from "./draw.contract"
+use { replaces, riserOf, risenBy } from "./draw.contract"
 use { heightOf } from "./symbol.contract"
 
 // 編む順の文章と、注意。domain/crochet/instructions.sou と notices.sou を写したもの
@@ -18,14 +18,15 @@ fn stepsOf(row: HookRow, stitches: HookStitch[]) -> string[]:
 fn placeOfStitch(stitches: HookStitch[], stitch: HookStitch, i: number) -> string:
   let before = i == 0 ? "" : footText(stitches.at(i - 1))
   isPost(stitch) ? footText(some(stitch)) : before != "" && !before.startsWith(intoCode(Into.InRing)) && before == footText(stitches.at(i + 1)) ? before : ""
-fn footText(stitch: HookStitch?) -> string = match stitch { case some(s) => s.feet.isEmpty() ? "" : `${intoCode(s.into)}${s.feet.map(f => `${f}`).join(" ")}`, case none => "" }
+fn footText(stitch: HookStitch?) -> string = match stitch { case some(s) => s.feet.isEmpty() ? "" : `${intoCode(s.into)}${s.drop} ${s.feet.map(f => `${f}`).join(" ")}`, case none => "" }
 // 前と違う物が始まる番号
 fn startsIn(texts: string[]) -> number[] = range(texts.length).filter(i => i == 0 || texts.at(i) != texts.at(i - 1))
 fn stepOf(row: HookRow, group: HookStitch[]) -> string:
   let first = group.at(0)?.into ?? Into.Top
   let into = row.side == "表段" ? first : backOf(first)
-  let names = group.map(s => workName(s.symbol, isPost(s) ? into : Into.Top))
-  let place = into == Into.Space ? "束" : into == Into.InRing ? "わ" : "同じ目"
+  let drop = group.at(0)?.drop ?? 0
+  let names = group.map(s => workName(s.symbol, isPost(s) ? into : Into.Top, isPost(s) ? drop : 0))
+  let place = drop > 0 ? dropName(drop) : into == Into.Space ? "束" : into == Into.InRing ? "わ" : "同じ目"
   group.length < 2 ? names.join("") : names.every(n => some(n) == names.at(0)) ? `${names.at(0) ?? ""}${group.length}目編み入れる` : `${place}に${countedOnce(group.map(s => nameOf(s.symbol))).join("と")}を編み入れる`
 fn countedOnce(steps: string[]) -> string[]:
   let starts = startsIn(steps)
@@ -42,7 +43,7 @@ fn workedWords(row: HookRow) -> string[]:
   // 立ち上がりの鎖が代わりになる目は、編まない
   let replaced = riser.filter(s => replaces(row, s)).at(0)?.id ?? 0
   let body = folded(stepsOf(row, inWorkOrder(row).filter(s => s.id != replaced)))
-  riser.map(s => `立ち上がりの鎖${heightOf(s.symbol)}目`).concat(body == "" ? [] : [body]).concat(isJoined(row) && row.stitches.some(s => isPost(s)) ? ["引き抜いて輪に閉じる"] : [])
+  riser.map(s => `立ち上がりの鎖${risenBy(row, s)}目`).concat(body == "" ? [] : [body]).concat(isJoined(row) && row.stitches.some(s => isPost(s)) ? ["引き抜いて輪に閉じる"] : [])
 fn sentences(work: Crochet) -> string[] = work.rows.map((r, i) => hookSentence(r, i))
 
 // === 注意 ===

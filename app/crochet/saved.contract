@@ -6,14 +6,14 @@ use { unique } from "../chart/fabric.contract"
 // かぎ針の図を、文字にして残す時の書き方。1行めが図の形、その後は1段が1行。位置は残さず、開く時に求め直す。
 //
 //   crochet タブ 円か平らか タブ 1周の模様の数 タブ 下書き
-//   面と向きと終わり方と数え方 糸 目 目 …      目は「記号/すくう所/輪,輪」
+//   面と向きと終わり方と数え方 糸 目 目 …      目は「記号/すくう所/輪,輪」。足を下げた目は、すくう所の後に段の数
 //   ~面と向きと…                               左右を反転した図を作る時だけ、読みながら映す。次に残す時は、映した後の行になる
 
 fn craftMark() -> string = "crochet"
 fn headText(work: Crochet, sketch: string) -> string = [craftMark(), work.isRound ? "round" : "flat", `${work.fold}`, sketch].join("\t")
 fn chartText(work: Crochet, sketch: string) -> string = [headText(work, sketch)].concat(work.rows.map(r => rowText(r))).join("\n")
 fn rowText(row: HookRow) -> string = `${row.side == "表段" ? "f" : "b"}${row.direction == "右から左" ? "l" : "r"}${row.ending == Ending.Turned ? "t" : row.ending == Ending.Joined ? "j" : row.ending == Ending.Returned ? "r" : "s"}${row.counts == Counts.ByHeight ? "h" : row.counts == Counts.Always ? "a" : "n"} ${row.yarn} ${row.stitches.map(s => stitchText(s)).join(" ")}`
-fn stitchText(s: HookStitch) -> string = s.feet.isEmpty() ? codeOf(s.symbol) : `${codeOf(s.symbol)}/${intoCode(s.into)}/${s.feet.map(f => `${f}`).join(",")}`
+fn stitchText(s: HookStitch) -> string = s.feet.isEmpty() ? codeOf(s.symbol) : `${codeOf(s.symbol)}/${intoCode(s.into)}${s.drop > 0 ? `${s.drop}` : ""}/${s.feet.map(f => `${f}`).join(",")}`
 
 // 1行めから、段のない図を作る。かぎ針の図でなければ空
 fn frameIn(line: string) -> Crochet[]:
@@ -42,4 +42,5 @@ fn rowIn(line: string, id: number) -> HookRow[]:
   let codes = unique(cells.map(c => c.at(0) ?? ""))
   let symbols = codes.map(c => symbolsIn(c)).flat()
   symbols.length < codes.length ? [] : [HookRow(id=id, side=marks.at(0) == some("f") ? "表段" : "裏段", direction=marks.at(1) == some("l") ? "右から左" : "左から右", ending=marks.at(2) == some("t") ? Ending.Turned : marks.at(2) == some("j") ? Ending.Joined : marks.at(2) == some("r") ? Ending.Returned : Ending.Spiral, counts=marks.at(3) == some("h") ? Counts.ByHeight : marks.at(3) == some("a") ? Counts.Always : Counts.Never, yarn=parseNumber(words.at(1) ?? "") ?? 1, stitches=cells.map((c, i) => stitchIn(c, id + 1 + i, codes, symbols)), loops=[], base=0, top=1, kinds=[], notices=[], raised=0)]
-fn stitchIn(parts: string[], id: number, codes: string[], symbols: HookSymbol[]) -> HookStitch = stitchOf(id, symbols.at(codes.indexOf(parts.at(0) ?? "")) ?? chain(1), intoIn(parts.at(1) ?? "t"), parts.length < 3 ? [] : (parts.at(2) ?? "").split(",").map(f => parseNumber(f) ?? 0))
+fn stitchIn(parts: string[], id: number, codes: string[], symbols: HookSymbol[]) -> HookStitch = stitchOf(id, symbols.at(codes.indexOf(parts.at(0) ?? "")) ?? chain(1), intoIn((parts.at(1) ?? "t").split("").at(0) ?? "t"), parts.length < 3 ? [] : (parts.at(2) ?? "").split(",").map(f => parseNumber(f) ?? 0)) with { drop: dropIn(parts.at(1) ?? "") }
+fn dropIn(code: string) -> number = code.length < 2 ? 0 : max(0, min(3, parseNumber(code.slice(1)) ?? 0))

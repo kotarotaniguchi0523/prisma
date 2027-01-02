@@ -132,8 +132,11 @@ fn backOf(into: Into) -> Into = match into {
   case BackPost => Into.FrontPost,
   case _ => into,
 }
+// 1段下は前段、2段下は前々段と呼ぶ。その下は、数で書く
+fn dropName(drop: number) -> string = drop == 1 ? "前々段" : `${drop + 1}段下`
 // すくう所も入れた呼び名
-fn workName(symbol: HookSymbol, into: Into) -> string = match into {
+fn workName(symbol: HookSymbol, into: Into, drop: number) -> string = drop == 0 ? plainWork(symbol, into) : into == Into.BackLoop || into == Into.FrontLoop ? `${dropName(drop)}の${plainWork(symbol, into)}` : `${dropName(drop)}に${plainWork(symbol, isAround(into) ? Into.Top : into)}`
+fn plainWork(symbol: HookSymbol, into: Into) -> string = match into {
   case Top => nameOf(symbol),
   case BackLoop => `向こう半目に${nameOf(symbol)}`,
   case FrontLoop => `手前半目に${nameOf(symbol)}`,
@@ -145,10 +148,10 @@ fn workName(symbol: HookSymbol, into: Into) -> string = match into {
 
 // === 台から選んで、手に持つ物 ===
 
-// 1つの絵で、記号とすくう所と、同じ所に編む数まで決まる。times が5なら松編み
-type HookTool = { symbol: HookSymbol, into: Into, times: number }
-fn hookOf(symbol: HookSymbol) -> HookTool = HookTool(symbol=symbol, into=Into.Top, times=1)
-fn hookName(tool: HookTool) -> string = `${workName(tool.symbol, tool.into)}${tool.times > 1 ? `${tool.times}目編み入れる` : ""}`
+// 1つの絵で、記号とすくう所と、同じ所に編む数まで決まる。times が5なら松編み。drop は、すくう所を下げる段の数
+type HookTool = { symbol: HookSymbol, into: Into, drop: number, times: number }
+fn hookOf(symbol: HookSymbol) -> HookTool = HookTool(symbol=symbol, into=Into.Top, drop=0, times=1)
+fn hookName(tool: HookTool) -> string = `${workName(tool.symbol, tool.into, tool.drop)}${tool.times > 1 ? `${tool.times}目編み入れる` : ""}`
 
 // === 短い書き方 ===
 
@@ -206,4 +209,4 @@ assert gathers().map(g => gathered(Base.Double, g, 2)).concat(bases().map(b => p
 assert gathers().map(g => gathered(Base.Double, g, 2)).every(s => skipsLoops(s) == (stanceOf(s).wide > legsOf(s)))
 assert stanceOf(gathered(Base.Double, Gather.Cross, 2)) == Stance(feet=[0, 3], wide=4)
 assert nameOf(gathered(Base.Double, Gather.LeftOver, 4)) == "長編み1目と3目の左上交差"
-assert hookName(HookTool(symbol=plain(Base.Double), into=Into.Top, times=5)) == "長編み5目編み入れる"
+assert hookName(hookOf(plain(Base.Double)) with { times: 5 }) == "長編み5目編み入れる"

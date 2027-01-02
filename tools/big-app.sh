@@ -57,6 +57,12 @@ def narrow(wide, tall, code="sc"):
 charts["narrow"] = (narrow(160, 30), ["stack"])
 charts["narrow300"] = (narrow(300, 20), ["stack"])
 steps["stack"] = '  tap "row-1"\n  tap "row-stack"\n  clock +9000\n  expect enabled "undo"\n  expect sent saveFile times == 2\n'
+# 前々段をすくう目が1つおきに並ぶ図。目を1つ選んで足を下げ、下の段を抜く
+def dipped(wide, tall):
+    return crochet("flat", [f"brth 1 ch-{wide}"] + [("fl" if r % 2 else "br") + "th 1 " + " ".join(f"dc/t1/{k}" if r > 1 and (k + r) % 2 else f"sc/t/{k}" for k in range(wide)) for r in range(1, tall + 1)])
+charts["deep"] = (dipped(150, 60), ["print", "lower"])
+charts["deep300"] = (dipped(300, 30), ["print", "lower"])
+steps["lower"] = '  tap "row-10"\n  tap "row-insert"\n  clock +20000\n  expect tree missing "gave-up"\n  tap "row-10"\n  tap "row-remove"\n  clock +20000\n  expect tree missing "gave-up"\n  expect sent saveFile times == 3\n'
 for name, (text, kinds) in charts.items():
     for kind in kinds:
         open(f"{name}-{kind}.test.contract", "w").write(f'''size 1180x820

@@ -11,8 +11,9 @@ use { totalsBefore } from "../chart/fabric.contract"
 // 円の図では、x は段の始めから反時計回りに何周めか（0から1）、y は中心からの半径
 
 type Loop = { x: number, y: number }
-// spread は、頭が何目もある記号と、渡した鎖と七宝の、端から端までの長さ。頭が1つなら 0
-type HookStitch = { id: number, symbol: HookSymbol, into: Into, feet: number[], x: number, y: number, spread: number }
+// spread は、頭が何目もある記号と、渡した鎖と七宝の、端から端までの長さ。頭が1つなら 0。
+// drop は、針を入れる所を、すぐ下の段から何段下げるか。roots は、下げた足が届く所で、settle が書く
+type HookStitch = { id: number, symbol: HookSymbol, into: Into, drop: number, feet: number[], x: number, y: number, spread: number, roots: Loop[] }
 
 // Turned は往復編み、Joined は引き抜いて閉じる円、Returned は閉じてから編み地を返す円、Spiral は続けて編む円
 enum Ending = Turned | Joined | Returned | Spiral
@@ -45,9 +46,13 @@ enum HookNotice = Unfinished(made: number, used: number) | Loose(count: number)
 // stale は、下の段の位置が変わらなくても、求め直す段の終わり
 type Crochet = { isRound: bool, fold: number, rows: HookRow[], nextId: number, loose: number, stale: number }
 
-fn stitchOf(id: number, symbol: HookSymbol, into: Into, feet: number[]) -> HookStitch = HookStitch(id=id, symbol=symbol, into=into, feet=feet, x=0, y=0, spread=0)
+fn stitchOf(id: number, symbol: HookSymbol, into: Into, feet: number[]) -> HookStitch = HookStitch(id=id, symbol=symbol, into=into, drop=0, feet=feet, x=0, y=0, spread=0, roots=[])
 // 立っている目。鎖と七宝とピコットのほか
 fn isPost(stitch: HookStitch) -> bool = !isHung(stitch.symbol) && stitch.symbol.base != Base.Picot
+// 下の段の目を選んですくう目。わに編む目は、どこにでも入る
+fn picksLoop(stitch: HookStitch) -> bool = isPost(stitch) && stitch.into != Into.InRing
+// 段 i の目は、あと何段まで足を下げられるか
+fn deepest(i: number) -> number = max(0, min(3, i - 1))
 fn postsOf(row: HookRow) -> HookStitch[] = row.stitches.filter(s => isPost(s))
 fn rowAt(rows: HookRow[], i: number) -> HookRow[] = i < 0 ? [] : rows.slice(i, i + 1)
 fn hookStitchesAt(rows: HookRow[], i: number) -> HookStitch[] = rowAt(rows, i).map(r => r.stitches).flat()
@@ -85,10 +90,10 @@ fn isJoined(row: HookRow) -> bool = row.ending == Ending.Joined || row.ending ==
 
 // === 位置 ===
 
-// 段の高さ。引き抜き編みだけの段も、つぶれないように1とする
-fn tallOf(stitches: HookStitch[]) -> number = max(1, highest(stitches.map(s => heightOf(s.symbol))))
+// 段の高さ。引き抜き編みだけの段も、つぶれないように1とする。足を下げた目は、足が下へ伸びるだけで、段を高くしない
+fn tallOf(stitches: HookStitch[]) -> number = max(1, highest(stitches.map(s => s.drop > 0 ? 1 : heightOf(s.symbol))))
 // 引き抜き編みは高さがない。点が下の段に重ならないだけ離す
-fn headAt(base: number, symbol: HookSymbol) -> number = base + (symbol.base == Base.SlipStitch ? 0.4 : max(0.4, heightOf(symbol)))
+fn headAt(base: number, tall: number, stitch: HookStitch) -> number = base + (stitch.symbol.base == Base.SlipStitch ? 0.4 : max(0.4, stitch.drop > 0 ? min(tall, heightOf(stitch.symbol)) : heightOf(stitch.symbol)))
 // 鎖が弧になってふくらむ高さ。chord は、鎖の両どなりの目のあいだ。張っている時も、弧と分かるだけはふくらませる
 fn bulgeOf(count: number, chord: number) -> number:
   let length = count * 0.72 + 0.6
@@ -120,7 +125,7 @@ fn laidAround(row: HookRow, below: HookRow, made: number[]) -> HookRow:
   let crowded = (sum(row.stitches.map((s, i) => max(slackOf(s.symbol) * 0.5, isPost(s) ? (made.at(i) ?? 0) * 0.8 : 0))) / (2 * pi())) - tall
   let base = max(below.top, crowded)
   let around = 2 * pi() * (base + tall)
-  let placed = row.stitches.map((s, i) => s with { x: ((starts.at(i) ?? 0) + (room.at(i) ?? 0) / 2) / total + turn, y: headAt(base, s.symbol), spread: isPost(s) ? ((room.at(i) ?? 0) - 1) / total * 2 * pi() * headAt(base, s.symbol) : 0 })
+  let placed = row.stitches.map((s, i) => s with { x: ((starts.at(i) ?? 0) + (room.at(i) ?? 0) / 2) / total + turn, y: headAt(base, tall, s), spread: isPost(s) ? ((room.at(i) ?? 0) - 1) / total * 2 * pi() * headAt(base, tall, s) : 0 })
   let seated = placed.map((s, i) => isPost(s) ? s : seatedOn(s, placed.at(i - 1), nextAround(placed, i), base + tall, 1 / (2 * pi() * (base + tall)), (room.at(i) ?? 0) / total * around))
   let loops = seated.map((s, i) => range(made.at(i) ?? 0).map(n => Loop(x=((starts.at(i) ?? 0) + (n + 0.5) / (made.at(i) ?? 1) * (room.at(i) ?? 1)) / total + turn, y=isPost(s) ? s.y : arcAt(placed.at(i - 1)?.y ?? s.y, s.y, nextAround(placed, i)?.y ?? s.y, (n + 0.5) / (made.at(i) ?? 1))))).flat()
   row with { stitches: seated, loops: loops, base: base, top: max(base + tall, highest(seated.map(s => s.y))) }
@@ -159,7 +164,7 @@ fn laidAcross(row: HookRow, below: HookRow, made: number[]) -> HookRow:
   let across = acrossOf(row, posts, madeByPosts, order, below)
   let base = below.top
   let tall = tallOf(row.stitches)
-  let standing = posts.map((s, k) => s with { x: across.at(k) ?? 0, y: headAt(base, s.symbol), spread: (madeByPosts.at(k) ?? 1) - 1 })
+  let standing = posts.map((s, k) => s with { x: across.at(k) ?? 0, y: headAt(base, tall, s), spread: (madeByPosts.at(k) ?? 1) - 1 })
   let seated = row.stitches.map((s, i) => isPost(s) ? standing.at(order.at(i) ?? 0) ?? s : hungBetween(s, postAt(standing, (order.at(i) ?? 0) - 1), postAt(standing, order.at(i) ?? 0), base + tall))
   let loops = seated.map((s, i) => isHung(s.symbol) ? hungLoops(s, made.at(i) ?? 0, postAt(standing, (order.at(i) ?? 0) - 1), postAt(standing, order.at(i) ?? 0)) : range(made.at(i) ?? 0).map(n => Loop(x=s.x - s.spread / 2 + n, y=s.y))).flat()
   row with { stitches: seated, loops: loops, base: base, top: max(base + tall, highest(seated.map(s => s.y))) }
@@ -205,5 +210,9 @@ fn highestSoFar(numbers: number[]) -> number[]:
 fn highest(numbers: number[]) -> number = sortBy(numbers, n => n).at(-1) ?? 0
 
 // 段 i と、そのすぐ上の段を直した。まだ求め直している途中なら、その分も続けて求め直す
-fn loosened(work: Crochet, i: number) -> Crochet = work with { loose: min(work.loose, i), stale: isSettled(work) ? i + 2 : max(max(work.stale, work.loose + 1), i + 2) }
+fn loosened(work: Crochet, i: number) -> Crochet:
+  let end = i + 2 + reachAbove(work.rows, i + 2)
+  work with { loose: min(work.loose, i), stale: isSettled(work) ? end : max(max(work.stale, work.loose + 1), end) }
+// 足を下げた目は、2段より下の位置でも変わる。段 i から上の3段にあれば、そこまで求め直す
+fn reachAbove(rows: HookRow[], i: number) -> number = rows.slice(i, i + 3).some(r => r.kinds.some(t => t.drop > 0)) ? 3 : 0
 fn isSettled(work: Crochet) -> bool = work.loose >= work.rows.length

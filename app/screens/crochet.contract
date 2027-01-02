@@ -1,3 +1,4 @@
+use { deepened } from "../crochet/deep.contract"
 use { stacked } from "../crochet/stack.contract"
 use { showsWay } from "../crochet/print.contract"
 use { Pen } from "../ui/pen.contract"
@@ -346,6 +347,8 @@ component ChosenStitches(work: Crochet, sheet: Plane, spare: number, choice: Cho
     leave()
   action hookInto(into: Into):
     put(hookedInto(work, choice.row, choice.ids, into))
+  action deepen:
+    put(deepened(work, choice.row, choice.ids))
   action setCount(count: number):
     put(recounted(work, choice.row, choice.ids, count))
   view:
@@ -361,6 +364,7 @@ component ChosenStitches(work: Crochet, sheet: Plane, spare: number, choice: Cho
       area=span,
       erase=erase,
       hookInto=hookInto,
+      deepen=deepen,
       setCount=setCount,
       close=leave
     )

@@ -1,7 +1,8 @@
+use { deepened, rootedNext, nearestAt } from "./deep.contract"
 use { stacked, fittedNext } from "./stack.contract"
 use { headIds } from "./preview.contract"
 use { Base, Gather, Into, HookTool, gathered, plain, chain, hookOf, intoCode, loveKnots, isHung } from "./symbol.contract"
-use { Crochet, Ending, flatOf, roundOf, hookStitchesAt, isSettled, loosened, loopCount } from "./fabric.contract"
+use { Crochet, Ending, flatOf, roundOf, hookStitchesAt, isSettled, loosened, loopCount, HookRow, Loop } from "./fabric.contract"
 use { settledRow } from "./settle.contract"
 use { chained, erased, inserted, removed, repeated, swapped, withEnding, worked, workedInRing, copiesOf, slid, slideWithin, periodOf, recounted, strung } from "./edit.contract"
 use { hookNoticesAt, HookNotice, sentences } from "./words.contract"
@@ -11,7 +12,7 @@ use { Spot, spotNear } from "./touch.contract"
 
 // かぎ針の計算の確かめ。左の編み方から、文章と位置が出ることを、組み立てるたびに見る
 
-fn into(base: Base, times: number) -> HookTool = HookTool(symbol=plain(base), into=Into.Top, times=times)
+fn into(base: Base, times: number) -> HookTool = hookOf(plain(base)) with { times: times }
 // 段を1つ直して、位置まで求める
 fn on(work: Crochet, lower: number, loops: number[], tool: HookTool) -> Crochet = settledRow(worked(work, lower, loops, tool))
 fn ringed(fold: number, tool: HookTool) -> Crochet = settledRow(workedInRing(roundOf(fold), 0.01, tool))
@@ -76,7 +77,7 @@ assert sentences(vees()).at(4) == some("4段め（表を見て）: 立ち上が�
 assert range(3).map(i => hookNoticesAt(settledRow(settledRow(erased(shell(), 1, [idAt(shell(), 1, 3)]))), i)).flat() == [HookNotice.Unfinished(7, 7)].slice(1).concat([HookNotice.Loose(5)])
 assert sentences(settledRow(swapped(shell(), 2, [idAt(shell(), 2, 0)], into(Base.HalfDouble, 1)))).at(2) == some("2段め（裏を見て）: 立ち上がりの鎖1目、細編み、長編み5目編み入れる、中長編み")
 // 2目一度は、なぞった輪を2つずつ使う
-assert feetAt(on(sevenAcross(), 1, [1, 2, 3, 4], HookTool(symbol=gathered(Base.Single, Gather.Together, 2), into=Into.Top, times=1)), 2) == [1, 2, 3, 4]
+assert feetAt(on(sevenAcross(), 1, [1, 2, 3, 4], hookOf(gathered(Base.Single, Gather.Together, 2))), 2) == [1, 2, 3, 4]
 // 組を続きへ写す
 fn wide() -> Crochet = on(flatOf(12), 0, range(12), into(Base.Single, 1))
 assert feetAt(settledRow(repeated(on(wide(), 1, [11, 9], into(Base.Double, 1)), 2, on(wide(), 1, [11, 9], into(Base.Double, 1)).rows.slice(2).map(r => r.stitches.map(s => s.id)).flat(), 4)), 2) == [1, 3, 5, 7, 9, 11]
@@ -85,8 +86,8 @@ assert sentences(settledRow(removed(shell(), 1))) == ["作り目: 鎖7目", "1�
 assert sentences(settledRow(inserted(shell(), 1, into(Base.Double, 1)))).slice(2) == ["2段め（裏を見て）: 立ち上がりの鎖3目、長編み×6", "3段め（表を見て）: 立ち上がりの鎖1目、細編み、長編み5目編み入れる、細編み"]
 
 // 円の2目一度は、段の切れ目をまたいで続く
-assert feetAt(on(twelveAround(), 2, [1], HookTool(symbol=gathered(Base.Single, Gather.Together, 2), into=Into.Top, times=1)), 3) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0]
-assert headsAt(on(twelveAround(), 2, [1], HookTool(symbol=gathered(Base.Single, Gather.Together, 2), into=Into.Top, times=1)), 3, 12) == [2, 4, 6, 8, 10, 12]
+assert feetAt(on(twelveAround(), 2, [1], hookOf(gathered(Base.Single, Gather.Together, 2))), 3) == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0]
+assert headsAt(on(twelveAround(), 2, [1], hookOf(gathered(Base.Single, Gather.Together, 2))), 3, 12) == [2, 4, 6, 8, 10, 12]
 // 鎖のある段の上に差し込むと、上の段は、差し込んだ段の同じ所を拾う
 fn over() -> Crochet = on(netted(), 1, [2], into(Base.Double, 1))
 assert sentences(settledRow(settledRow(inserted(over(), 1, into(Base.Single, 1))))).slice(2) == ["2段め（表を見て）: 立ち上がりの鎖1目、（細編み、束に細編み）×6、引き抜いて輪に閉じる", "3段め（表を見て）: 立ち上がりの鎖3目、長編み×5、引き抜いて輪に閉じる"]
@@ -108,10 +109,10 @@ assert inserted(withEnding(ringed(6, into(Base.Single, 1)), 1, Ending.Spiral), 0
 assert [loosened(eighteenAround() with { loose: 3, stale: 4 }, 1).stale, loosened(eighteenAround(), 1).stale] == [4, 3]
 assert isSettled(settledRow(settledRow(loosened(twelveAround(), 1))))
 // 平らな図の端では、選んだ目がそろって止まる
-fn pair() -> Crochet = on(sevenAcross(), 1, [2, 3], HookTool(symbol=gathered(Base.Single, Gather.Together, 2), into=Into.Top, times=1))
+fn pair() -> Crochet = on(sevenAcross(), 1, [2, 3], hookOf(gathered(Base.Single, Gather.Together, 2)))
 assert [slideWithin(pair(), 2, [idAt(pair(), 2, 0)], -4), slideWithin(pair(), 2, [idAt(pair(), 2, 0)], 9)] == [-2, 3]
 // 段の切れ目をまたいでなぞっても、1つの2目一度になる。奇数の段を1周すると、最後の1目は足りないまま残る
-fn gathering() -> HookTool = HookTool(symbol=gathered(Base.Single, Gather.Together, 2), into=Into.Top, times=1)
+fn gathering() -> HookTool = hookOf(gathered(Base.Single, Gather.Together, 2))
 assert feetAt(on(twelveAround() with { fold: 1 }, 2, [0, 11], gathering()), 3) == [11, 0]
 assert feetAt(on(ringed(1, into(Base.Single, 5)), 1, range(5), gathering()), 2) == [0, 1, 2, 3, 4]
 // 切れ目をまたぐ組も、くり返せる
@@ -265,3 +266,26 @@ assert sentences(fitted(piled(shell(), 1))).slice(3) == sentences(shell()).slice
 // 鎖から始まる段でも、足すのは立っている目
 fn chainFirst() -> Crochet = opened("crochet\tflat\t1\t\nbrth 1 ch-3\nflth 1 ch-2 dc/t/0 dc/t/0 dc/t/2 dc/t/2")
 assert hookStitchesAt(piled(chainFirst(), 1).rows, 2).filter(s => isHung(s.symbol)).length == 1
+
+// === 前々段をすくう ===
+
+fn twoRows(top: string) -> Crochet = crochetIn(["crochet\tflat\t1\t", "brth 1 ch-5", "flth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4", top].join("\n")).at(0) ?? flatOf(1)
+fn dipped() -> Crochet = deepened(twoRows("brth 1 sc/t/0 dc/t/1 sc/t/2 sc/t/3 sc/t/4"), 2, [idAt(twoRows("brth 1 sc/t/0 dc/t/1 sc/t/2 sc/t/3 sc/t/4"), 2, 1)])
+assert sentences(dipped()).at(2) == some("2段め（裏を見て）: 立ち上がりの鎖1目、細編み×3、前々段に長編み、細編み")
+assert chartText(dipped(), "").split("\n").at(3) == some("brth 1 sc/t/0 dc/t1/1 sc/t/2 sc/t/3 sc/t/4")
+// いちばん下まで下げた後は、前段に戻る
+assert hookStitchesAt(deepened(dipped(), 2, [idAt(dipped(), 2, 1)]).rows, 2).every(s => s.drop == 0)
+assert sentences(twoRows("flth 1 sc/t/0 dc/t2/1 sc/b1/2 dc/p1/3 dc/p1/4")).at(2) == some("2段め（表を見て）: 立ち上がりの鎖1目、細編み、3段下に長編み、前々段の向こう半目に細編み、前々段に長編みの表引き上げ編み×2")
+// 足だけが下の段まで伸び、段の高さは、となりの細編みのまま
+fn dippedRow() -> HookRow[] = settledRow(rootedNext(settledRow(dipped()))).rows.slice(2)
+assert dippedRow().map(r => [r.top - r.base].concat(r.stitches.slice(1, 2).map(s => s.roots.map(l => [l.x, l.y]).flat()).flat())).flat() == [1, 2, 1]
+// 段を抜いて、下の段が足りなくなった目は、届く所まで上げる
+assert hookStitchesAt(rootedNext(removed(dipped(), 1)).rows, 1).every(s => s.drop == 0)
+// 組の始めが鎖でも、目の足を下げ、次に押すと、もっと下げる
+fn chainedFirst() -> Crochet = crochetIn(["crochet\tflat\t1\t", "brth 1 ch-3", "flth 1 sc/t/0 sc/t/1 sc/t/2", "brth 1 sc/t/0 sc/t/1 sc/t/2", "flth 1 ch-1 dc/t/1"].join("\n")).at(0) ?? flatOf(1)
+fn droppedOnce() -> Crochet = deepened(chainedFirst(), 3, [idAt(chainedFirst(), 3, 0), idAt(chainedFirst(), 3, 1)])
+assert hookStitchesAt(deepened(droppedOnce(), 3, [idAt(droppedOnce(), 3, 0), idAt(droppedOnce(), 3, 1)]).rows, 3).map(s => s.drop) == [0, 2]
+// 間の狭い所がある円でも、真下の輪を選ぶ。1周の切れ目もまたぐ
+fn uneven() -> HookRow[] = startedRows().map(r => r with { loops: [0.05, 0.25, 0.3, 0.35, 0.4, 0.8].map(x => Loop(x=x, y=3)) })
+fn startedRows() -> HookRow[] = roundOf(1).rows
+assert uneven().map(r => [0.24, 0.36, 0.7, 0.97, 1.02].map(x => nearestAt(r, x, true))).flat() == [1, 3, 5, 0, 0]

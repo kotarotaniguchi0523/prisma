@@ -4,7 +4,7 @@ use { OverPlane } from "./frame.contract"
 use { Plane, Ghost, Point, inkParts } from "../chart/line.contract"
 use { Area } from "../chart/draw.contract"
 use { hookGlyph } from "../crochet/preview.contract"
-use { Base, Gather, HookSymbol, Into, HookTool, chain, gathered, heightOf, plain, hookName, hookOf, loveKnots } from "../crochet/symbol.contract"
+use { Base, Gather, HookSymbol, Into, HookTool, chain, gathered, heightOf, plain, hookName, hookOf, loveKnots, intoCode } from "../crochet/symbol.contract"
 use { Counts, Crochet, Ending, HookRow, isPost, rowAt } from "../crochet/fabric.contract"
 use { lineInk, rowDots, pointAt } from "../crochet/draw.contract"
 use { groupOf, hasCount } from "../crochet/edit.contract"
@@ -150,6 +150,7 @@ component StartStepper(isRound: bool, value: number, on: action(number), id: str
 fn everydayTools() -> HookTool[] = [hookOf(chain(1)), hookOf(plain(Base.SlipStitch)), hookOf(plain(Base.Single)), hookOf(plain(Base.HalfDouble)), hookOf(plain(Base.Double)), hookOf(plain(Base.Treble))]
 fn manyOf(base: Base, times: number) -> HookTool = hookOf(plain(base)) with { times: times }
 fn intoOf(base: Base, into: Into) -> HookTool = hookOf(plain(base)) with { into: into }
+fn deepOf(base: Base, into: Into) -> HookTool = intoOf(base, into) with { drop: 1 }
 
 type ToolGroup = { name: string, tools: HookTool[] }
 fn toolGroups() -> ToolGroup[] = [
@@ -159,7 +160,7 @@ fn toolGroups() -> ToolGroup[] = [
   ToolGroup(name="ふくらむ", tools=[hookOf(gathered(Base.HalfDouble, Gather.Cluster, 3)), hookOf(gathered(Base.Double, Gather.Cluster, 3)), hookOf(gathered(Base.Double, Gather.Cluster, 5)), hookOf(gathered(Base.Double, Gather.Popcorn, 5)), hookOf(gathered(Base.HalfDouble, Gather.PulledCluster, 3)), hookOf(gathered(Base.HalfDouble, Gather.TiedCluster, 3)), hookOf(gathered(Base.Double, Gather.TiedCluster, 3))]),
   ToolGroup(name="交わる、分かれる", tools=[hookOf(gathered(Base.Double, Gather.Crossed, 2)), hookOf(gathered(Base.Double, Gather.LeftOver, 2)), hookOf(gathered(Base.Double, Gather.RightOver, 2)), hookOf(gathered(Base.Double, Gather.LeftOver, 4)), hookOf(gathered(Base.Double, Gather.RightOver, 4)), hookOf(gathered(Base.Double, Gather.Cross, 2)), hookOf(gathered(Base.Treble, Gather.Cross, 2)), hookOf(gathered(Base.Double, Gather.Forked, 1)), hookOf(gathered(Base.Double, Gather.Joined, 1))]),
   ToolGroup(name="飾る", tools=[hookOf(plain(Base.Picot)), hookOf(plain(Base.TwistedSingle)), hookOf(plain(Base.LoopSingle)), hookOf(plain(Base.LoopDouble)), hookOf(plain(Base.RollDouble)), hookOf(loveKnots(2))]),
-  ToolGroup(name="すくう所を変える", tools=[intoOf(Base.Single, Into.BackLoop), intoOf(Base.Single, Into.FrontLoop), intoOf(Base.Double, Into.FrontPost), intoOf(Base.Double, Into.BackPost)]),
+  ToolGroup(name="すくう所を変える", tools=[intoOf(Base.Single, Into.BackLoop), intoOf(Base.Single, Into.FrontLoop), intoOf(Base.Double, Into.FrontPost), intoOf(Base.Double, Into.BackPost), deepOf(Base.Single, Into.Top), deepOf(Base.Double, Into.Top), deepOf(Base.Double, Into.FrontPost)]),
 ]
 // いつもの6つの後に、図で使っている物と、いま持っている物を足す
 fn toolsAtHand(used: HookTool[], held: HookTool) -> HookTool[]:
@@ -197,7 +198,7 @@ component RingTools(x: number, y: number, held: HookTool, on: action(HookTool)):
 
 fn intosFor(symbol: HookSymbol) -> Into[] = heightOf(symbol) > 1 ? [Into.Top, Into.BackLoop, Into.FrontLoop, Into.FrontPost, Into.BackPost] : [Into.Top, Into.BackLoop, Into.FrontLoop]
 
-component StitchBubble(work: Crochet, sheet: Plane, spare: number, choice: Choice, area: Area, erase: action(), hookInto: action(Into), setCount: action(number), close: action()):
+component StitchBubble(work: Crochet, sheet: Plane, spare: number, choice: Choice, area: Area, erase: action(), hookInto: action(Into), deepen: action(), setCount: action(number), close: action()):
   state isChoosing = false
   action openInto:
     isChoosing = !isChoosing
@@ -218,15 +219,23 @@ component StitchBubble(work: Crochet, sheet: Plane, spare: number, choice: Choic
           )
         if !posts.isEmpty():
           IconKey(name="すくう所", say="すくう所を変える", on=openInto, id="stitch-into", chosen=isChoosing)
+          if choice.row > 1:
+            IconKey(
+              name="足をのばす",
+              say="もう1段下をすくう",
+              on=deepen,
+              id="stitch-deep",
+              chosen=posts.some(s => s.drop > 0)
+            )
         IconKey(name="消しゴム", say="消す", on=erase, id="stitch-erase")
         Divider()
         IconKey(name="閉じる", say=`${group.length}目を選ぶのをやめる`, on=close, id="stitch-close")
       if isChoosing:
         for first in posts.slice(0, 1) key=first.id:
           row gap=2 align-items="center" justify-content="center":
-            for into in intosFor(first.symbol) key=hookName(HookTool(symbol=first.symbol, into=into, times=1)):
+            for into in intosFor(first.symbol) key=intoCode(into):
               ToolKey(
-                tool=HookTool(symbol=first.symbol, into=into, times=1),
+                tool=hookOf(first.symbol) with { into: into },
                 chosen=(first.into == into),
                 on=hookInto(into),
                 place="into"
