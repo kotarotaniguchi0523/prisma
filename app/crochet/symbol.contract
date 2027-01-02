@@ -40,7 +40,8 @@ fn slackOf(symbol: HookSymbol) -> number = isChain(symbol) ? symbol.count : symb
 fn isRing(symbol: HookSymbol) -> bool = symbol.base == Base.Ring
 
 // 下の段のどこをすくうか。半目と足は、編み地を表から見た言い方
-enum Into = Top | BackLoop | FrontLoop | FrontPost | BackPost | Space | InRing
+// Gap は、目と、その左どなりの目の間。feet は右の目の番号
+enum Into = Top | BackLoop | FrontLoop | FrontPost | BackPost | Space | Gap | InRing
 // 目を1つずつ区別せずに、鎖やわの全体を編みくるむ
 fn isAround(into: Into) -> bool = into == Into.Space || into == Into.InRing
 
@@ -135,7 +136,7 @@ fn backOf(into: Into) -> Into = match into {
 // 1段下は前段、2段下は前々段と呼ぶ。その下は、数で書く
 fn dropName(drop: number) -> string = drop == 1 ? "前々段" : `${drop + 1}段下`
 // すくう所も入れた呼び名
-fn workName(symbol: HookSymbol, into: Into, drop: number) -> string = drop == 0 ? plainWork(symbol, into) : into == Into.BackLoop || into == Into.FrontLoop ? `${dropName(drop)}の${plainWork(symbol, into)}` : `${dropName(drop)}に${plainWork(symbol, isAround(into) ? Into.Top : into)}`
+fn workName(symbol: HookSymbol, into: Into, drop: number) -> string = drop == 0 ? plainWork(symbol, into) : into == Into.BackLoop || into == Into.FrontLoop || into == Into.Gap ? `${dropName(drop)}の${plainWork(symbol, into)}` : `${dropName(drop)}に${plainWork(symbol, isAround(into) ? Into.Top : into)}`
 fn plainWork(symbol: HookSymbol, into: Into) -> string = match into {
   case Top => nameOf(symbol),
   case BackLoop => `向こう半目に${nameOf(symbol)}`,
@@ -143,6 +144,7 @@ fn plainWork(symbol: HookSymbol, into: Into) -> string = match into {
   case FrontPost => `${nameOf(symbol)}の表引き上げ編み`,
   case BackPost => `${nameOf(symbol)}の裏引き上げ編み`,
   case Space => `束に${nameOf(symbol)}`,
+  case Gap => `目の間に${nameOf(symbol)}`,
   case InRing => `わに${nameOf(symbol)}`,
 }
 
@@ -196,8 +198,8 @@ fn symbolsIn(code: string) -> HookSymbol[]:
   let rest = parts.at(1) ?? "1"
   let gather = gathers().find(g => rest.endsWith(gatherCode(g))) ?? Gather.Plain
   bases().filter(b => some(baseCode(b)) == parts.at(0)).map(b => HookSymbol(base=b, gather=gather, count=parseNumber(rest.replaceAll(gatherCode(gather), "")) ?? 1))
-fn intoCode(into: Into) -> string = match into { case Top => "t", case BackLoop => "b", case FrontLoop => "f", case FrontPost => "p", case BackPost => "q", case Space => "s", case InRing => "r" }
-fn intoIn(code: string) -> Into = match code { case "b" => Into.BackLoop, case "f" => Into.FrontLoop, case "p" => Into.FrontPost, case "q" => Into.BackPost, case "s" => Into.Space, case "r" => Into.InRing, case _ => Into.Top }
+fn intoCode(into: Into) -> string = match into { case Top => "t", case BackLoop => "b", case FrontLoop => "f", case FrontPost => "p", case BackPost => "q", case Space => "s", case Gap => "g", case InRing => "r" }
+fn intoIn(code: string) -> Into = match code { case "b" => Into.BackLoop, case "f" => Into.FrontLoop, case "p" => Into.FrontPost, case "q" => Into.BackPost, case "s" => Into.Space, case "g" => Into.Gap, case "r" => Into.InRing, case _ => Into.Top }
 
 assert nameOf(gathered(Base.Double, Gather.Together, 2)) == "長編み2目一度"
 assert symbolsIn(codeOf(gathered(Base.HalfDouble, Gather.Cluster, 3))) == [gathered(Base.HalfDouble, Gather.Cluster, 3)]

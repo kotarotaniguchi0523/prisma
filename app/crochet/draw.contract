@@ -1,6 +1,6 @@
 use { between, Line, Oval, Plane, Point, apart, curve, heading, moved, oval, penned, rounded, segment, fitPlane, outlined, Ghost } from "../chart/line.contract"
 use { Base, Gather, Into, HookSymbol, baseHeight, heightOf, isChain, isHung, isRing, loopsMade, slackOf, legsOf } from "./symbol.contract"
-use { Counts, Crochet, Ending, Loop, Mate, matesOf, HookRow, HookStitch, isPost, pi, rowAt, has, isJoined, tallOf } from "./fabric.contract"
+use { Counts, Crochet, Ending, Loop, Mate, matesOf, HookRow, HookStitch, isPost, pi, rowAt, has, isJoined, tallOf, footX } from "./fabric.contract"
 use { totalsBefore } from "../chart/fabric.contract"
 use { n2 } from "../chart/draw.contract"
 
@@ -38,7 +38,10 @@ fn feetOf(sheet: Plane, stitch: HookStitch, below: HookRow, mate: Mate) -> Point
   let head = pointAt(sheet, stitch.x, stitch.y)
   // 足が何本もある記号を、わに編む時は、わの上で足を開く
   let legs = stitch.into == Into.InRing ? legsOf(stitch.symbol) : 1
-  stitch.into == Into.InRing || stitch.feet.isEmpty() ? range(legs).map(i => moved(pointAt(sheet, stitch.x, below.top), heading(pointAt(sheet, stitch.x, below.top), head), 0, (i - (legs - 1) / 2) * u * 0.6)) : stitch.feet.map(f => below.loops.at(f) ?? Loop(x=stitch.x, y=below.top)).map(l => pointAt(sheet, l.x, stitch.drop == 0 && (stitch.into == Into.FrontPost || stitch.into == Into.BackPost) ? (below.base + l.y) / 2 : l.y)).map(p => stitch.drop > 0 ? p : moved(p, heading(p, head), u * (stitch.into == Into.Space ? 0.35 : 0.14), stitch.into == Into.Space ? (mate.order - (mate.count - 1) / 2) * u * 0.24 : 0))
+  stitch.into == Into.InRing || stitch.feet.isEmpty() ? range(legs).map(i => moved(pointAt(sheet, stitch.x, below.top), heading(pointAt(sheet, stitch.x, below.top), head), 0, (i - (legs - 1) / 2) * u * 0.6)) : stitch.feet.map(f => seatOfFoot(sheet, stitch, below, f)).map(p => stitch.drop > 0 ? p : moved(p, heading(p, head), u * (stitch.into == Into.Space ? 0.35 : 0.14), stitch.into == Into.Space || stitch.into == Into.Gap ? (mate.order - (mate.count - 1) / 2) * u * 0.24 : 0))
+fn seatOfFoot(sheet: Plane, stitch: HookStitch, below: HookRow, f: number) -> Point:
+  let y = below.loops.at(f)?.y ?? below.top
+  pointAt(sheet, below.loops.at(f) == none ? stitch.x : footX(below, stitch.into, [f], sheet.isRound), stitch.drop == 0 && (stitch.into == Into.FrontPost || stitch.into == Into.BackPost) ? (below.base + y) / 2 : y)
 
 // 目の線
 fn stitchInk(sheet: Plane, stitch: HookStitch, below: HookRow, mate: Mate) -> Strokes:

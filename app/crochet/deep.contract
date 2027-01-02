@@ -1,5 +1,5 @@
 use { Into } from "./symbol.contract"
-use { Crochet, HookRow, HookStitch, Loop, rowAt, hookStitchesAt, has, idText, deepest, picksLoop, nearTurn } from "./fabric.contract"
+use { Crochet, HookRow, HookStitch, Loop, rowAt, hookStitchesAt, has, idText, deepest, picksLoop, nearTurn, footX } from "./fabric.contract"
 use { alikeIds, restitched } from "./edit.contract"
 
 // 前々段より下の目をすくう編み方。domain/crochet/deep.sou と under.sou を写したもの。
@@ -15,11 +15,11 @@ fn deepened(work: Crochet, i: number, ids: number[]) -> Crochet:
 fn rootedNext(work: Crochet) -> Crochet = rowAt(work.rows, work.loose).every(r => r.stitches.every(s => s.drop == 0)) ? work : work with { rows: work.rows.map((r, i) => i == work.loose ? rooted(r, work, i) : r) }
 fn rooted(row: HookRow, work: Crochet, i: number) -> HookRow = row with { stitches: row.stitches.map(s => s.drop == 0 ? s : rootedOne(s with { drop: min(s.drop, deepest(i)) }, work, i)) }
 fn rootedOne(stitch: HookStitch, work: Crochet, i: number) -> HookStitch = stitch with { roots: rootsOf(work, i, stitch.feet, stitch.into, stitch.drop) }
-fn rootsOf(work: Crochet, i: number, feet: number[], into: Into, drop: number) -> Loop[] = drop == 0 ? [] : rowAt(work.rows, i - 1 - drop).map(t => rowAt(work.rows, i - 1).map(b => feet.map(f => rootAt(work, t, into, b.loops.at(f)?.x ?? 0)))).flat().flat()
+fn rootsOf(work: Crochet, i: number, feet: number[], into: Into, drop: number) -> Loop[] = drop == 0 ? [] : rowAt(work.rows, i - 1 - drop).map(t => rowAt(work.rows, i - 1).map(b => feet.map(f => rootAt(work, t, into, footX(b, into, [f], work.isRound))))).flat().flat()
 // 段 target の輪のうち、x の真下。わは、どこにでも編み入れられるので、そのまま真下。引き上げ編みは、目の足の真ん中
 fn rootAt(work: Crochet, target: HookRow, into: Into, x: number) -> Loop:
   let under = work.isRound && target.loops.length < 2 ? Loop(x=x, y=target.top) : target.loops.at(nearestAt(target, x, work.isRound)) ?? Loop(x=x, y=target.top)
-  under with { y: into == Into.FrontPost || into == Into.BackPost ? (target.base + under.y) / 2 : under.y }
+  under with { x: into == Into.Gap ? x : under.x, y: into == Into.FrontPost || into == Into.BackPost ? (target.base + under.y) / 2 : under.y }
 // ならした間で見当をつけて3回寄せてから、近くの7本を比べる。全部を比べると、300目の段で上限を超える。
 // 円でも、飾りの輪の鎖は狭く並ぶので、1周を等しく分けただけでは決まらない
 fn nearestAt(row: HookRow, x: number, isRound: bool) -> number:

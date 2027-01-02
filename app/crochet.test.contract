@@ -617,3 +617,16 @@ test "前々段をすくう記号を台から選んで描く":
   clock +400
   tap "row-2"
   expect text "sentence" == "2段め（裏を見て）: 立ち上がりの鎖1目、前々段に長編み"
+
+test "目の間に編み入れる記号は、触れた所にいちばん近い間へ入る":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6"
+  clock +300
+  tap "symbols-more"
+  tap "all-目の間に長編み3目編み入れる"
+  emit "pen" traced with "260,144"
+  clock +400
+  emit "pen" traced with "164,144"
+  clock +900
+  expect state works.0.charts.0.text == "crochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6\nbrth 1 dc/g/2 dc/g/2 dc/g/2 dc/g/4 dc/g/4 dc/g/4"
+  tap "row-2"
+  expect text "sentence" == "2段め（裏を見て）: 立ち上がりの鎖3目、目の間に長編み2目編み入れる、目の間に長編み3目編み入れる"

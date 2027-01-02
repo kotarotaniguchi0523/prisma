@@ -17,9 +17,9 @@ fn stacked(work: Crochet, i: number) -> Crochet:
 fn isRaised(work: Crochet) -> bool = rowAt(work.rows, work.loose).some(r => r.raised > 0)
 fn fittedNext(work: Crochet) -> Crochet = work with { rows: work.rows.map((r, i) => i != work.loose ? r : rowAt(work.rows, i - 1).map(b => fittedRow(work, r, b)).at(0) ?? r) }
 // 積んだばかりの段を、下の段 below の幅に合わせる
-fn fittedRow(work: Crochet, row: HookRow, below: HookRow) -> HookRow = row.raised == 0 ? row : row with { raised: 0, stitches: reseated(raisedRow(row, row.raised, loopsIn(below) - row.raised, work.fold), chainMiddles(below, work), row.id + 1) }
+fn fittedRow(work: Crochet, row: HookRow, below: HookRow) -> HookRow = row.raised == 0 ? row : row with { raised: 0, stitches: reseated(raisedRow(row, row.raised, loopsIn(below) - row.raised, work.fold), chainMiddles(below, work), row.id + 1, work.isRound) }
 // 足元が外れた目も残す。owners は、下の段の chainMiddles の答え
-fn reseated(stitches: HookStitch[], owners: number[], id: number) -> HookStitch[] = stitches.map((s, n) => (s.feet.isEmpty() ? s : refit(s, footingOn(owners, s.into, s.feet.filter(f => f < owners.length)))) with { id: id + n })
+fn reseated(stitches: HookStitch[], owners: number[], id: number, isRound: bool) -> HookStitch[] = stitches.map((s, n) => (s.feet.isEmpty() ? s : refit(s, footingOn(owners, s.into, s.feet.filter(f => f < owners.length), isRound))) with { id: id + n })
 
 // 根元が同じ目と、その後に渡した鎖をまとめた物。start は下の段の右から何目めか、uses は下で使う目数、makes は上にできる目数
 type Clump = { stitches: HookStitch[], start: number, uses: number, makes: number, look: string }
@@ -33,7 +33,7 @@ fn raisedRow(row: HookRow, total: number, grown: number, fold: number) -> HookSt
   let clumps = grown == 0 ? [] : clumpsIn(row.stitches, wide)
   grown == 0 ? row.stitches : range(parts).map(n => widened(clumps.filter(c => floor(c.start / wide) == n), grown / parts).map(p => p.clump.stitches.map(s => s with { feet: s.feet.map(f => f + p.shift + n * grown / parts) })).flat()).flat()
 fn clumpsIn(stitches: HookStitch[], wide: number) -> Clump[]:
-  let keys = keysOf(stitches)
+  let keys = keysOf(stitches).map(k => floor(k))
   let firsts = keys.map((f, k) => k == 0 || some(f) != keys.at(k - 1) ? [k] : []).flat()
   firsts.map((k, n) => clumpOf(stitches.slice(k, firsts.at(n + 1) ?? stitches.length), max(0, keys.at(k) ?? 0), keys.at(firsts.at(n + 1) ?? -1000000), wide))
 fn clumpOf(stitches: HookStitch[], start: number, next: number?, wide: number) -> Clump:

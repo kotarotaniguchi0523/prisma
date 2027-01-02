@@ -1,6 +1,6 @@
 use { isRaised } from "./stack.contract"
 use { HookSymbol, HookTool, codeOf, hookOf, intoCode, isAround, isHung, Into, isChain, legsOf } from "./symbol.contract"
-use { Crochet, Ending, HookNotice, HookRow, HookStitch, highest, laid, loopsIn, rowAt, coveredBy, reachAbove } from "./fabric.contract"
+use { Crochet, Ending, HookNotice, HookRow, HookStitch, highest, laid, loopsIn, rowAt, coveredBy, reachAbove, edgesOf } from "./fabric.contract"
 use { unique } from "../chart/fabric.contract"
 
 // 直した段の位置、出てくる記号、注意を、1段ずつ求め直す。上の段は下の段の新しい位置から決まるので、上へ1段ずつ進める。
@@ -29,7 +29,7 @@ fn oneOf(symbol: HookSymbol) -> HookSymbol = isHung(symbol) ? symbol with { coun
 fn noticesOf(row: HookRow, below: HookRow, isFirst: bool) -> HookNotice[]:
   let total = loopsIn(below)
   // クロス編みのように、間を飛ばす記号では、飛ばす目も使った目に数える
-  let feet = sortBy(row.stitches.map(s => coveredBy(s, total, row.ending != Ending.Turned)).flat(), f => f)
+  let feet = sortBy(row.stitches.map(s => edgesOf(s.into, coveredBy(s, total, row.ending != Ending.Turned), total, row.ending != Ending.Turned)).flat(), f => f)
   let loose = row.stitches.filter(s => s.into != Into.InRing && s.feet.length < legsOf(s.symbol)).length
   let used = feet.isEmpty() ? 0 : (feet.at(-1) ?? 0) - (feet.at(0) ?? 0) + 1
   // 束にすくう目は、鎖の真ん中の1本だけを覚えているので、端の鎖の残りの半分は数えない。作り目の鎖は、1目ずつすくう

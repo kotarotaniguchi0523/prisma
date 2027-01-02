@@ -134,14 +134,17 @@ fn nextAround(stitches: HookStitch[], i: number) -> HookStitch? = stitches.at(i 
 // 目がすくう所の真上に来るように、段ごとに少し回す。ならして1目の半分を超えるずれか、どの目にも同じ向きに出るずれだけを直す。
 // 増し目の円では、目ごとのずれを直すと、段を重ねるたびに図がねじれる
 fn twistOf(row: HookRow, below: HookRow, starts: number[], made: number[], total: number) -> number:
-  let gaps = row.stitches.map((s, i) => s.feet.isEmpty() || s.into == Into.InRing ? [] : [nearTurn(footX(below, s.feet, true) - ((starts.at(i) ?? 0) + (made.at(i) ?? 0) / 2) / total)]).flat()
+  let gaps = row.stitches.map((s, i) => s.feet.isEmpty() || s.into == Into.InRing ? [] : [nearTurn(footX(below, s.into, s.feet, true) - ((starts.at(i) ?? 0) + (made.at(i) ?? 0) / 2) / total)]).flat()
   let mean = gaps.isEmpty() ? 0 : sum(gaps) / gaps.length
   let sorted = sortBy(gaps, g => g)
   mean * total > 0.5 || mean * total < -0.5 ? mean : max(0, sorted.at(0) ?? 0) + min(0, sorted.at(-1) ?? 0)
 // 1周の、近い方の差
 fn nearTurn(turns: number) -> number = turns - round(turns)
+// 足元の、右端から左端までの輪。目の間をすくう目は、左どなりの目までが足元
+fn edgesOf(into: Into, feet: number[], total: number, isRound: bool) -> number[] = into == Into.Gap ? feet.concat(feet.slice(-1).map(f => isRound ? (f + 1) % max(1, total) : min(f + 1, total - 1))) : feet
 // すくう所の真ん中。円では、最初の足から左へ回って、最後の足までの間を取る
-fn footX(below: HookRow, feet: number[], isRound: bool) -> number:
+fn footX(below: HookRow, into: Into, own: number[], isRound: bool) -> number:
+  let feet = edgesOf(into, own, below.loops.length, isRound)
   let right = below.loops.at(feet.at(0) ?? 0)?.x ?? 0
   let left = below.loops.at(feet.at(-1) ?? 0)?.x ?? 0
   right + (left - right + (isRound && (feet.at(-1) ?? 0) < (feet.at(0) ?? 0) ? 1 : 0)) / 2
@@ -187,7 +190,7 @@ fn acrossOf(row: HookRow, posts: HookStitch[], made: number[], order: number[], 
   let widths = places.map(k => k == 0 ? 0 : ((made.at(k) ?? 1) + (made.at(k - 1) ?? 1)) / 2 + 0.6 * min(5, (slackBefore.at(k) ?? 0) - (slackBefore.at(k - 1) ?? 0)))
   let steps = totalsBefore(widths.concat([0])).slice(1)
   let mates = matesOf(posts)
-  let wanted = posts.map((s, k) => s.feet.isEmpty() ? -100000 : footX(below, s.feet, false) - middleOf(steps, k - (mates.at(k)?.order ?? 0), mates.at(k)?.count ?? 1))
+  let wanted = posts.map((s, k) => s.feet.isEmpty() ? -100000 : footX(below, s.into, s.feet, false) - middleOf(steps, k - (mates.at(k)?.order ?? 0), mates.at(k)?.count ?? 1))
   let pushed = highestSoFar(wanted)
   places.map(k => (steps.at(k) ?? 0) + max(1 - (steps.at(k) ?? 0) - 100, pushed.at(k) ?? 0))
 fn middleOf(steps: number[], first: number, count: number) -> number = ((steps.at(first) ?? 0) + (steps.at(first + count - 1) ?? 0)) / 2
@@ -201,7 +204,7 @@ fn matesIn(opens: bool[]) -> Mate[]:
   let groups = totalsBefore(opens.map((o, k) => o && k > 0 ? 1 : 0).concat([0])).slice(1)
   opens.map((o, k) => mateAt(k, firsts.at(groups.at(k) ?? 0) ?? k, firsts.at((groups.at(k) ?? 0) + 1) ?? opens.length))
 fn mateAt(k: number, first: number, next: number) -> Mate = Mate(order=k - first, count=next - first)
-fn hasSameFeet(a: HookStitch?, b: HookStitch?) -> bool = match a { case some(x) => (match b { case some(y) => !x.feet.isEmpty() && x.feet.at(0) == y.feet.at(0) && x.feet.length == y.feet.length, case none => false }), case none => false }
+fn hasSameFeet(a: HookStitch?, b: HookStitch?) -> bool = match a { case some(x) => (match b { case some(y) => !x.feet.isEmpty() && x.feet.at(0) == y.feet.at(0) && x.feet.length == y.feet.length && (x.into == Into.Gap) == (y.into == Into.Gap), case none => false }), case none => false }
 // それぞれの、そこまでのいちばん大きい数。16個ずつまとめて、前のまとまりのいちばん大きい数を先に求める
 fn highestSoFar(numbers: number[]) -> number[]:
   let tops = range(ceil(numbers.length / 16)).map(b => highest(numbers.slice(b * 16, b * 16 + 16)))

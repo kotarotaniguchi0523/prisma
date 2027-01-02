@@ -1,7 +1,7 @@
 use { totalsBefore } from "../chart/fabric.contract"
 use { chainMiddles, feetFrom, footingOn, refit } from "./edit.contract"
 use { Crochet, HookStitch, coveredBy, rowAt, turnedOver } from "./fabric.contract"
-use { Base, Gather, HookSymbol, skipsLoops } from "./symbol.contract"
+use { Base, Gather, HookSymbol, skipsLoops, Into } from "./symbol.contract"
 
 // かぎ針の平らな図の左右反転。domain/crochet/mirror.sou を写したもの。
 // 図をそのまま鏡に映し、面と進む向きも逆にする。編む順と手の動きは元と同じで、編み地を裏返した形になる。
@@ -18,8 +18,8 @@ fn isPicot(stitch: HookStitch) -> bool = stitch.symbol.base == Base.Picot
 // 下の段の輪は、もう映した並びで数える。owners は、映した下の段の chainMiddles の答え
 fn mirroredFeet(stitch: HookStitch, owners: number[]) -> HookStitch:
   let total = owners.length
-  let feet = sortBy(coveredBy(stitch, total, false).map(f => total - 1 - f), f => f)
-  let footing = footingOn(owners, stitch.into, skipsLoops(stitch.symbol) ? feetFrom(stitch.symbol, feet.at(0) ?? 0, total, false) : feet)
+  let feet = sortBy(coveredBy(stitch, total, false).map(f => max(0, total - (stitch.into == Into.Gap ? 2 : 1) - f)), f => f)
+  let footing = footingOn(owners, stitch.into, skipsLoops(stitch.symbol) ? feetFrom(stitch.symbol, feet.at(0) ?? 0, total, false) : feet, false)
   stitch.feet.isEmpty() ? stitch : refit(stitch, footing)
 
 // 段 from から上を映す。その下は、もう映してある。1目と2目のような交差編みで、上になる目を決めていない物は、そのまま残る

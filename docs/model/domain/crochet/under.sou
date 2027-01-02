@@ -32,3 +32,9 @@ let ずれ (見る所: 横の所, 相手: 横の所): Decimal = {
             if 反対から < 差 then 反対から else 差
         }
 }
+
+// 目の間をすくう時の、左どなりの目までの真ん中。円では、目は等しい間で並ぶので、半目だけ左
+let 間の真ん中 (右: 横の所, 右端の並び: List<Decimal>): Decimal =
+    match 右.一周の目数 with
+        | Some 目数 -> 右.横 + 0.5m
+        | None -> (右.横 + Option.withDefault(右.横, List.min(List.filter(横 -> 横 > 右.横, 右端の並び)))) * 0.5m

@@ -26,7 +26,7 @@ fn stepOf(row: HookRow, group: HookStitch[]) -> string:
   let into = row.side == "表段" ? first : backOf(first)
   let drop = group.at(0)?.drop ?? 0
   let names = group.map(s => workName(s.symbol, isPost(s) ? into : Into.Top, isPost(s) ? drop : 0))
-  let place = drop > 0 ? dropName(drop) : into == Into.Space ? "束" : into == Into.InRing ? "わ" : "同じ目"
+  let place = drop > 0 ? dropName(drop) : into == Into.Space ? "束" : into == Into.Gap ? "目の間" : into == Into.InRing ? "わ" : "同じ目"
   group.length < 2 ? names.join("") : names.every(n => some(n) == names.at(0)) ? `${names.at(0) ?? ""}${group.length}目編み入れる` : `${place}に${countedOnce(group.map(s => nameOf(s.symbol))).join("と")}を編み入れる`
 fn countedOnce(steps: string[]) -> string[]:
   let starts = startsIn(steps)
