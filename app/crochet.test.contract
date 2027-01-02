@@ -265,6 +265,18 @@ test "らせんと、立ち上がりの数え方":
   clock +400
   expect text "sentence" == "1段め（表を見て）: 立ち上がりの鎖1目、わに細編み5目編み入れる、引き抜いて輪に閉じる"
 
+test "輪のまま、毎段返して編む":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tまる\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tround\t6\t\nfljh 1 ring-0\nfljh 1 sc/r/0 sc/r/0 sc/r/0 sc/r/0 sc/r/0 sc/r/0\nfljh 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5"
+  clock +300
+  tap "row-1"
+  tap "row-return"
+  clock +400
+  tap "row-above"
+  clock +400
+  expect text "sentence" == "2段め（裏を見て）: 立ち上がりの鎖1目、細編み×6、引き抜いて輪に閉じる"
+  clock +900
+  expect state works.0.charts.0.text == "crochet\tround\t6\t\nfljh 1 ring-0\nflrh 1 sc/r/0 sc/r/0 sc/r/0 sc/r/0 sc/r/0 sc/r/0\nbrrh 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5"
+
 test "段を差し込んで、消す":
   answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6\nbrth 1 sc/t/0 dc/t/3 dc/t/3 dc/t/3 dc/t/3 dc/t/3 sc/t/6"
   clock +300

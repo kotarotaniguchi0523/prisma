@@ -1,6 +1,6 @@
 use { Plane } from "../chart/line.contract"
 use { HookTool, hookName, isChain, isHung, baseName } from "./symbol.contract"
-use { Crochet, HookRow } from "./fabric.contract"
+use { Crochet, HookRow, Ending } from "./fabric.contract"
 use { hookGlyph } from "./preview.contract"
 use { hooksUsed } from "./words.contract"
 use { chartTop, isNumbered, Pane, legendLine } from "../chart/paper.contract"
@@ -10,10 +10,12 @@ use { chartTop, isNumbered, Pane, legendLine } from "../chart/paper.contract"
 // 段の数字。画面と同じ高さで、図の右に並べる
 fn hookNumbers(sheet: Plane, pane: Pane, work: Crochet, right: number) -> string[]:
   let isTight = sheet.unit < 8 && work.rows.length > 1
-  work.rows.map((r, i) => numberOf(sheet, r, i, pane, right, isTight)).flat()
-fn numberOf(sheet: Plane, row: HookRow, i: number, pane: Pane, right: number, isTight: bool) -> string[]:
+  work.rows.map((r, i) => numberOf(sheet, r, i, pane, right, isTight, showsWay(work))).flat()
+// 段ごとに向きの変わる図だけ、矢印を付ける
+fn showsWay(work: Crochet) -> bool = !work.isRound || work.rows.some(r => r.ending == Ending.Returned)
+fn numberOf(sheet: Plane, row: HookRow, i: number, pane: Pane, right: number, isTight: bool, showsWay: bool) -> string[]:
   let y = sheet.centerY - (row.base + row.top) / 2 * sheet.unit - pane.top
-  let arrow = sheet.isRound ? "" : row.direction == "右から左" ? " ←" : " →"
+  let arrow = !showsWay ? "" : row.direction == "右から左" ? " ←" : " →"
   i == 0 || y < 0 || y > pane.tall || !isNumbered(!isTight, i) ? [] : [`text\tstart\t8\t${right + 5}\t${chartTop() + y + 3}\t${i}${arrow}`]
 
 // 凡例。すくう所が違う物は、別の記号として並べる

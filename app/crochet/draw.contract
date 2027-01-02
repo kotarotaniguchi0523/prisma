@@ -1,6 +1,6 @@
 use { between, Line, Oval, Plane, Point, apart, curve, heading, moved, oval, penned, rounded, segment, fitPlane, outlined } from "../chart/line.contract"
 use { Base, Gather, Into, HookSymbol, baseHeight, heightOf, isChain, isHung, isRing, loopsMade, slackOf, legsOf } from "./symbol.contract"
-use { Counts, Crochet, Ending, Loop, Mate, matesOf, HookRow, HookStitch, isPost, pi, rowAt, has } from "./fabric.contract"
+use { Counts, Crochet, Ending, Loop, Mate, matesOf, HookRow, HookStitch, isPost, pi, rowAt, has, isJoined } from "./fabric.contract"
 use { totalsBefore } from "../chart/fabric.contract"
 use { n2 } from "../chart/draw.contract"
 
@@ -176,10 +176,7 @@ fn picotInk(at: Point, d: Point, u: number) -> Oval[] = [Point(x=0.32, y=0.26), 
 // === 段の始めと終わり ===
 
 // 立ち上がりを付ける目。編み始めの、最初に立っている目。続けて編む円と、引き抜き編みで始まる段には付けない
-fn riserOf(row: HookRow) -> HookStitch[]:
-  let posts = standingIn(row)
-  let first = row.direction == "右から左" ? posts.slice(0, 1) : posts.slice(-1)
-  row.ending == Ending.Spiral ? [] : first.filter(s => heightOf(s.symbol) > 0)
+fn riserOf(row: HookRow) -> HookStitch[] = row.ending == Ending.Spiral ? [] : firstIn(row).filter(s => heightOf(s.symbol) > 0)
 // 立ち上がりの鎖が、その目の代わりになるか
 fn replaces(row: HookRow, stitch: HookStitch) -> bool = stitch.symbol.gather == Gather.Plain && (row.counts == Counts.Always || row.counts == Counts.ByHeight && heightOf(stitch.symbol) > 1)
 fn riseInk(sheet: Plane, row: HookRow, below: HookRow, stitch: HookStitch) -> Oval[]:
@@ -193,8 +190,10 @@ fn besideX(sheet: Plane, row: HookRow, stitch: HookStitch) -> number:
   let away = sheet.isRound ? 0.72 / max(1, 2 * pi() * row.top) : 0.8
   let edge = halfSpread(sheet, stitch) + away
   stitch.x + (row.direction == "右から左" ? -1 * edge : edge)
-// 輪に閉じる引き抜き編み。段の切れ目の、編み始めの目の頭の高さに置く
-fn joinDot(sheet: Plane, row: HookRow) -> Oval[] = row.ending != Ending.Joined ? [] : standingIn(row).slice(0, 1).map(s => joinAt(sheet, s.x - halfSpread(sheet, s) - 0.72 / max(1, 2 * pi() * s.y), s.y - 0.02))
+// 段の編み始めの、最初に立っている目
+fn firstIn(row: HookRow) -> HookStitch[] = row.direction == "右から左" ? standingIn(row).slice(0, 1) : standingIn(row).slice(-1)
+// 輪に閉じる引き抜き編み。段の切れ目の、編み始めの目の頭の高さに置く。返して編む段では、反対側に来る
+fn joinDot(sheet: Plane, row: HookRow) -> Oval[] = !isJoined(row) ? [] : firstIn(row).map(s => joinAt(sheet, s.x + (row.direction == "右から左" ? -1 : 1) * (halfSpread(sheet, s) + 0.72 / max(1, 2 * pi() * s.y)), s.y - 0.02))
 fn joinAt(sheet: Plane, x: number, y: number) -> Oval = dot(pointAt(sheet, x, y), heading(pointAt(sheet, x, 0), pointAt(sheet, x, y)), sheet.unit)
 
 // === 1段 ===

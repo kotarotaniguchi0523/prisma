@@ -1,3 +1,4 @@
+use { showsWay } from "../crochet/print.contract"
 use { OverPlane } from "./frame.contract"
 use { Plane, Ghost, Point, inkParts } from "../chart/line.contract"
 use { Area } from "../chart/draw.contract"
@@ -236,7 +237,7 @@ component HookRowBubble(work: Crochet, sheet: Plane, spare: number, i: number, r
   derive notices = hookNoticesAt(work, i)
   derive start = sum(row.stitches.map(s => s.symbol.count))
   view:
-    Balloon(area=area, sheetWide=sheet.wide, sheetTall=sheet.tall, wide=440, spare=spare):
+    Balloon(area=area, sheetWide=sheet.wide, sheetTall=sheet.tall, wide=440, tall=110, spare=spare):
       text hookSentence(row, i) font-size=13
         color="ink"
         line-height=1.5
@@ -270,6 +271,13 @@ component HookRowBubble(work: Crochet, sheet: Plane, spare: number, i: number, r
               id="row-spiral",
               chosen=(row.ending == Ending.Spiral)
             )
+            IconKey(
+              name="返す",
+              say="ここから上を、毎段返して編む",
+              on=setEnding(row.ending == Ending.Returned ? Ending.Joined : Ending.Returned),
+              id="row-return",
+              chosen=(row.ending == Ending.Returned)
+            )
           if row.ending != Ending.Spiral:
             IconKey(
               name="立ち上がり",
@@ -288,7 +296,7 @@ component PrintedHookNumbers(work: Crochet, sheet: Plane):
     box position="absolute" left=sheet.wide top=0 width=40 height=sheet.tall:
       for row, i in work.rows key=row.id:
         if i > 0:
-          text `${i}${work.isRound ? "" : row.direction == "右から左" ? " ←" : " →"}` position="absolute"
+          text `${i}${!showsWay(work) ? "" : row.direction == "右から左" ? " ←" : " →"}` position="absolute"
             left=6
             top=sheet.centerY - (row.base + row.top) / 2 * sheet.unit - 8
             font-size=12

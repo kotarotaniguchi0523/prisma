@@ -1,3 +1,4 @@
+use { showsWay } from "../crochet/print.contract"
 use { Pen } from "../ui/pen.contract"
 use { Figure } from "../chart/figure.contract"
 use { Plane, Point, isOver, isTap, pointsIn } from "../chart/line.contract"
@@ -421,7 +422,7 @@ component HookNumber(work: Crochet, i: number, isPicked: bool, top: number, tall
         text (i == 0 ? "○" : `${i}`) font-size=12
           color=(wrong ? "alert" : "ink.quiet")
           font-variant-numeric="tabular-nums"
-        if !work.isRound && i > 0:
+        if showsWay(work) && i > 0:
           text (isBack ? "→" : "←") font-size=12 color="ink.quiet"
         if wrong:
           text "!" font-size=13 font-weight=700 color="alert"

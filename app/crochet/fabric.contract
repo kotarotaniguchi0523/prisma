@@ -14,8 +14,8 @@ type Loop = { x: number, y: number }
 // spread は、頭が何目もある記号と、渡した鎖と七宝の、端から端までの長さ。頭が1つなら 0
 type HookStitch = { id: number, symbol: HookSymbol, into: Into, feet: number[], x: number, y: number, spread: number }
 
-// Turned は往復編み、Joined は引き抜いて閉じる円、Spiral は続けて編む円
-enum Ending = Turned | Joined | Spiral
+// Turned は往復編み、Joined は引き抜いて閉じる円、Returned は閉じてから編み地を返す円、Spiral は続けて編む円
+enum Ending = Turned | Joined | Returned | Spiral
 // 立ち上がりの鎖を1目と数えるか。ByHeight は本と同じで、細編みだけを数えない
 enum Counts = ByHeight | Always | Never
 
@@ -70,9 +70,15 @@ fn crochetOf(isRound: bool, fold: number, rows: HookRow[], nextId: number) -> Cr
 fn roundOf(fold: number) -> Crochet = crochetOf(true, fold, [startedWith(plain(Base.Ring) with { count: 0 }, true)], 2)
 fn flatOf(chains: number) -> Crochet = crochetOf(false, 1, [startedWith(chain(chains), false)], 2)
 
-// 次に編む段。往復編みでは、表裏と進む向きが入れ替わる
+// 次に編む段。編み地を返した後では、表裏と進む向きが入れ替わる
 fn above(row: HookRow, id: number) -> HookRow = turnedIn(row) with { id: id, stitches: [], loops: [], base: row.top, top: row.top + 1, kinds: [], notices: [] }
-fn turnedIn(row: HookRow) -> HookRow = row.ending == Ending.Turned ? row with { side: row.side == "表段" ? "裏段" : "表段", direction: row.direction == "右から左" ? "左から右" : "右から左" } : row
+fn turnedIn(row: HookRow) -> HookRow = row.ending == Ending.Turned || row.ending == Ending.Returned ? row with { side: row.side == "表段" ? "裏段" : "表段", direction: row.direction == "右から左" ? "左から右" : "右から左" } : row
+// 円の図では、下で返した回数から、段ごとの表裏と向きを決め直す。平らな図は、返さない段がないので、そのまま
+fn refaced(work: Crochet) -> Crochet:
+  let turns = totalsBefore(work.rows.map(r => r.ending == Ending.Returned ? 1 : 0))
+  !work.isRound ? work : work with { rows: work.rows.map((r, i) => r with { side: (turns.at(i) ?? 0) % 2 == 0 ? "表段" : "裏段", direction: (turns.at(i) ?? 0) % 2 == 0 ? "右から左" : "左から右" }) }
+// 引き抜いて輪に閉じる段か
+fn isJoined(row: HookRow) -> bool = row.ending == Ending.Joined || row.ending == Ending.Returned
 
 // === 位置 ===
 

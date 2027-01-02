@@ -162,7 +162,7 @@ const crochet = {
   title: 'かぎ針の編集画面',
   draw: ({ keys }) => desk(`<circle cx="224" cy="172" r="106" fill="${color.paper}" stroke="${color.line}"/>` + rounds(224, 172) + mid(224, 177, '○', { size: 14 }) + badge(300, 240, 4)
     + `<circle cx="224" cy="172" r="88" fill="none" stroke="${color.accent}" stroke-opacity="0.16" stroke-width="20"/>` + mid(352, 90, '3', { size: 10, fill: color.accent }) + mid(352, 118, '2', { size: 10, fill: color.quiet }) + mid(352, 146, '1', { size: 10, fill: color.quiet }) + badge(368, 86, 6)
-    + keys.pad(196, 52, [key('下へ'), key('上へ'), '|', key('段を足す'), key('段を消す'), key('らせん'), key('立ち上がり'), '|', key('閉じる')]) + badge(196, 52, 7)
+    + keys.pad(196, 52, [key('下へ'), key('上へ'), '|', key('段を足す'), key('段を消す'), key('らせん'), key('返す'), key('立ち上がり'), '|', key('閉じる')]) + badge(196, 52, 7)
     + hookTop(keys) + hookDock(keys)),
   parts: [chartPart, ['3', '台。囲む、消す、よく使う記号、記号の全部', ['記号を選ぶ', '囲むを選ぶ', '消しゴムを選ぶ', '糸を選ぶ', '下書きを選ぶ']],
     ['4', '編み図。ペンで', ['目の頭をなぞる', '目を囲む', '目をこする', '線を描く']], ['5', '1周に入る同じ模様の数（円だけ）', ['模様の数を選ぶ']], ['6', '段の番号', ['段に触れる']],
