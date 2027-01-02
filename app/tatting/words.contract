@@ -1,7 +1,7 @@
 use { Point } from "../chart/line.contract"
 use { distinct } from "../chart/fabric.contract"
 use { LaceMark } from "./draw.contract"
-use { Lap, Part, Trim, TrimKind, isMock, Tatting, lapAt, lapOf, partsOf, Link, isSplit, turnOf, isRooted, lastPlace, beadsIn, isShuttled, partOf } from "./lace.contract"
+use { Lap, Part, Trim, TrimKind, isMock, Tatting, lapAt, lapOf, partsOf, Link, isSplit, turnOf, isRooted, lastPlace, beadsIn, isShuttled, partOf, wayRound } from "./lace.contract"
 use { LacePlan } from "./preview.contract"
 use { landings } from "./touch.contract"
 
@@ -42,29 +42,29 @@ fn onSecond(work: Tatting, lap: Lap, part: Part) -> bool = !isMock(work, part) &
 // === ビーズの用意 ===
 
 // 始める前に糸へ通しておくビーズの数。ピコのビーズは目を作る糸に、芯のビーズは芯の糸に通しておく。
-// main は、リングの糸でチェインの芯になるシャトル、other は、チェインの目を作る糸玉かシャトル2。先のピコへつなぐ所のビーズは、つなぐ時に通す
-type Beads = { main: number, other: number }
-fn beadsToString(work: Tatting) -> Beads:
-  let each = work.laps.map(l => l.parts.map(p => strungFor(work, l, p)).flat()).flat()
-  Beads(main=sum(each.map(b => b.isOther ? 0 : b.count)), other=sum(each.map(b => b.isOther ? b.count : 0)))
+// isOther は、チェインの目を作る糸玉かシャトル2。そうでなければ、リングの糸でチェインの芯になるシャトル。先のピコへつなぐ所のビーズは、つなぐ時に通す
 type Strung = { count: number, isOther: bool }
 fn strungFor(work: Tatting, lap: Lap, part: Part) -> Strung[]:
   let isSecond = onSecond(work, lap, part)
   let isChain = !part.isRing || isMock(work, part)
   let turn = turnOf(part)
   part.trims.map((t, i) => Strung(count=beadsIn(t) < 1 ? 0 : beadsIn(t) * loosePlaces(work, lap, part, i + 1), isOther=(t.kind != TrimKind.Bead && (isChain || turn > 0 && i >= turn)) != isSecond))
-// place を、ふつうのピコとして作る模様の数。最初の模様や、平らな図の端の模様では、まだ相手がない
+// place を、ふつうのピコとして作る模様の数。作る時にまだ相手のない、最初の模様や、平らな図の端の模様の分
 fn loosePlaces(work: Tatting, lap: Lap, part: Part, place: number) -> number:
-  let joined = work.links.filter(l => l.part == part.id && l.place == place).map(l => landings(work, l, range(lap.fold)).filter(t => !t.isEmpty()).length - turnedJoins(work, l))
-  lap.fold - sum(joined.concat(work.links.filter(l => l.to == part.id && l.toPlace == place).map(l => turnedJoins(work, l))))
-// 1周して最初の模様に戻るつなぎの数。先の方が後にできるので、もとと先が入れ替わる
-fn turnedJoins(work: Tatting, link: Link) -> number:
-  let fold = lapAt(work, lapOf(work, link.part)).fold
-  lapOf(work, link.part) != lapOf(work, link.to) ? 0 : range(fold).filter(c => (work.isRound ? ((link.turn + c) % fold + fold) % fold : link.turn + c) > c && (work.isRound || link.turn + c < fold)).length
+  let way = wayRound(work, lap) < 0 ? -1 : 1
+  let from = work.links.filter(l => l.part == part.id && l.place == place)
+  let isNear = lap.parts.map(p => p.id)
+  let steps = from.filter(l => isNear.includes(l.to)).map(l => l.turn * way).concat(work.links.filter(l => l.to == part.id && l.toPlace == place && isNear.includes(l.part) && l.turn % lap.fold != 0).map(l => -1 * l.turn * way))
+  let across = from.filter(l => !isNear.includes(l.to)).map(l => landings(work, l, range(lap.fold)))
+  range(lap.fold).filter(n => !steps.some(s => hasEarlier(work, lap.fold, n, n + s)) && !across.some(l => !(l.at(n) ?? []).isEmpty())).length
+// 作る順に数えて n 番目の模様から見て、to 番目の模様が、先にできているか。円では、1周して数える
+fn hasEarlier(work: Tatting, fold: number, n: number, to: number) -> bool = work.isRound ? (to % fold + fold) % fold <= n : to >= 0 && to <= n
 fn beadSentence(work: Tatting) -> string[]:
-  let beads = beadsToString(work)
+  let strung = work.laps.map(l => l.parts.map(p => strungFor(work, l, p)).flat()).flat()
+  let main = sum(strung.map(s => s.isOther ? 0 : s.count))
+  let other = sum(strung.map(s => s.isOther ? s.count : 0))
   let hasSecond = work.laps.some(l => l.parts.some(p => isSplit(p) || p.trims.some(t => t.kind == TrimKind.Josephine) || onSecond(work, l, p)))
-  let words = [beads.main > 0 ? `シャトルに${beads.main}個` : "", beads.other > 0 ? `${hasSecond ? "シャトル2" : "糸玉"}に${beads.other}個` : ""].filter(w => w != "")
+  let words = [main > 0 ? `シャトルに${main}個` : "", other > 0 ? `${hasSecond ? "シャトル2" : "糸玉"}に${other}個` : ""].filter(w => w != "")
   words.isEmpty() ? [] : [`始める前に、ビーズを${words.join("、")}通す。`]
 
 // 前のチェインから、ずっと同じ面で作るリングは、裏返さずに、もう1本のシャトルで作る
@@ -85,8 +85,9 @@ fn trimsUsed(work: Tatting) -> TrimKind[] = trimKinds().filter(k => partsOf(work
 // 凡例の言葉。ジョセフィンノットは、表目の回数も書く
 fn legendOf(work: Tatting, kind: TrimKind) -> string = kind != TrimKind.Josephine ? trimName(kind) : `${trimName(kind)}（表目${distinct(partsOf(work).map(p => p.trims.filter(t => t.kind == kind).map(t => t.count)).flat()).join("、")}回）`
 // ピコのほかに、図に出てくる印
-fn marksUsed(work: Tatting) -> LaceMark[] = joinsUsed(distinct(work.links.map(l => partOf(work, l.part).some(p => isShuttled(p, l.place)) ? 1 : 0))).concat(partsOf(work).some(p => isSplit(p)) ? [LaceMark.Turned] : []).concat(partsOf(work).isEmpty() ? [] : [LaceMark.Begun])
-fn joinsUsed(kinds: number[]) -> LaceMark[] = (kinds.includes(0) ? [LaceMark.Joined] : []).concat(kinds.includes(1) ? [LaceMark.Shuttled] : [])
+fn marksUsed(work: Tatting) -> LaceMark[]:
+  let byShuttle = work.links.map(l => partOf(work, l.part).some(p => isShuttled(p, l.place)))
+  (byShuttle.includes(false) ? [LaceMark.Joined] : []).concat(byShuttle.includes(true) ? [LaceMark.Shuttled] : []).concat(partsOf(work).some(p => isSplit(p)) ? [LaceMark.Turned] : []).concat(partsOf(work).isEmpty() ? [] : [LaceMark.Begun])
 fn markName(mark: LaceMark) -> string = match mark { case Joined => "つなぐ所", case Shuttled => "シャトルつなぎ", case Turned => "シャトルを替える所", case Begun => "作り始め" }
 
 // === 注意 ===

@@ -321,3 +321,7 @@ fn fiveBeads() -> Tatting = readSample("tatting\tround\t4\t\nlap 4\nring 0,4 0,1
 assert range(5).map(n => planName(planFor(fiveBeads(), [p(n * 0.56 - 1.12, 11)]))) == ["size 1 1", "size 1 1", "size 1 1", "size 1 1", "size 1 1"]
 // スプリットリングの先でつないだ所も、シャトルつなぎ
 assert marksUsed(readSample("tatting\tflat\t1\t\nlap 1\nring 0,0 0,7 0,0 4.6 9,9 n f 1\nring 0,8 0,15 0,15 4.6 9,9 t f 1\nlink 2 1 1 1 0")) == [LaceMark.Shuttled, LaceMark.Turned, LaceMark.Begun]
+// 1つのピコから2本つないでも、引くのは1回だけ
+assert beadSentence(retouched(trimmedFlower() with { links: trimmedFlower().links.concat([Link(part=1, place=1, to=2, toPlace=1, turn=-1)]) }, 1, 1, TrimKind.Bead)) == ["始める前に、ビーズをシャトルに16個、糸玉に3個通す。"]
+// 右回りに作る周でも、相手がまだないのは、最初の花びらだけ
+assert beadSentence(readSample("tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 4,4,4 n1n2 f 1\nchain 0,4 3,3 4,0 0 5 - b 1\nlink 1 1 1 2 1")) == ["始める前に、ビーズをシャトルに7個通す。"]
