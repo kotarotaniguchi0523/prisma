@@ -107,10 +107,26 @@ component LaceBubble(work: Tatting, sheet: Plane, spare: number, choice: LaceCho
             for count, i in part.counts key=i:
               if i > 0 && i == turnOf(part):
                 Divider()
-              RunKey(chosen=choice.trim == 0 && i == choice.run, say=countWords(count), count=countText(count), on=pickRun(i), id=`run-${i}`)
+              RunKey(
+                chosen=choice.trim == 0 && i == choice.run,
+                say=countWords(count),
+                count=countText(count),
+                on=pickRun(i),
+                id=`run-${i}`
+              )
               for trim in part.trims.slice(i, i + 1).filter(t => t.count > 0) key=0:
-                RunKey(chosen=choice.trim == i + 1, say=trimWords(trim, false), count=`${trim.count}`, on=pickTrim(i + 1), id=`trim-${i + 1}`):
-                  TrimGlyph(kind=(trim.kind == TrimKind.Josephine ? trim.kind : TrimKind.Bead), wide=26, tall=24)
+                RunKey(
+                  chosen=choice.trim == i + 1,
+                  say=trimWords(trim, false),
+                  count=`${trim.count}`,
+                  on=pickTrim(i + 1),
+                  id=`trim-${i + 1}`
+                ):
+                  TrimGlyph(
+                    kind=(trim.kind == TrimKind.Josephine ? trim.kind : TrimKind.Bead),
+                    wide=26,
+                    tall=24
+                  )
           if choice.trim > 0:
             Stepper(
               label="数",

@@ -1,11 +1,11 @@
 use { Point, Ghost, Plane, pi } from "../chart/line.contract"
 use { Knot, knotsOf, laceBodies, partNear, partsWithin, OnLine, landings, placedOf, onLine } from "./touch.contract"
-use { counted, drawnFrom, linkOf, linkedAll, reordered, slidParts, withDrawing, withTrim, withoutParts, withoutTrim, swappedKind, facing, homed, linkFrom, withFold, dyedPart, bent, Grip, splitToggled, drawnOn, groundOver, passedTip } from "./edit.contract"
-use { TrimKind, Tatting, isClosed, lapAt, partOf, partsOf, tattingOf, tipOf, pitchOf, Link, foldIn, wayRound, isSplit, trimOf } from "./lace.contract"
+use { counted, drawnFrom, linkOf, linkedAll, reordered, slidParts, withDrawing, withTrim, withoutParts, withoutTrim, swappedKind, facing, homed, linkFrom, withFold, dyedPart, bent, Grip, splitToggled, drawnOn, groundOver, passedTip, mockToggled, retouched, trimCounted, trimAt } from "./edit.contract"
+use { TrimKind, Tatting, isClosed, lapAt, partOf, partsOf, tattingOf, tipOf, pitchOf, Link, foldIn, wayRound, isSplit, trimOf, Trim, ending, mockLink } from "./lace.contract"
 use { LacePlan, Reach, lacePlanOf, withTrimOn, tracedRubbed, Rubbed } from "./preview.contract"
 use { laceSheetOf, onPaper, laceInk } from "./draw.contract"
 use { laceIn, laceText } from "./saved.contract"
-use { laceNotices, laceSentences } from "./words.contract"
+use { laceNotices, laceSentences, beadSentence, lapSentences } from "./words.contract"
 
 // 設計の実例（domain/tatting/drawing-samples.examples.sou）と同じことが、アプリの計算でも起きるかを確かめる
 
@@ -277,3 +277,39 @@ assert tracedRubbed(reachOfLace(ringOnChain()), [p(-5, 9), p(0, 12), p(5, 14)]) 
 assert tracedRubbed(reachOfLace(ringOnChain()), [p(-0.3, 5.7), p(6, 7.5), p(12.5, 5.7)]) == [Rubbed.Whole([2])]
 // 長いチェインは、線の点の間が空いている。その間のすぐそばだけをなぞっても、見つける
 assert range(12).every(n => !tracedRubbed(reachOfLace(longChain()), [p(0.95, n * 0.5), p(0.95, n * 0.5 + 0.8)]).isEmpty())
+
+// === ビーズ、ジョセフィンノット、モックリング ===
+
+fn trimmedFlower() -> Tatting = withTrim(retouched(retouched(retouched(retouched(sampleFlower(), 1, 2, TrimKind.Bead), 1, 2, TrimKind.Bead), 1, 3, TrimKind.Bead), 2, 1, TrimKind.Bead), 1, 1, 0.5, trimOf(TrimKind.Bead))
+// 触れるたびに1つ増え、長さを替えても残る。線に触れれば、芯に付く
+assert partsOf(trimmedFlower()).map(q => q.trims.map(t => t.count)) == [[0, 1, 2, 1], [1]]
+assert trimAt(retouched(trimmedFlower(), 1, 3, TrimKind.Small), 1, 3) == Trim(kind=TrimKind.Small, count=2)
+// 芯のビーズを足すと、後ろのピコのつなぎも付いてくる
+assert trimmedFlower().links == [Link(part=1, place=1, to=1, toPlace=4, turn=-1)]
+// 通しておくビーズは、模様の数だけ。リングの分はシャトルに、チェインのピコの分は糸玉に。つなぐ所のビーズは、つなぐ時に通す
+assert beadSentence(trimmedFlower()) == ["始める前に、ビーズをシャトルに16個、糸玉に4個通す。"]
+assert beadSentence(retouched(trimmedFlower(), 1, 1, TrimKind.Bead)) == beadSentence(trimmedFlower())
+assert beadSentence(sampleFlower()) == []
+assert lapSentences(retouched(trimmedFlower(), 1, 1, TrimKind.Bead), 0).slice(1, 2) == ["リング：4目、ビーズ1個を通してつなぐ、3目、ビーズ1個、2目、ビーズ2個の長いピコ、5目、ビーズ1個のピコ、4目。裏返す。"]
+// ジョセフィンノットに替えると、そこのつなぎは消える。つなぐ先にもならない
+fn knotted() -> Tatting = retouched(sampleFlower(), 1, 1, TrimKind.Josephine)
+assert knotted().links == []
+assert knotsOf(knotted()).filter(k => k.part == 1 && k.copy == 0).map(k => k.place) == [0, 2, 3]
+assert lapSentences(knotted(), 0).slice(1, 2) == ["リング：4目、ジョセフィンノット（表目10回）、5目、長いピコ、5目、ピコ、4目。裏返す。"]
+assert trimAt(trimCounted(knotted(), 1, 1, 0), 1, 1) == Trim(kind=TrimKind.Josephine, count=1)
+assert laceText(readSample(laceText(trimmedFlower(), "")), "") == laceText(trimmedFlower(), "")
+assert laceText(readSample(laceText(knotted(), "")), "") == laceText(knotted(), "")
+// モックリングは、終わりを始めにつないだリング。もう一度で戻る。スプリットリングにすると、つなぎは消える
+assert mockToggled(sampleFlower(), 1).links.at(-1) == some(mockLink(1))
+assert mockToggled(mockToggled(sampleFlower(), 1), 1) == sampleFlower()
+assert splitToggled(mockToggled(sampleFlower(), 1), 1).links == splitToggled(sampleFlower(), 1).links
+assert lapSentences(mockToggled(oneRing(), 1), 0) == ["モックリング：？目、始めにシャトルつなぎ。"]
+assert laceNotices(mockToggled(sampleFlower(), 1)) == []
+// チェイン、リング、チェインと続けて、始めのチェインの根元に戻ると、そこで閉じる
+fn mockWithRing() -> Tatting = drew(readSample("tatting\tflat\t1\t\nlap 1\nchain 0,0 2,4 4,4 0 9 - f 1\nring 4,4 4,10 4,4 3 9 - f 1"), bowFrom(p(4, 4), p(0, 0), -2))
+assert mockWithRing().links == [Link(part=3, place=ending(), to=1, toPlace=0, turn=0)]
+assert laceSentences(mockWithRing()).slice(-1) == ["チェイン：9目、シャトルつなぎ。"]
+// オニオンリング。同じ根元から外に描いたリングが、内のリングのピコに触れてつながる
+fn onion() -> Tatting = drew(readSample("tatting\tflat\t1\t\nlap 1\nring 0,0 0,7 0,0 4.6 9,9 n f 1"), dropAt(0, 0).map(q => p(q.x * 1.9, q.y * 1.18)))
+assert partsOf(onion()).map(q => q.start) == [p(0, 0), p(0, 0)]
+assert onion().links.map(l => [l.part, l.to, l.toPlace]) == [[2, 1, 1]]

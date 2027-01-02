@@ -29,7 +29,7 @@ fn partSentence(work: Tatting, lap: Lap, part: Part) -> string:
 fn backward(words: string[]) -> string[] = sortBy(words, (w, i) => -1 * i)
 fn sideWords(runs: string[], trims: string[]) -> string = runs.map((r, i) => i == 0 ? r : `${trims.at(i - 1) ?? ""}、${r}`).join("、")
 fn trimWords(trim: Trim, isJoined: bool) -> string:
-  let beads = trim.count > 0 ? `ビーズ${trim.count}つ` : ""
+  let beads = trim.count > 0 ? `ビーズ${trim.count}個` : ""
   match trim.kind {
     case Bead => beads,
     case Josephine => knotWords(trim.count),
@@ -55,7 +55,7 @@ fn beadsOf(work: Tatting, lap: Lap, part: Part) -> Beads[]:
 fn beadSentence(work: Tatting) -> string[]:
   let beads = beadsToString(work)
   let hasSecond = work.laps.some(l => l.parts.some(p => isSplit(p) || p.trims.some(t => t.kind == TrimKind.Josephine) || onSecond(work, l, p)))
-  let words = [beads.main > 0 ? `シャトルに${beads.main}つ` : "", beads.other > 0 ? `${hasSecond ? "シャトル2" : "糸玉"}に${beads.other}つ` : ""].filter(w => w != "")
+  let words = [beads.main > 0 ? `シャトルに${beads.main}個` : "", beads.other > 0 ? `${hasSecond ? "シャトル2" : "糸玉"}に${beads.other}個` : ""].filter(w => w != "")
   words.isEmpty() ? [] : [`始める前に、ビーズを${words.join("、")}通す。`]
 
 // 前のチェインから、ずっと同じ面で作るリングは、裏返さずに、もう1本のシャトルで作る

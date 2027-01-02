@@ -498,6 +498,66 @@ test "大きいドイリーを、丸ごと囲んで動かし、真ん中をぐ�
   clock +600
   expect enabled "undo"
 
+test "ビーズを持って線やピコに触れると付き、もう一度触れると増え、数も選べる":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\t花\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ntatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 18 - f 1"
+  clock +300
+  tap "picot-ビーズ"
+  emit "pen" traced with "308,96.2"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 9,9 b1 f 1"
+  emit "pen" traced with "308,96.2"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 9,9 b2 f 1"
+  tap "picot-ピコ"
+  emit "pen" traced with "308,96.2"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 9,9 n2 f 1"
+  emit "pen" tracing with "344.6,150.2"
+  clock +500
+  emit "pen" traced with "344.6,150.2"
+  tap "trim-1"
+  tap "trim-count-more"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 9,9 n3 f 1"
+  tap "run-0"
+  tap "count-more"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 10,9 n3 f 1"
+
+test "ジョセフィンノットは、表目10回で付き、消しゴムで触れると消える":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\t花\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ntatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 18 - f 1"
+  clock +300
+  tap "picot-ジョセフィンノット"
+  emit "pen" traced with "308,96.2"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 9,9 j10 f 1"
+  tap "tool-rub"
+  emit "pen" traced with "308,86.6"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 18 - f 1"
+
+test "選んだリングを、モックリングにして、戻す":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\t花\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ntatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 4,5,5,4 nln f 1"
+  clock +300
+  emit "pen" tracing with "344.6,150.2"
+  clock +500
+  emit "pen" traced with "344.6,150.2"
+  tap "lace-mock"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 4,5,5,4 nln f 1\nlink 1 1000 1 0 0"
+  tap "lace-mock"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 4,5,5,4 nln f 1"
+
 test "ドイリーを、始めから書き出しまで描き切る":
   at "/new"
   answer call "sharePaper" with true
