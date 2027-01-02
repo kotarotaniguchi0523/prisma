@@ -6,7 +6,7 @@ use { Lap, Link, Part, Trim, TrimKind, trimOf, retrimmed, isPicot, isMock, mockL
 
 // === 引いた線を、リングかチェインにする ===
 
-fn partFrom(isRing: bool, start: Point, middle: Point, end: Point, wide: number) -> Part = Part(id=0, isRing=isRing, isMiddle=false, start=start, middle=middle, end=end, wide=wide, counts=[0], trims=[], isBack=false, yarn=1, laterYarn=1, seats=[], labels=[], trail=[], walked=[])
+fn partFrom(isRing: bool, start: Point, middle: Point, end: Point, wide: number) -> Part = Part(id=0, isRing=isRing, isMiddle=false, start=start, middle=middle, end=end, wide=wide, counts=[0], trims=[], isBack=false, yarn=1, laterYarn=1, heart=false, seats=[], labels=[], trail=[], walked=[])
 fn lengthOf(points: Point[]) -> number = sum(points.map((p, i) => i == 0 ? 0 : apart(p, points.at(i - 1) ?? p)))
 // 囲んだ広さ。反時計回りなら正
 fn areaOf(points: Point[]) -> number = sum(points.map((p, i) => turnedArea(points.at(i - 1) ?? p, p))) / 2
@@ -169,7 +169,7 @@ fn unlinked(work: Tatting, i: number) -> Tatting = work with { links: work.links
 
 fn replaced(work: Tatting, part: Part) -> Tatting = work with { laps: work.laps.map(l => l with { parts: l.parts.map(p => p.id == part.id ? seated(part) : p) }) }
 fn spliced(numbers: number[], at: number, count: number, new: number[]) -> number[] = numbers.slice(0, at).concat(new).concat(numbers.slice(at + count))
-fn pickedPart(part: Part, run: number, share: number, trim: Trim) -> Part = part with { counts: spliced(part.counts, run, 1, splitCount(part.counts.at(run) ?? 0, share)), trims: part.trims.slice(0, run).concat([trim]).concat(part.trims.slice(run)) }
+fn pickedPart(part: Part, run: number, share: number, trim: Trim) -> Part = part with { heart: part.heart && trim.kind != TrimKind.Turn, counts: spliced(part.counts, run, 1, splitCount(part.counts.at(run) ?? 0, share)), trims: part.trims.slice(0, run).concat([trim]).concat(part.trims.slice(run)) }
 // 区間 run の、share の所にピコを付ける。目数は、その割合で分ける。決めていない所は、分けても決めないまま
 fn withTrim(work: Tatting, id: number, run: number, share: number, trim: Trim) -> Tatting = match partOf(work, id).at(0) {
   case some(part) => reseated(replaced(work, pickedPart(part, run, share, trim)), Reseat(part=id, after=run, to=id, by=1)),
@@ -233,13 +233,13 @@ fn otherKind(part: Part) -> Part:
   let long = apart(part.start, part.middle)
   let d = heading(part.start, part.middle)
   let half = max(2, (part.wide < 0 ? -1 * part.wide : part.wide) / 2)
-  part.isRing ? part with { isRing: false, wide: 0, end: Point(x=part.start.x + d.y * half * 2, y=part.start.y - d.x * half * 2), middle: Point(x=part.middle.x + d.y * half, y=part.middle.y - d.x * half) } : part with { isRing: true, end: part.start, middle: part.middle, wide: max(1.5, long) * 0.7 }
+  part.isRing ? part with { isRing: false, heart: false, wide: 0, end: Point(x=part.start.x + d.y * half * 2, y=part.start.y - d.x * half * 2), middle: Point(x=part.middle.x + d.y * half, y=part.middle.y - d.x * half) } : part with { isRing: true, end: part.start, middle: part.middle, wide: max(1.5, long) * 0.7 }
 
 // === スプリットリング ===
 
 // リングの先で、前半と後半に分ける。先にピコがあれば、そのピコの代わりに分ける
 fn splitRing(work: Tatting, part: Part) -> Tatting = splitOpen(withoutLinksAt(work, part.id, ending()), part)
-fn splitOpen(work: Tatting, part: Part) -> Tatting = tipPlace(part) > 0 ? replaced(work, part with { trims: part.trims.map((t, i) => i + 1 == tipPlace(part) ? trimOf(TrimKind.Turn) : t) }) : withTrim(work, part.id, runAtTip(part), shareAtTip(part), trimOf(TrimKind.Turn))
+fn splitOpen(work: Tatting, part: Part) -> Tatting = tipPlace(part) > 0 ? replaced(work, part with { heart: false, trims: part.trims.map((t, i) => i + 1 == tipPlace(part) ? trimOf(TrimKind.Turn) : t) }) : withTrim(work, part.id, runAtTip(part), shareAtTip(part), trimOf(TrimKind.Turn))
 fn pastTip(part: Part) -> Reseat = Reseat(part=part.id, after=runAtTip(part), to=part.id, by=tipPlace(part) > 0 ? 0 : 1)
 fn runAtTip(part: Part) -> number = part.seats.slice(1, -1).filter(s => s.far < 0.5).length
 fn shareAtTip(part: Part) -> number:
@@ -253,6 +253,12 @@ fn unsplitRing(work: Tatting, part: Part) -> Tatting = withoutTrim(work, part.id
 fn unsplit(part: Part) -> Part = isSplit(part) ? unpicked(part, turnOf(part)) : part
 fn splitToggled(work: Tatting, id: number) -> Tatting = match partOf(work, id).filter(p => p.isRing && !p.isMiddle).at(0) {
   case some(part) => isSplit(part) ? unsplitRing(work, part) : splitRing(work, part),
+  case none => work,
+}
+
+// 輪の中のビーズ。もう1度触れると外れる
+fn heartToggled(work: Tatting, id: number) -> Tatting = match partOf(work, id).filter(p => isRooted(p)).at(0) {
+  case some(part) => replaced(work, part with { heart: !part.heart }),
   case none => work,
 }
 

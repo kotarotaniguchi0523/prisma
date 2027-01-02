@@ -1,17 +1,19 @@
+use { trimAt } from "./edit.contract"
 use { Point } from "../chart/line.contract"
 use { distinct } from "../chart/fabric.contract"
 use { LaceMark } from "./draw.contract"
-use { Lap, Part, Trim, TrimKind, isMock, Tatting, lapAt, lapOf, partsOf, Link, isSplit, turnOf, isRooted, lastPlace, beadsIn, isShuttled, partOf, wayRound } from "./lace.contract"
+use { Lap, Part, Trim, TrimKind, isMock, Tatting, lapAt, lapOf, partsOf, Link, isSplit, turnOf, isRooted, lastPlace, beadsIn, isShuttled, partOf, wayRound, retrimmed } from "./lace.contract"
 use { LacePlan } from "./preview.contract"
 use { landings } from "./touch.contract"
 
 // タティングの言葉。読み上げ、書き出す文章、注意に使う
 
-fn trimName(kind: TrimKind) -> string = match kind { case Small => "つなぐピコ", case Normal => "ピコ", case Long => "長いピコ", case Bead => "ビーズ", case Josephine => "ジョセフィンノット", case Turn => "シャトルを替える所" }
+fn trimName(kind: TrimKind) -> string = match kind { case Small => "つなぐピコ", case Normal => "ピコ", case Long => "長いピコ", case Double => "ダブルピコ", case Triple => "トリプルピコ", case Bead => "ビーズ", case Josephine => "ジョセフィンノット", case Turn => "シャトルを替える所" }
 fn kindName(part: Part) -> string = isSplit(part) ? "スプリットリング" : part.isRing ? "リング" : "チェイン"
 // 決めていない所は「？」
 fn countText(count: number) -> string = count > 0 ? `${count}` : "？"
 fn countWords(count: number) -> string = `${countText(count)}目`
+// 持ち替える物。二重と三重のピコは、長いピコに重ねて触れると替わるので、ここにはない
 fn trimKinds() -> TrimKind[] = [TrimKind.Normal, TrimKind.Small, TrimKind.Long, TrimKind.Bead, TrimKind.Josephine]
 // 「リング：4目、ピコ、5目」。つなぐ所は、ピコの代わりに「つなぐ」と書く。
 // スプリットリングの後半は、根元からもう1度作るので、線を回る向きと逆に読む
@@ -25,7 +27,7 @@ fn partSentence(work: Tatting, lap: Lap, part: Part) -> string:
   let runs = part.counts.map(c => countWords(c))
   let trims = part.trims.map((t, i) => trimWords(t, joined.includes(i + 1)))
   let later = turn == 0 ? "" : `、シャトル${isSecond ? 1 : 2}で${sideWords(backward(runs.slice(turn)), backward(trims.slice(turn)))}`
-  `${isSecond ? "シャトル2で、" : ""}${isMock(work, part) ? "モックリング" : kindName(part)}：${head}${sideWords(turn == 0 ? runs : runs.slice(0, turn), trims)}${later}${tail}`
+  `${isSecond ? "シャトル2で、" : ""}${isMock(work, part) ? "モックリング" : kindName(part)}：${head}${sideWords(turn == 0 ? runs : runs.slice(0, turn), trims)}${later}${tail}${part.heart ? "、真ん中にビーズ1個" : ""}`
 fn backward(words: string[]) -> string[] = sortBy(words, (w, i) => -1 * i)
 fn sideWords(runs: string[], trims: string[]) -> string = runs.map((r, i) => i == 0 ? r : `${trims.at(i - 1) ?? ""}、${r}`).join("、")
 fn trimWords(trim: Trim, isJoined: bool) -> string:
@@ -41,14 +43,14 @@ fn onSecond(work: Tatting, lap: Lap, part: Part) -> bool = !isMock(work, part) &
 
 // === ビーズの用意 ===
 
-// 始める前に糸へ通しておくビーズの数。ピコのビーズは目を作る糸に、芯のビーズは芯の糸に通しておく。
+// 始める前に糸へ通しておくビーズの数。ピコのビーズは目を作る糸に、芯のビーズと、リングの真ん中のビーズは、芯の糸に通しておく。
 // isOther は、チェインの目を作る糸玉かシャトル2。そうでなければ、リングの糸でチェインの芯になるシャトル。先のピコへつなぐ所のビーズは、つなぐ時に通す
 type Strung = { count: number, isOther: bool }
 fn strungFor(work: Tatting, lap: Lap, part: Part) -> Strung[]:
   let isSecond = onSecond(work, lap, part)
   let isChain = !part.isRing || isMock(work, part)
   let turn = turnOf(part)
-  part.trims.map((t, i) => Strung(count=beadsIn(t) < 1 ? 0 : beadsIn(t) * loosePlaces(work, lap, part, i + 1), isOther=(t.kind != TrimKind.Bead && (isChain || turn > 0 && i >= turn)) != isSecond))
+  part.trims.map((t, i) => Strung(count=beadsIn(t) < 1 ? 0 : beadsIn(t) * loosePlaces(work, lap, part, i + 1), isOther=(t.kind != TrimKind.Bead && (isChain || turn > 0 && i >= turn)) != isSecond)).concat(part.heart ? [Strung(count=lap.fold, isOther=isSecond)] : [])
 // place を、ふつうのピコとして作る模様の数。作る時にまだ相手のない、最初の模様や、平らな図の端の模様の分
 fn loosePlaces(work: Tatting, lap: Lap, part: Part, place: number) -> number:
   let way = wayRound(work, lap) < 0 ? -1 : 1
@@ -81,7 +83,7 @@ fn lapSentences(work: Tatting, i: number) -> string[]:
 fn laceSentences(work: Tatting) -> string[] = beadSentence(work).concat(range(work.laps.length).map(i => lapSentences(work, i)).flat())
 
 // 図に出てくる、線に付ける物。先へつないだピコは、輪を描かない。凡例に使う
-fn trimsUsed(work: Tatting) -> TrimKind[] = trimKinds().filter(k => partsOf(work).some(p => p.trims.some((t, i) => k == TrimKind.Bead && t.kind != TrimKind.Josephine && t.count > 0 || t.kind == k && !work.links.some(l => l.part == p.id && l.place == i + 1))))
+fn trimsUsed(work: Tatting) -> TrimKind[] = trimKinds().concat([TrimKind.Double, TrimKind.Triple]).filter(k => partsOf(work).some(p => k == TrimKind.Bead && p.heart || p.trims.some((t, i) => k == TrimKind.Bead && t.kind != TrimKind.Josephine && t.count > 0 || t.kind == k && !work.links.some(l => l.part == p.id && l.place == i + 1))))
 // 凡例の言葉。ジョセフィンノットは、表目の回数も書く
 fn legendOf(work: Tatting, kind: TrimKind) -> string = kind != TrimKind.Josephine ? trimName(kind) : `${trimName(kind)}（表目${distinct(partsOf(work).map(p => p.trims.filter(t => t.kind == kind).map(t => t.count)).flat()).join("、")}回）`
 // ピコのほかに、図に出てくる印
@@ -113,9 +115,10 @@ fn isLonely(isRound: bool, found: Point[][]) -> bool = isRound ? found.some(t =>
 fn laceNoticeWords(notice: LaceNotice) -> string = match notice { case Unmet => "つなぐ相手のない模様があります。", case Forgotten => "つなぐピコが、どこにもつながっていません。" }
 fn undecided(work: Tatting) -> number = sum(partsOf(work).map(p => p.counts.filter(c => c <= 0).length))
 
-fn lacePlanWords(plan: LacePlan, kind: TrimKind) -> string = match plan {
+fn lacePlanWords(work: Tatting, plan: LacePlan, kind: TrimKind) -> string = match plan {
   case AddTrim(on, near) => near.isEmpty() ? trimName(kind) : "つなぐ",
-  case TouchTrim(part, place) => trimName(kind),
+  case TouchTrim(part, place) => trimName(kind == TrimKind.Long ? retrimmed(trimAt(work, part, place), kind).kind : kind),
+  case TouchHeart(part) => "真ん中のビーズ",
   case Join(link) => "つなぐ",
   case Unjoined => "模様の数が違うので、ここはつなげない",
   case Draw(drawing) => kindName(drawing.part),

@@ -692,3 +692,26 @@ test "ドイリーを、始めから書き出しまで描き切る":
   tap "done"
   clock +5000
   expect sent sharePaper times == 1
+
+test "ビーズを持ってリングの中に触れると、真ん中にビーズが入り、消しゴムで外れる":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\t花\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ntatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 18 - f 1"
+  clock +300
+  tap "picot-ビーズ"
+  emit "pen" traced with "308,150"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 18 - f 1 heart"
+  tap "tool-rub"
+  emit "pen" traced with "308,150"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 18 - f 1"
+
+test "長いピコに、長いピコを持ってまた触れると、二重のピコになる":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\t花\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ntatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 9,9 l f 1"
+  clock +300
+  tap "picot-長いピコ"
+  emit "pen" traced with "308,70"
+  clock +400
+  clock +900
+  expect state works.0.charts.0.text == "tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 9,9 d f 1"

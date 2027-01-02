@@ -1,11 +1,11 @@
 use { Point, Ghost, Plane, pi } from "../chart/line.contract"
 use { Knot, knotsOf, laceBodies, partNear, partsWithin, OnLine, landings, placedOf, onLine } from "./touch.contract"
-use { counted, drawnFrom, linkOf, linkedAll, reordered, slidParts, withDrawing, withTrim, withoutParts, withoutTrim, swappedKind, facing, homed, linkFrom, withFold, dyedPart, bent, Grip, splitToggled, drawnOn, groundOver, passedTip, mockToggled, retouched, trimCounted, trimAt } from "./edit.contract"
+use { counted, drawnFrom, linkOf, linkedAll, reordered, slidParts, withDrawing, withTrim, withoutParts, withoutTrim, swappedKind, facing, homed, linkFrom, withFold, dyedPart, bent, Grip, splitToggled, drawnOn, groundOver, passedTip, mockToggled, retouched, trimCounted, trimAt, heartToggled } from "./edit.contract"
 use { TrimKind, Tatting, isClosed, lapAt, partOf, partsOf, tattingOf, tipOf, pitchOf, Link, foldIn, wayRound, isSplit, trimOf, Trim, ending, mockLink } from "./lace.contract"
 use { LacePlan, Reach, lacePlanOf, withTrimOn, tracedRubbed, Rubbed } from "./preview.contract"
 use { laceSheetOf, onPaper, laceInk, LaceMark } from "./draw.contract"
 use { laceIn, laceText } from "./saved.contract"
-use { laceNotices, laceSentences, beadSentence, lapSentences, marksUsed } from "./words.contract"
+use { laceNotices, laceSentences, beadSentence, lapSentences, marksUsed, trimsUsed, lacePlanWords } from "./words.contract"
 
 // 設計の実例（domain/tatting/drawing-samples.examples.sou）と同じことが、アプリの計算でも起きるかを確かめる
 
@@ -96,7 +96,7 @@ assert partsOf(swappedKind(flower(), 1)).map(q => q.isRing) == [false, false]
 // 線を読む
 fn reachOfLace(work: Tatting) -> Reach = Reach(knots=knotsOf(work), bodies=laceBodies(work))
 fn planFor(work: Tatting, line: Point[]) -> LacePlan = lacePlanOf(work, reachOfLace(work), laceSheetOf(work, 1), TrimKind.Normal, line.map(q => onPaper(laceSheetOf(work, 1), q)), 0)
-fn planName(plan: LacePlan) -> string = match plan { case Nothing => "-", case AddTrim(on, near) => `picot ${on.part} ${on.run}`, case TouchTrim(part, place) => `size ${part} ${place}`, case Join(link) => `join ${link.part} ${link.place} ${link.to} ${link.toPlace} ${link.turn}`, case Unjoined => "unjoined", case Draw(drawing) => drawing.part.isRing ? "ring" : "chain", case PickRun(choice) => `run ${choice.run}`, case SlideParts(ids, by) => "slide", case BendPart(id, grip, to) => "bend" }
+fn planName(plan: LacePlan) -> string = match plan { case Nothing => "-", case AddTrim(on, near) => `picot ${on.part} ${on.run}`, case TouchHeart(part) => `heart ${part}`, case TouchTrim(part, place) => `size ${part} ${place}`, case Join(link) => `join ${link.part} ${link.place} ${link.to} ${link.toPlace} ${link.turn}`, case Unjoined => "unjoined", case Draw(drawing) => drawing.part.isRing ? "ring" : "chain", case PickRun(choice) => `run ${choice.run}`, case SlideParts(ids, by) => "slide", case BendPart(id, grip, to) => "bend" }
 assert planName(planFor(oneRing(), [p(0, 7)])) == "picot 1 0"
 assert planName(planFor(petal(oneRing(), 1), [p(0, 9)])) == "size 1 2"
 assert planName(planFor(oneRing(), [p(30, 30)])) == "-"
@@ -325,3 +325,27 @@ assert marksUsed(readSample("tatting\tflat\t1\t\nlap 1\nring 0,0 0,7 0,0 4.6 9,9
 assert beadSentence(retouched(trimmedFlower() with { links: trimmedFlower().links.concat([Link(part=1, place=1, to=2, toPlace=1, turn=-1)]) }, 1, 1, TrimKind.Bead)) == ["始める前に、ビーズをシャトルに16個、糸玉に3個通す。"]
 // 右回りに作る周でも、相手がまだないのは、最初の花びらだけ
 assert beadSentence(readSample("tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 4,4,4 n1n2 f 1\nchain 0,4 3,3 4,0 0 5 - b 1\nlink 1 1 1 2 1")) == ["始める前に、ビーズをシャトルに7個通す。"]
+
+// === リングの真ん中のビーズ。輪の中に触れると入り、もう1度触れると外れる ===
+
+fn heartedFlower() -> Tatting = heartToggled(sampleFlower(), 1)
+assert laceIn(laceText(heartedFlower(), "")).map(w => laceText(w, "")) == [laceText(heartedFlower(), "")]
+assert heartToggled(heartedFlower(), 1) == sampleFlower()
+// チェインには入らない
+assert heartToggled(sampleFlower(), 2) == sampleFlower()
+assert lapSentences(heartedFlower(), 0).slice(1, 2) == ["リング：4目、つなぐ、5目、長いピコ、5目、ピコ、4目、真ん中にビーズ1個。裏返す。"]
+assert beadSentence(heartedFlower()) == ["始める前に、ビーズをシャトルに4個通す。"]
+assert trimsUsed(heartedFlower()).some(k => k == TrimKind.Bead)
+// チェインやスプリットリングに替えると外れる
+assert [swappedKind(heartedFlower(), 1), splitToggled(heartedFlower(), 1)].map(w => partsOf(w).some(q => q.heart)) == [false, false]
+
+// === ダブルピコとトリプルピコ。長いピコに、長いピコを持ってまた触れる ===
+
+fn foldedOnce() -> Tatting = retouched(sampleFlower(), 1, 2, TrimKind.Long)
+fn foldedTwice() -> Tatting = retouched(foldedOnce(), 1, 2, TrimKind.Long)
+assert [foldedOnce(), foldedTwice()].map(w => trimAt(w, 1, 2).kind) == [TrimKind.Double, TrimKind.Triple]
+assert retouched(foldedTwice(), 1, 2, TrimKind.Long) == sampleFlower()
+assert laceIn(laceText(foldedTwice(), "")).map(w => laceText(w, "")) == [laceText(foldedTwice(), "")]
+assert lapSentences(foldedOnce(), 0).slice(1, 2) == ["リング：4目、つなぐ、5目、ダブルピコ、5目、ピコ、4目。裏返す。"]
+assert trimsUsed(foldedTwice()).some(k => k == TrimKind.Triple)
+assert [sampleFlower(), foldedOnce(), foldedTwice()].map(w => lacePlanWords(w, LacePlan.TouchTrim(1, 2), TrimKind.Long)) == ["ダブルピコ", "トリプルピコ", "長いピコ"]

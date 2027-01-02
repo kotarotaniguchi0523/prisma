@@ -1,10 +1,10 @@
 use { distinct } from "../chart/fabric.contract"
 use { Area } from "../chart/draw.contract"
 use { Plane, Point, apart, boundsOf, isOver, isTap, thinned, grown, offLine, isCrossed, moved } from "../chart/line.contract"
-use { Grip, Drawing, Link, bent, lengthOf, linkOf, linkedAll, plus, retouched, slidParts, unlinked, withDrawing, withTrim, withoutParts, withoutTrim, reseatedKnot, pickedPart, homed, passedTip, isLoop, drawnOn, groundFor, groundOver, unshiftedAll, Ground } from "./edit.contract"
+use { Grip, Drawing, Link, bent, lengthOf, linkOf, linkedAll, plus, retouched, slidParts, unlinked, withDrawing, withTrim, withoutParts, withoutTrim, reseatedKnot, pickedPart, homed, passedTip, isLoop, drawnOn, groundFor, groundOver, unshiftedAll, Ground, heartToggled } from "./edit.contract"
 use { Knot, LaceBody, LaceChoice, knotNear, labelNear, lineNear, OnLine, landings, placedOf, soleId, PlacedPart, partNear, partsWithin, isPicotAt } from "./touch.contract"
 use { cornersOf, offPaper, onPaper, coreReach } from "./draw.contract"
-use { Part, TrimKind, trimOf, isPicot, Tatting, lapOf, origin, partOf, shiftOf, shifted, unshifted, Shift, seated, tipOf, seatOf, lapWith, isRooted, Reseat, turnOf, Trim, Seat } from "./lace.contract"
+use { Part, TrimKind, trimOf, isPicot, Tatting, lapOf, origin, partOf, shiftOf, shifted, unshifted, Shift, seated, tipOf, seatOf, lapWith, isRooted, Reseat, turnOf, Trim, Seat, heartAt } from "./lace.contract"
 
 // なぞった線が、何をすることになるか。domain の「線を読む」にあたる。
 // なぞっている間の見本と、離した時の直しは、必ずここの同じ答えから作る
@@ -13,6 +13,7 @@ enum LacePlan =
   Nothing
   | AddTrim(on: OnLine, near: Knot[])
   | TouchTrim(part: number, place: number)
+  | TouchHeart(part: number)
   | Join(link: Link)
   // ピコからピコへ引いたけれど、模様の数が違う周なので、同じつなぎを1周に入れられない
   | Unjoined
@@ -53,7 +54,10 @@ fn tapPlan(work: Tatting, reach: Reach, kind: TrimKind, p: Point) -> LacePlan:
   let picot = knotNear(reach.knots.filter(k => k.isPicot), p, 0.7).map(k => LacePlan.TouchTrim(k.part, k.place))
   let label = labelNear(work, p).map(l => LacePlan.PickRun(LaceChoice(ids=[l.part], copy=0, run=l.run, trim=0)))
   let line = lineNear(reach.bodies, p, 0.9).map(o => footNear(work, o, p).map(n => LacePlan.TouchTrim(o.part, n)).at(0) ?? pickedOn(work, reach, kind, o))
-  picot.concat(label).concat(line).at(0) ?? LacePlan.Nothing
+  let heart = kind == TrimKind.Bead ? heartNear(reach, p).map(id => LacePlan.TouchHeart(id)) : []
+  picot.concat(label).concat(line).concat(heart).at(0) ?? LacePlan.Nothing
+// 点 p が、輪の中の、ビーズを入れる所か
+fn heartNear(reach: Reach, p: Point) -> number[] = reach.bodies.filter(b => isRooted(b.part) && apart(heartAt(b.part), unshifted(b.shift, p)) < max(0.6, b.reach * 0.35)).slice(0, 1).map(b => b.part.id)
 // 触れた模様への回し方
 fn shiftAt(work: Tatting, on: OnLine) -> Shift = shiftOf(work, lapWith(work, on.part), on.copy)
 // 付いている物の根元か、ジョセフィンノットの丸か、並んだビーズに触れたか。線の上でもあるので、新しく足すより先に見る
@@ -86,6 +90,7 @@ fn joinPlan(work: Tatting, reach: Reach, points: Point[]) -> LacePlan?:
 fn lacePlanned(work: Tatting, kind: TrimKind, plan: LacePlan) -> Tatting = match plan {
   case AddTrim(on, near) => withTrimOn(work, on, near, kind),
   case TouchTrim(part, place) => retouched(work, part, place, kind),
+  case TouchHeart(part) => heartToggled(work, part),
   case Join(link) => linkedAll(work, [link]),
   case Draw(drawing) => withDrawing(drawing),
   case SlideParts(ids, by) => slidParts(work, ids, by),
@@ -95,6 +100,7 @@ fn lacePlanned(work: Tatting, kind: TrimKind, plan: LacePlan) -> Tatting = match
 fn touchedBy(plan: LacePlan) -> number[] = match plan {
   case AddTrim(on, near) => [on.part],
   case TouchTrim(part, place) => [part],
+  case TouchHeart(part) => [part],
   case Join(link) => [link.part],
   case Draw(drawing) => [drawing.part.id],
   case SlideParts(ids, by) => ids,
@@ -135,7 +141,7 @@ fn choiceOn(work: Tatting, bodies: LaceBody[], sheet: Plane, line: Point[]) -> L
 
 // === 消しゴム ===
 
-enum Rubbed = Joint(link: number) | Loop(part: number, place: number) | Whole(ids: number[])
+enum Rubbed = Joint(link: number) | Loop(part: number, place: number) | Heart(part: number) | Whole(ids: number[])
 // 触れただけなら、つなぎ、ピコ、線の順に近い物を1つ。なぞったら、通ったリングとチェイン
 fn laceRubbed(work: Tatting, reach: Reach, sheet: Plane, line: Point[]) -> Rubbed[] = line.isEmpty() ? [] : isTap(line) ? line.slice(0, 1).map(p => tapRubbed(work, reach, offPaper(sheet, p))).flat() : tracedRubbed(reach, thinned(line, 24).map(p => offPaper(sheet, p)))
 fn tapRubbed(work: Tatting, reach: Reach, p: Point) -> Rubbed[]:
@@ -143,7 +149,8 @@ fn tapRubbed(work: Tatting, reach: Reach, p: Point) -> Rubbed[]:
   let picot = knotNear(reach.knots.filter(k => k.isPicot), p, 0.7).map(k => Rubbed.Loop(k.part, k.place))
   // ビーズとジョセフィンノットは、線の上の根元に触れて消す
   let set = lineNear(reach.bodies, p, 0.9).map(o => footNear(work, o, p).filter(n => partOf(work, o.part).some(q => !isPicotAt(q, n))).map(n => Rubbed.Loop(o.part, n))).flat()
-  joint.concat(picot).concat(set).concat(lineNear(reach.bodies, p, 1.2).map(o => Rubbed.Whole([o.part]))).slice(0, 1)
+  let heart = heartNear(reach, p).filter(id => partOf(work, id).some(q => q.heart)).map(id => Rubbed.Heart(id))
+  joint.concat(picot).concat(set).concat(heart).concat(lineNear(reach.bodies, p, 1.2).map(o => Rubbed.Whole([o.part]))).slice(0, 1)
 // 横切った物を消す。何も横切っていなければ、いちばん近い1つ。リングの根元はとなりの物と重なるので、近いだけでは消さない
 fn tracedRubbed(reach: Reach, points: Point[]) -> Rubbed[]:
   let passed = points.map((p, i) => passingBy(reach.bodies, points.at(max(0, i - 1)) ?? p, p)).flat()
@@ -161,10 +168,12 @@ fn nearestOf(passed: Passing[]) -> Rubbed[] = sortBy(passed, by => awayFrom(by))
 fn rubbedOff(work: Tatting, rubbed: Rubbed) -> Tatting = match rubbed {
   case Joint(link) => unlinked(work, link),
   case Loop(part, place) => withoutTrim(work, part, place),
+  case Heart(part) => heartToggled(work, part),
   case Whole(ids) => withoutParts(work, ids),
 }
 fn rubbedParts(work: Tatting, rubbed: Rubbed) -> number[] = match rubbed {
   case Joint(link) => work.links.slice(link, link + 1).map(l => l.part),
   case Loop(part, place) => [part],
+  case Heart(part) => [part],
   case Whole(ids) => ids,
 }

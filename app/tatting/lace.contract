@@ -8,25 +8,31 @@ use { totalsBefore } from "../chart/fabric.contract"
 // 同じ模様が並ぶ周は、1つめの模様だけを持つ。ほかの模様は、描く時に回して（平らな図では、ずらして）求める
 
 // 目と目の間に付く物。Small は、つなぐための短いピコ。Bead は、芯の糸に通したビーズ。
+// Double は、長いピコを折り返してとめ、二重の輪にした物（ダブルピコ）。Triple は、その中に短いピコもある物（トリプルピコ）
 // Josephine は、線の上にもう1本の糸で作る小さなリング（ジョセフィンノット）。
 // Turn は飾りではなく、スプリットリングで、もう1本のシャトルに持ち替える所
-enum TrimKind = Small | Normal | Long | Bead | Josephine | Turn
+enum TrimKind = Small | Normal | Long | Double | Triple | Bead | Josephine | Turn
 // count は、ビーズの数。ジョセフィンノットでは、表目の回数
 type Trim = { kind: TrimKind, count: number }
 // 線に触れた時に付く物。ジョセフィンノットは、指示のない時の表目10回で始める
 fn trimOf(kind: TrimKind) -> Trim = Trim(kind=kind, count=kind == TrimKind.Bead ? 1 : kind == TrimKind.Josephine ? 10 : 0)
-// もう付いている物に、kind を持って触れた時。ビーズは1つ増え、ピコの長さを替えてもビーズは残る
+// もう付いている物に、kind を持って触れた時。ビーズは1つ増え、ピコの長さを替えてもビーズは残る。
+// 長いピコに、長いピコを持ってまた触れるたびに、二重、三重になり、元の長いピコに戻る
 fn retrimmed(trim: Trim, kind: TrimKind) -> Trim:
   let isKnot = trim.kind == TrimKind.Josephine
   match kind {
     case Bead => isKnot ? trimOf(kind) : trim with { count: min(99, trim.count + 1) },
     case Josephine => isKnot ? trim : trimOf(kind),
+    case Long => Trim(kind=foldedPicot(trim.kind), count=isKnot ? 0 : trim.count),
     case _ => Trim(kind=kind, count=isKnot ? 0 : trim.count),
   }
+fn foldedPicot(kind: TrimKind) -> TrimKind = match kind { case Long => TrimKind.Double, case Double => TrimKind.Triple, case _ => TrimKind.Long }
 // 通っているビーズの数
 fn beadsIn(trim: Trim) -> number = trim.kind == TrimKind.Josephine ? 0 : trim.count
 // 糸の輪になって、つなぐことのできる物か
-fn isPicot(kind: TrimKind) -> bool = kind == TrimKind.Small || kind == TrimKind.Normal || kind == TrimKind.Long
+fn isPicot(kind: TrimKind) -> bool = kind == TrimKind.Small || kind == TrimKind.Normal || kind == TrimKind.Long || isFolded(kind)
+// 長いピコを折り返してとめた物か
+fn isFolded(kind: TrimKind) -> bool = kind == TrimKind.Double || kind == TrimKind.Triple
 // 線の上の1点。out は、ピコが伸びる向き（長さ1）。far は、線の始めからどれだけ進んだ所か（0から1）
 type Seat = { at: Point, out: Point, far: number }
 
@@ -50,12 +56,16 @@ type Part = {
   yarn: number,
   // スプリットリングの後半の糸。ほかの物では、yarn と同じ
   laterYarn: number,
+  // リングの輪の中に、大きいビーズを1つ入れるか。根元に戻るリングだけが持つ
+  heart: bool,
   // ここから下は seated だけが書く。始点、ピコ、終点の順の点と、目数の数字を置く所と、線を細かく分けた点と、始めからそこまでの長さ
   seats: Seat[],
   labels: Point[],
   trail: Point[],
   walked: number[],
 }
+// 真ん中のビーズの場所。しずく形は先の方が広いので、先に寄せる
+fn heartAt(part: Part) -> Point = between(part.start, part.middle, part.isMiddle ? 0.5 : 0.6)
 // 1周。fold は、同じ模様がいくつ並ぶか
 type Lap = { fold: number, parts: Part[] }
 // つなぎ。後に作る点 part の place から、先に作った点 to の toPlace へ。place は、0が始点、1からがピコ、ending() が終点。
@@ -172,7 +182,7 @@ fn labelAt(part: Part, seat: Seat) -> Point:
   let isNarrow = part.isRing && !part.isMiddle && max(off, -1 * off) < 1.15 && along < apart(part.start, part.middle) * 0.6
   moved(seat.at, seat.out, isNarrow ? 0.95 : -0.95, 0)
 
-fn tallOfPicot(kind: TrimKind) -> number = match kind { case Small => 0.5, case Normal => 1, case Long => 2, case _ => 0 }
+fn tallOfPicot(kind: TrimKind) -> number = match kind { case Small => 0.5, case Normal => 1, case Long => 2, case Double => 1.3, case Triple => 1.6, case _ => 0 }
 fn seatOf(part: Part, place: number) -> Seat = part.seats.at(place == ending() ? -1 : place) ?? Seat(at=part.start, out=Point(x=0, y=1), far=0)
 // 線の上の、始めから fars だけ進んだ所の点
 fn pointsAt(trail: Point[], walked: number[], fars: number[]) -> Point[] = fars.map(f => seatAt(trail, walked, f, 1).at)

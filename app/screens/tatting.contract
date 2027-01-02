@@ -229,7 +229,7 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
         if blank && pen.stroke == "":
           FirstRing(sheet=sheet)
       box position="absolute" left=16 top=aroundTop(screen) - 4 pointer-events="none":
-        for words in [lacePlanWords(plan, held)].filter(w => w != "") key=0:
+        for words in [lacePlanWords(lace, plan, held)].filter(w => w != "") key=0:
           PenPlace(words=words)
       TopPills(show=show, undo=undo, redo=redo, undoable=undoable, redoable=redoable):
         if !noticed.isEmpty():

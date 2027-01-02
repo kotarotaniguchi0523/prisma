@@ -1,5 +1,5 @@
 use { Ghost, Line, Oval, Plane, Point, apart, between, boundsOf, outlined, curve, moved, oval, penned, rounded, segment, fitPlane } from "../chart/line.contract"
-use { Lap, Link, Part, TrimKind, Shift, Tatting, curvesOf, lapAt, lapOf, partsOf, seatOf, shiftOf, shifted, tallOfPicot, Seat, Trim, isPicot, alongCurve, isClosed, origin, outerLap, wayRound, turnOf, beadsIn, isShuttled } from "./lace.contract"
+use { Lap, Link, Part, TrimKind, Shift, Tatting, curvesOf, lapAt, lapOf, partsOf, seatOf, shiftOf, shifted, tallOfPicot, Seat, Trim, isPicot, alongCurve, isClosed, origin, outerLap, wayRound, turnOf, beadsIn, isShuttled, heartAt, isFolded } from "./lace.contract"
 use { LaceChoice, landings, placedOf } from "./touch.contract"
 
 // タティングの図の線。図の中の位置を、紙の上の位置（左上が原点）に直して、SVG の path の文字列を作る
@@ -48,7 +48,7 @@ fn inkAfter(sheet: Plane, work: Tatting, part: Part, copies: number[], turn: num
   let lines = shifts.map((s, i) => curves.concat(trimLines(part, turn, links, landed.map(l => l.at(i) ?? []))).map(l => paperLine(sheet, s, l)))
   let joins = links.map((l, n) => shifts.map((s, i) => (landed.at(n) ?? []).slice(i, i + 1).flat().map(to => jointOn(sheet, s, part, l, to))).flat()).flat()
   // 印は2つ重ねて、ビーズと同じ、だ円2つずつにそろえる。画面が線を分ける所で、ビーズの縁と穴が離れないようにするため
-  let beads = shifts.map((s, i) => beadsOn(part, turn, links, landed.map(l => l.at(i) ?? [])).map(b => beadAt(onPaper(sheet, shifted(s, b.at)), b.reach * sheet.unit)).flat()).flat().concat(joins.map(j => beadsAlong(sheet, j)).flat())
+  let beads = shifts.map((s, i) => beadsOn(part, turn, links, landed.map(l => l.at(i) ?? [])).map(b => beadAt(onPaper(sheet, shifted(s, b.at)), b.reach * sheet.unit)).flat()).flat().concat(joins.map(j => beadsAlong(sheet, j)).flat()).concat(turn == 0 && part.heart ? shifts.map(s => beadAt(onPaper(sheet, shifted(s, heartAt(part))), sheet.unit * 0.45)).flat() : [])
   Ghost(ink=penned(lines.flat().concat(joins.map(j => j.line).filter(l => apart(l.a, l.b) > 1))), dots=rounded(beads.concat(joins.map(j => [j.mark, j.mark]).flat())))
 // つなぐ所。mark は、つなぎ方の印。ピコでつないだ所は塗った丸、シャトルの糸をくぐらせて留めた所は、シャトルの形
 type Joint = { line: Line, mark: Oval, beads: number }
@@ -87,15 +87,20 @@ fn trimLine(trim: Trim, seat: Seat) -> Line[] = match trim.kind {
   case Turn => [turnLine(seat)],
   case Josephine => knotAt(seat.at, seat.out, 1),
   case Bead => [],
-  case _ => [loopLine(seat.at, seat.out, trim.kind, 1, wideOf(trim))],
+  case _ => picotLines(seat.at, seat.out, trim.kind, 1, wideOf(trim)),
 }
 // もう1本のシャトルに持ち替える所に、線をまたぐ短い印を付ける
 fn turnLine(seat: Seat) -> Line = segment(moved(seat.at, seat.out, 0.5, 0), moved(seat.at, seat.out, -0.5, 0))
+// 二重と三重のピコは、外の輪の中に、もう1つずつ小さい輪を重ねる
+fn picotLines(at: Point, d: Point, kind: TrimKind, u: number, wide: number) -> Line[] = innersOf(kind).map(part => loopLine(at, d, kind, u * part, wide))
+fn innersOf(kind: TrimKind) -> number[] = match kind { case Double => [1, 0.6], case Triple => [1, 0.68, 0.36], case _ => [1] }
 // d は、輪が伸びる向き。u は長さ1の大きさ、wide は輪の太り方
 fn loopLine(at: Point, d: Point, kind: TrimKind, u: number, wide: number) -> Line:
   let tall = tallOfPicot(kind) * 1.33 * u
-  let half = (kind == TrimKind.Small ? 0.3 : 0.5) * u * wide
-  curve(moved(at, d, 0, 0.14 * u), moved(at, d, tall, half), moved(at, d, tall, -1 * half), moved(at, d, 0, -0.14 * u))
+  let half = (match kind { case Small => 0.3, case Double => 0.9, case Triple => 1, case _ => 0.5 }) * u * wide
+  // 折り返したピコは、1目おいてとめるので、足が開く
+  let foot = (isFolded(kind) ? 0.5 : 0.14) * u
+  curve(moved(at, d, 0, foot), moved(at, d, tall, half), moved(at, d, tall, -1 * half), moved(at, d, 0, -1 * foot))
 fn joinLine(sheet: Plane, s: Shift, part: Part, link: Link, to: Point) -> Line = segment(onPaper(sheet, shifted(s, seatOf(part, link.place).at)), onPaper(sheet, to))
 fn dotOn(sheet: Plane, p: Point) -> Oval = oval(p, Point(x=0, y=-1), sheet.unit * 0.17, sheet.unit * 0.17)
 fn allCopies(work: Tatting, id: number) -> number[] = range(lapAt(work, lapOf(work, id)).fold)
@@ -126,7 +131,7 @@ fn trimGlyph(kind: TrimKind, wide: number, tall: number) -> Ghost:
   let up = Point(x=0, y=-1)
   let base = Point(x=wide / 2, y=tall * (kind == TrimKind.Bead ? 0.55 : 0.8))
   let line = curve(Point(x=4, y=base.y + 2), Point(x=wide / 3, y=base.y - 1), Point(x=wide * 2 / 3, y=base.y - 1), Point(x=wide - 4, y=base.y + 2))
-  let trims = match kind { case Bead => [], case Josephine => knotAt(base, up, u * 1.5), case _ => [loopLine(base, up, kind, u, 1.3)] }
+  let trims = match kind { case Bead => [], case Josephine => knotAt(base, up, u * 1.5), case _ => picotLines(base, up, kind, u, 1.3) }
   Ghost(ink=penned([line].concat(trims)), dots=kind == TrimKind.Bead ? rounded(beadAt(base, u * 0.5)) : "")
 // 凡例に使う、つなぐ所、持ち替える所、作り始めの絵
 enum LaceMark = Joined | Shuttled | Turned | Begun
