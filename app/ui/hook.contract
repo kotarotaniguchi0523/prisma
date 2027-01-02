@@ -203,7 +203,14 @@ component StitchBubble(work: Crochet, sheet: Plane, spare: number, choice: Choic
     Balloon(area=area, sheetWide=sheet.wide, sheetTall=sheet.tall, wide=320, away=28, spare=spare):
       row gap=2 align-items="center" justify-content="center":
         for one in counted key=one.id:
-          Stepper(label=(one.symbol.base == Base.LoveKnot ? "七宝編みの数" : "鎖の数"), value=one.symbol.count, least=1, most=60, on=setCount, id="chain")
+          Stepper(
+            label=(one.symbol.base == Base.LoveKnot ? "七宝編みの数" : "鎖の数"),
+            value=one.symbol.count,
+            least=1,
+            most=60,
+            on=setCount,
+            id="chain"
+          )
         if !posts.isEmpty():
           IconKey(name="すくう所", say="すくう所を変える", on=openInto, id="stitch-into", chosen=isChoosing)
         IconKey(name="消しゴム", say="消す", on=erase, id="stitch-erase")
