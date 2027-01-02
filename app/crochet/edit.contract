@@ -70,9 +70,11 @@ fn workedFeet(work: Crochet, below: HookRow, loops: number[], tool: HookTool) ->
   let total = loopsIn(below)
   let owners = chainMiddles(below, work)
   // 鎖に触れたら、鎖の1目を割らずに、全体を編みくるむ
-  let settled = distinct(alike(work, total, loops).map(l => tool.into == Into.Top && (owners.at(l) ?? -1) >= 0 ? owners.at(l) ?? l : l))
-  // 模様1つ分が、使う幅より狭い時は、となりの模様の目と重なる。1周をまとめて、端から分ける
-  let near = settled.length > distinct(loops).length && used * work.fold > total ? used : 2
+  let touched = alike(work, total, loops)
+  let settled = distinct(touched.map(l => tool.into == Into.Top && (owners.at(l) ?? -1) >= 0 ? owners.at(l) ?? l : l))
+  // 模様1つ分が、使う幅より狭い時は、となりの模様の目と重なる。1周をまとめて、端から分ける。
+  // 鎖を真ん中の1目にまとめた時も、間があくだけで、なぞった所は続いている
+  let near = used * work.fold > total || settled.length < distinct(touched).length ? used : 2
   let taken = used == 1 ? settled : runStarts(work.isRound ? turnedToRun(settled, near, total) : settled, near, used, total, settled.length < total)
   // 飛ばす目が足りない所には、続けて入れない。触れた1つだけは、足りなくても入れる
   let isWhole = !skipsLoops(tool.symbol) || taken.length == 1

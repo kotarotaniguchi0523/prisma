@@ -20,10 +20,11 @@
 | ![暗い画面](screenshots/暗い画面.png) | ![PDFの1枚](screenshots/PDFの1枚.png) |
 | ![かぎ針の円](screenshots/かぎ針の円.png) | ![かぎ針の平らな図](screenshots/かぎ針の平らな図.png) |
 | ![かぎ針の目を選んだ時](screenshots/かぎ針の目を選んだ時.png) | ![かぎ針の段を選んだ時](screenshots/かぎ針の段を選んだ時.png) |
-| ![かぎ針の記号の全部](screenshots/かぎ針の記号の全部.png) | ![新しい作品](screenshots/新しい作品.png) |
+| ![かぎ針の記号の全部](screenshots/かぎ針の記号の全部.png) | ![クロス編み、Y字編み、リング編み、交差編み、ねじり細編み、七宝編み](screenshots/かぎ針の新しい記号.png) |
 | ![タティングのドイリー](screenshots/タティングのドイリー.png) | ![タティングのリングを選んだ時](screenshots/タティングのリングを選んだ時.png) |
-| ![タティングの線を描いている時](screenshots/タティングの線を描いている時.png) | ![タティングの書き出し](screenshots/タティングの書き出し.png) |
-| ![スプリットリング](screenshots/スプリットリング.png) | ![チェインの途中のリング](screenshots/チェインの途中のリング.png) |
+| ![新しい作品](screenshots/新しい作品.png) | ![タティングの線を描いている時](screenshots/タティングの線を描いている時.png) |
+| ![タティングの書き出し](screenshots/タティングの書き出し.png) | ![スプリットリング](screenshots/スプリットリング.png) |
+| ![チェインの途中のリング](screenshots/チェインの途中のリング.png) | |
 
 PDF と画像と SVG にする紙も、図、記号の説明、編み方の文章の順に割り付けました。1マスが4ミリより小さくなる大きい図は、何枚かに分けます。
 

@@ -167,6 +167,9 @@ assert headIds(on(on(flatOf(5), 0, range(4), made(Gather.Cross, 2)), 0, [4], int
 // 模様ごとに入る幅があれば、模様1つに1つずつ入る。なぞった残りが足りない所には、続けて入れない
 assert feetAt(on(twelveAround() with { fold: 3 }, 2, [0, 1, 2], made(Gather.Together, 3)), 3) == [0, 1, 2, 4, 5, 6, 8, 9, 10]
 assert feetAt(on(flatOf(7), 0, range(7), made(Gather.Forked, 1)), 1) == [0, 3]
+// 鎖をはさんだ段をなぞっても、クロス編みどうしが同じ目を使わない
+fn filet() -> Crochet = opened("crochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 sc/t/0 ch-3 sc/t/2 ch-3 sc/t/4 ch-3 sc/t/6")
+assert feetAt(on(filet(), 1, range(13), made(Gather.Cross, 2)), 2) == [0, 3, 4, 7, 8, 11]
 // 段の切れ目をまたぐクロス編みも、間の目を使っている。Y字編みで途中までの1周は、編み残しと言う
 fn overSeam() -> Crochet = on(on(twelveAround() with { fold: 3 }, 2, [2], made(Gather.Cross, 2)), 3, [0], into(Base.Single, 1))
 assert hookNoticesAt(overSeam(), 3) == []
