@@ -158,7 +158,7 @@ fn acrossOf(row: HookRow, posts: HookStitch[], made: number[], order: number[], 
   // となりの目までの、いちばん狭い間。あいだの鎖の分だけ空ける
   let between = totalsBefore(row.stitches.map(s => slackOf(s.symbol)))
   let slackBefore = row.stitches.map((s, i) => isPost(s) ? [between.at(i) ?? 0] : []).flat()
-  let widths = places.map(k => k == 0 ? 0 : 1 + ((made.at(k) ?? 1) + (made.at(k - 1) ?? 1)) / 2 - 1 + 0.6 * min(5, (slackBefore.at(k) ?? 0) - (slackBefore.at(k - 1) ?? 0)))
+  let widths = places.map(k => k == 0 ? 0 : ((made.at(k) ?? 1) + (made.at(k - 1) ?? 1)) / 2 + 0.6 * min(5, (slackBefore.at(k) ?? 0) - (slackBefore.at(k - 1) ?? 0)))
   let steps = totalsBefore(widths.concat([0])).slice(1)
   let mates = matesOf(posts)
   let wanted = posts.map((s, k) => s.feet.isEmpty() ? -100000 : footX(below, s.feet, false) - middleOf(steps, k - (mates.at(k)?.order ?? 0), mates.at(k)?.count ?? 1))
