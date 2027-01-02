@@ -1,18 +1,18 @@
 use { distinct } from "../chart/fabric.contract"
 use { Area } from "../chart/draw.contract"
-use { Plane, Point, apart, boundsOf, isOver, isTap, thinned, grown, offLine, isCrossed } from "../chart/line.contract"
-use { Grip, Drawing, Link, bent, lengthOf, linkOf, linkedAll, plus, resized, slidParts, unlinked, withDrawing, withPicot, withoutParts, withoutPicot, reseatedKnot, pickedPart, homed, passedTip, isLoop, drawnOn, groundFor, groundOver, unshiftedAll, Ground } from "./edit.contract"
-use { Knot, LaceBody, LaceChoice, knotNear, labelNear, lineNear, OnLine, landings, placedOf, soleId, PlacedPart, partNear, partsWithin } from "./touch.contract"
+use { Plane, Point, apart, boundsOf, isOver, isTap, thinned, grown, offLine, isCrossed, moved } from "../chart/line.contract"
+use { Grip, Drawing, Link, bent, lengthOf, linkOf, linkedAll, plus, retouched, slidParts, unlinked, withDrawing, withTrim, withoutParts, withoutTrim, reseatedKnot, pickedPart, homed, passedTip, isLoop, drawnOn, groundFor, groundOver, unshiftedAll, Ground } from "./edit.contract"
+use { Knot, LaceBody, LaceChoice, knotNear, labelNear, lineNear, OnLine, landings, placedOf, soleId, PlacedPart, partNear, partsWithin, isPicotAt } from "./touch.contract"
 use { cornersOf, offPaper, onPaper } from "./draw.contract"
-use { Part, PicotSize, Tatting, lapOf, origin, partOf, shiftOf, shifted, unshifted, Shift, seated, tipOf, seatOf, lapWith, isRooted, Reseat, turnOf } from "./lace.contract"
+use { Part, TrimKind, trimOf, isPicot, Tatting, lapOf, origin, partOf, shiftOf, shifted, unshifted, Shift, seated, tipOf, seatOf, lapWith, isRooted, Reseat, turnOf } from "./lace.contract"
 
 // なぞった線が、何をすることになるか。domain の「線を読む」にあたる。
 // なぞっている間の見本と、離した時の直しは、必ずここの同じ答えから作る
 
 enum LacePlan =
   Nothing
-  | AddPicot(on: OnLine, near: Knot[])
-  | SizePicot(part: number, place: number)
+  | AddTrim(on: OnLine, near: Knot[])
+  | TouchTrim(part: number, place: number)
   | Join(link: Link)
   // ピコからピコへ引いたけれど、模様の数が違う周なので、同じつなぎを1周に入れられない
   | Unjoined
@@ -26,10 +26,10 @@ enum LacePlan =
 type Reach = { knots: Knot[], bodies: LaceBody[] }
 
 // 線 line は、紙の上の点。after は、選んでいる部品。その次に足す
-fn lacePlanOf(work: Tatting, reach: Reach, sheet: Plane, size: PicotSize, line: Point[], after: number) -> LacePlan:
+fn lacePlanOf(work: Tatting, reach: Reach, sheet: Plane, kind: TrimKind, line: Point[], after: number) -> LacePlan:
   let points = thinned(line, 40).map(p => offPaper(sheet, p))
   let around = nearby(reach, points)
-  isTap(line) ? tapPlan(work, around, size, points.at(0) ?? origin()) : joinPlan(work, around, points) ?? (lengthOf(points) < 1.5 ? LacePlan.Nothing : drawPlan(work, reach, around, points, after))
+  isTap(line) ? tapPlan(work, around, kind, points.at(0) ?? origin()) : joinPlan(work, around, points) ?? (lengthOf(points) < 1.5 ? LacePlan.Nothing : drawPlan(work, reach, around, points, after))
 fn drawPlan(work: Tatting, reach: Reach, around: Reach, points: Point[], after: number) -> LacePlan = LacePlan.Draw(drawnOn(groundNear(work, reach, around, points, after)))
 // チェインの線の上から閉じた線を描くと、そこでチェインを分けて、間にリングを入れる
 fn groundNear(work: Tatting, reach: Reach, around: Reach, points: Point[], after: number) -> Ground:
@@ -49,24 +49,25 @@ fn nearby(reach: Reach, points: Point[]) -> Reach:
   let box = boundsOf(points)
   let around = grown(box, 4)
   reach with { knots: reach.knots.filter(k => isOver(around, k.at)) }
-fn tapPlan(work: Tatting, reach: Reach, size: PicotSize, p: Point) -> LacePlan:
-  let picot = knotNear(reach.knots.filter(k => k.isPicot), p, 0.7).map(k => LacePlan.SizePicot(k.part, k.place))
-  let label = labelNear(work, p).map(l => LacePlan.PickRun(LaceChoice(ids=[l.part], copy=0, run=l.run)))
-  let line = lineNear(reach.bodies, p, 0.9).map(o => footNear(work, o, p).map(n => LacePlan.SizePicot(o.part, n)).at(0) ?? pickedOn(work, reach, size, o))
+fn tapPlan(work: Tatting, reach: Reach, kind: TrimKind, p: Point) -> LacePlan:
+  let picot = knotNear(reach.knots.filter(k => k.isPicot), p, 0.7).map(k => LacePlan.TouchTrim(k.part, k.place))
+  let label = labelNear(work, p).map(l => LacePlan.PickRun(LaceChoice(ids=[l.part], copy=0, run=l.run, trim=0)))
+  let line = lineNear(reach.bodies, p, 0.9).map(o => footNear(work, o, p).map(n => LacePlan.TouchTrim(o.part, n)).at(0) ?? pickedOn(work, reach, kind, o))
   picot.concat(label).concat(line).at(0) ?? LacePlan.Nothing
 // 触れた模様への回し方
 fn shiftAt(work: Tatting, on: OnLine) -> Shift = shiftOf(work, lapWith(work, on.part), on.copy)
-// ピコの根元に触れたか。線の上でもあるので、ピコを足すより先に見る
+// 付いている物の根元か、ジョセフィンノットの丸に触れたか。線の上でもあるので、新しく足すより先に見る
 fn footNear(work: Tatting, on: OnLine, p: Point) -> number[]:
   let home = unshifted(shiftAt(work, on), p)
-  partOf(work, on.part).map(q => [on.run, on.run + 1].filter(n => n > 0 && n <= q.picots.length && n != turnOf(q) && apart(seatOf(q, n).at, home) < 0.6)).flat()
+  partOf(work, on.part).map(q => [on.run, on.run + 1].filter(n => n > 0 && n <= q.trims.length && n != turnOf(q) && apart(seatOf(q, n).at, home) < 0.6 || isOnKnot(q, n, home))).flat()
 // 付けるピコのそばに、ほかの部品か、となりの模様のピコがあれば、付けたピコがそのままつながる
-fn pickedOn(work: Tatting, reach: Reach, size: PicotSize, on: OnLine) -> LacePlan:
+fn pickedOn(work: Tatting, reach: Reach, kind: TrimKind, on: OnLine) -> LacePlan:
   let s = shiftAt(work, on)
-  let tip = partOf(work, on.part).map(q => shifted(s, tipOf(seated(pickedPart(q, on.run, on.share, size)), on.run + 1))).at(0) ?? origin()
-  LacePlan.AddPicot(on, knotNear(reach.knots.filter(k => k.isPicot && !(k.part == on.part && k.copy == on.copy)), tip, 1.3))
-fn withPicotOn(work: Tatting, on: OnLine, near: Knot[], size: PicotSize) -> Tatting:
-  let next = withPicot(work, on.part, on.run, on.share, size)
+  let tip = partOf(work, on.part).map(q => shifted(s, tipOf(seated(pickedPart(q, on.run, on.share, trimOf(kind))), on.run + 1))).at(0) ?? origin()
+  LacePlan.AddTrim(on, !isPicot(kind) ? [] : knotNear(reach.knots.filter(k => k.isPicot && !(k.part == on.part && k.copy == on.copy)), tip, 1.3))
+fn isOnKnot(part: Part, place: number, p: Point) -> bool = part.trims.slice(max(0, place - 1), place).some(t => t.kind == TrimKind.Josephine) && apart(moved(seatOf(part, place).at, seatOf(part, place).out, 0.5, 0), p) < 0.6
+fn withTrimOn(work: Tatting, on: OnLine, near: Knot[], kind: TrimKind) -> Tatting:
+  let next = withTrim(work, on.part, on.run, on.share, trimOf(kind))
   let lap = lapOf(work, on.part)
   let tip = partOf(next, on.part).map(q => shifted(shiftAt(work, on), tipOf(q, on.run + 1))).at(0) ?? origin()
   let added = Knot(lap=lap, part=on.part, place=on.run + 1, copy=on.copy, at=tip, isPicot=true)
@@ -80,9 +81,9 @@ fn joinPlan(work: Tatting, reach: Reach, points: Point[]) -> LacePlan?:
   let isStraight = lengthOf(points) < apart(first, last) * 1.12 && apart(first, last) < 14
   isStraight ? from.map(a => to.map(b => linkOf(work, a, b).map(l => LacePlan.Join(l)).at(0) ?? LacePlan.Unjoined)).flat().at(0) : none
 
-fn lacePlanned(work: Tatting, size: PicotSize, plan: LacePlan) -> Tatting = match plan {
-  case AddPicot(on, near) => withPicotOn(work, on, near, size),
-  case SizePicot(part, place) => resized(work, part, place, size),
+fn lacePlanned(work: Tatting, kind: TrimKind, plan: LacePlan) -> Tatting = match plan {
+  case AddTrim(on, near) => withTrimOn(work, on, near, kind),
+  case TouchTrim(part, place) => retouched(work, part, place, kind),
   case Join(link) => linkedAll(work, [link]),
   case Draw(drawing) => withDrawing(drawing),
   case SlideParts(ids, by) => slidParts(work, ids, by),
@@ -90,8 +91,8 @@ fn lacePlanned(work: Tatting, size: PicotSize, plan: LacePlan) -> Tatting = matc
   case _ => work,
 }
 fn touchedBy(plan: LacePlan) -> number[] = match plan {
-  case AddPicot(on, near) => [on.part],
-  case SizePicot(part, place) => [part],
+  case AddTrim(on, near) => [on.part],
+  case TouchTrim(part, place) => [part],
   case Join(link) => [link.part],
   case Draw(drawing) => [drawing.part.id],
   case SlideParts(ids, by) => ids,
@@ -138,7 +139,9 @@ fn laceRubbed(work: Tatting, reach: Reach, sheet: Plane, line: Point[]) -> Rubbe
 fn tapRubbed(work: Tatting, reach: Reach, p: Point) -> Rubbed[]:
   let joint = work.links.map((l, i) => landings(work, l, range(lapWith(work, l.part).fold)).flat().some(t => apart(t, p) < 0.6) ? [Rubbed.Joint(i)] : []).flat()
   let picot = knotNear(reach.knots.filter(k => k.isPicot), p, 0.7).map(k => Rubbed.Loop(k.part, k.place))
-  joint.concat(picot).concat(lineNear(reach.bodies, p, 1.2).map(o => Rubbed.Whole([o.part]))).slice(0, 1)
+  // ビーズとジョセフィンノットは、線の上の根元に触れて消す
+  let set = lineNear(reach.bodies, p, 0.9).map(o => footNear(work, o, p).filter(n => partOf(work, o.part).some(q => !isPicotAt(q, n))).map(n => Rubbed.Loop(o.part, n))).flat()
+  joint.concat(picot).concat(set).concat(lineNear(reach.bodies, p, 1.2).map(o => Rubbed.Whole([o.part]))).slice(0, 1)
 // 横切った物を消す。何も横切っていなければ、いちばん近い1つ。リングの根元はとなりの物と重なるので、近いだけでは消さない
 fn tracedRubbed(reach: Reach, points: Point[]) -> Rubbed[]:
   let passed = points.map((p, i) => passingBy(reach.bodies, points.at(max(0, i - 1)) ?? p, p)).flat()
@@ -155,7 +158,7 @@ fn gapAt(by: Passing, q: Point, i: number) -> number = min(offLine(by.a, by.b, q
 fn nearestOf(passed: Passing[]) -> Rubbed[] = sortBy(passed, by => awayFrom(by)).slice(0, 1).map(by => Rubbed.Whole([by.part.id]))
 fn rubbedOff(work: Tatting, rubbed: Rubbed) -> Tatting = match rubbed {
   case Joint(link) => unlinked(work, link),
-  case Loop(part, place) => withoutPicot(work, part, place),
+  case Loop(part, place) => withoutTrim(work, part, place),
   case Whole(ids) => withoutParts(work, ids),
 }
 fn rubbedParts(work: Tatting, rubbed: Rubbed) -> number[] = match rubbed {

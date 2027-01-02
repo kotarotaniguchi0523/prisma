@@ -1,12 +1,12 @@
 use { Point, apart, between, heading, isWithin, thinned, boundsOf, isOver, grown, offLine } from "../chart/line.contract"
 use { Knot, knotNear, knotsIn, onLine, OnLine, copiedKnots } from "./touch.contract"
-use { Lap, Link, Part, PicotSize, Tatting, ending, isClosed, lapAt, lapOf, origin, outerLap, partOf, partsOf, seated, shiftOf, shifted, tipOf, unshifted, guessed, Shift, wayRound, trailOf, isRooted, isSplit, lapWith, lastPlace, pointsAt, walkedOf, seatOf, turnOf, Reseat, reseated, seatedAt } from "./lace.contract"
+use { Lap, Link, Part, Trim, TrimKind, trimOf, retrimmed, isPicot, isMock, mockLink, Tatting, ending, isClosed, lapAt, lapOf, origin, outerLap, partOf, partsOf, seated, shiftOf, shifted, tipOf, unshifted, guessed, Shift, wayRound, trailOf, isRooted, isSplit, lapWith, lastPlace, pointsAt, walkedOf, seatOf, turnOf, Reseat, reseated, seatedAt } from "./lace.contract"
 
 // タティングの図の直し。domain/tatting/laps.sou と edit.sou を写したもの。1つの模様を直すと、周の全部が変わる
 
 // === 引いた線を、リングかチェインにする ===
 
-fn partFrom(isRing: bool, start: Point, middle: Point, end: Point, wide: number) -> Part = Part(id=0, isRing=isRing, isMiddle=false, start=start, middle=middle, end=end, wide=wide, counts=[0], picots=[], isBack=false, yarn=1, laterYarn=1, seats=[], labels=[], trail=[], walked=[])
+fn partFrom(isRing: bool, start: Point, middle: Point, end: Point, wide: number) -> Part = Part(id=0, isRing=isRing, isMiddle=false, start=start, middle=middle, end=end, wide=wide, counts=[0], trims=[], isBack=false, yarn=1, laterYarn=1, seats=[], labels=[], trail=[], walked=[])
 fn lengthOf(points: Point[]) -> number = sum(points.map((p, i) => i == 0 ? 0 : apart(p, points.at(i - 1) ?? p)))
 // 囲んだ広さ。反時計回りなら正
 fn areaOf(points: Point[]) -> number = sum(points.map((p, i) => turnedArea(points.at(i - 1) ?? p, p))) / 2
@@ -82,11 +82,11 @@ fn drawnOn(ground: Ground) -> Drawing:
   let shape = isAround ? middleRing(points) : isLooped ? ringFrom(points, start) : chainFrom(points, start, to.map(k => k.at).at(0) ?? (points.at(-1) ?? first))
   let lap = lapFor(work, held)
   let alike = facedAs(work, lap, held, alikeOf(work, shape with { counts: [-1 * lengthInStitches(shape)] })) with { id: work.nextId }
-  let part = seated(alike.picots.isEmpty() && !isAround ? reachedPicot(alike, knots) : alike)
-  let touching = part.isMiddle ? [] : part.picots.map((p, i) => knotNear(knots.filter(k => k.isPicot), tipOf(part, i + 1), 1.3).map(k => linkFrom(work, part.id, i + 1, k))).flat()
+  let part = seated(alike.trims.isEmpty() && !isAround ? reachedPicot(alike, knots) : alike)
+  let touching = part.isMiddle ? [] : part.trims.map((t, i) => !isPicot(t.kind) ? [] : knotNear(knots.filter(k => k.isPicot), tipOf(part, i + 1), 1.3).map(k => linkFrom(work, part.id, i + 1, k))).flat()
   // つなぐ相手がいなければ、写したつなぐピコは、ふつうのピコにする
-  let settled = part with { picots: part.picots.map((p, i) => p == PicotSize.Small && !touching.some(l => l.place == i + 1) ? PicotSize.Normal : p) }
-  Drawing(onto=work, cut=ground.cut, part=settled, links=from.filter(k => isHeld(k, lap)).map(k => linkFrom(work, part.id, 0, k)).concat(to.filter(k => isHeld(k, lap)).map(k => linkFrom(work, part.id, ending(), k))).concat(touching), lap=lap, after=held)
+  let settled = part with { trims: part.trims.map((t, i) => t.kind == TrimKind.Small && !touching.some(l => l.place == i + 1) ? t with { kind: TrimKind.Normal } : t) }
+  Drawing(onto=work, cut=ground.cut, part=settled, links=from.filter(k => isHeld(k, lap)).map(k => linkFrom(work, part.id, 0, k)).concat(to.filter(k => isHeld(k, lap)).map(k => linkFrom(work, part.id, ending(), k))).concat(closingLink(work, lapAt(work, lap), part, held)).concat(touching), lap=lap, after=held)
 // すぐ前の部品の終わりには、少し離れていても続ける
 fn startNear(work: Tatting, knots: Knot[], p: Point, after: number) -> Knot[]:
   let last = before(work, after).filter(o => !o.isMiddle).map(o => Knot(lap=lapOf(work, o.id), part=o.id, place=lastPlace(o), copy=0, at=o.end, isPicot=false)).filter(k => apart(k.at, p) < 1.8)
@@ -105,7 +105,7 @@ fn reachedPicot(part: Part, knots: Knot[]) -> Part:
   let line = seated(part)
   let box = boundsOf(line.trail)
   let near = knots.filter(k => k.isPicot && isOver(grown(box, 0.8), k.at)).map(k => onLine(line, 0, k.at))
-  sortBy(near, o => o.away).slice(0, 1).filter(o => o.away < 0.8 && o.share > 0.08 && o.share < 0.92).map(o => pickedPart(line, 0, o.share, PicotSize.Small)).at(0) ?? part
+  sortBy(near, o => o.away).slice(0, 1).filter(o => o.away < 0.8 && o.share > 0.08 && o.share < 0.92).map(o => pickedPart(line, 0, o.share, trimOf(TrimKind.Small))).at(0) ?? part
 // 結び目1つは、ほぼ長さ1
 fn lengthInStitches(shape: Part) -> number = max(2, round(lengthOf(trailOf(shape))))
 // 同じ種類の、すぐ前に描いた物と同じ目数とピコで始める。前がスプリットリングでも、描いたばかりのリングは分けない
@@ -113,7 +113,7 @@ fn alikeOf(work: Tatting, shape: Part) -> Part = match partsOf(work).filter(p =>
   case some(last) => withRunsOf(shape, unsplit(last)),
   case none => shape,
 }
-fn withRunsOf(shape: Part, last: Part) -> Part = (last.picots.isEmpty() && last.counts.every(c => c <= 0) ? shape : shape with { counts: last.counts, picots: last.picots }) with { yarn: last.yarn }
+fn withRunsOf(shape: Part, last: Part) -> Part = (last.trims.isEmpty() && last.counts.every(c => c <= 0) ? shape : shape with { counts: last.counts, trims: last.trims }) with { yarn: last.yarn }
 // 同じ種類が続く時は、前と同じ面。チェインは、間にリングを作っても、前のチェインと同じ面で続ける。
 // チェインの次のリングは、ふくらむ側に付くなら同じ面のまま、もう1本のシャトルで作る。反対の側なら、裏返して作る
 fn facedAs(work: Tatting, lap: number, after: number, part: Part) -> Part:
@@ -169,10 +169,10 @@ fn unlinked(work: Tatting, i: number) -> Tatting = work with { links: work.links
 
 fn replaced(work: Tatting, part: Part) -> Tatting = work with { laps: work.laps.map(l => l with { parts: l.parts.map(p => p.id == part.id ? seated(part) : p) }) }
 fn spliced(numbers: number[], at: number, count: number, new: number[]) -> number[] = numbers.slice(0, at).concat(new).concat(numbers.slice(at + count))
-fn pickedPart(part: Part, run: number, share: number, size: PicotSize) -> Part = part with { counts: spliced(part.counts, run, 1, splitCount(part.counts.at(run) ?? 0, share)), picots: part.picots.slice(0, run).concat([size]).concat(part.picots.slice(run)) }
+fn pickedPart(part: Part, run: number, share: number, trim: Trim) -> Part = part with { counts: spliced(part.counts, run, 1, splitCount(part.counts.at(run) ?? 0, share)), trims: part.trims.slice(0, run).concat([trim]).concat(part.trims.slice(run)) }
 // 区間 run の、share の所にピコを付ける。目数は、その割合で分ける。決めていない所は、分けても決めないまま
-fn withPicot(work: Tatting, id: number, run: number, share: number, size: PicotSize) -> Tatting = match partOf(work, id).at(0) {
-  case some(part) => reseated(replaced(work, pickedPart(part, run, share, size)), Reseat(part=id, after=run, to=id, by=1)),
+fn withTrim(work: Tatting, id: number, run: number, share: number, trim: Trim) -> Tatting = match partOf(work, id).at(0) {
+  case some(part) => reseated(replaced(work, pickedPart(part, run, share, trim)), Reseat(part=id, after=run, to=id, by=1)),
   case none => work,
 }
 fn splitCount(count: number, share: number) -> number[]:
@@ -183,16 +183,23 @@ fn splitCount(count: number, share: number) -> number[]:
 fn reseatedKnot(k: Knot, r: Reseat) -> Knot:
   let at = seatedAt(r, k.part, k.place)
   k with { part: at.part, place: at.place }
-fn resized(work: Tatting, id: number, place: number, size: PicotSize) -> Tatting = match partOf(work, id).at(0) {
-  case some(part) => replaced(work, part with { picots: part.picots.map((p, i) => i + 1 == place && p != PicotSize.Turn ? size : p) }),
+// place に付いている物に、kind を持って触れた時。ピコでなくなれば、そこに付いていたつなぎは消える
+fn retouched(work: Tatting, id: number, place: number, kind: TrimKind) -> Tatting = withTrimAt(work, id, place, retrimmed(trimAt(work, id, place), kind))
+fn trimAt(work: Tatting, id: number, place: number) -> Trim = partOf(work, id).map(p => p.trims.slice(place - 1, place)).flat().at(0) ?? trimOf(TrimKind.Turn)
+fn withTrimAt(work: Tatting, id: number, place: number, trim: Trim) -> Tatting = match partOf(work, id).at(0) {
+  case some(part) => replaced(isPicot(trim.kind) ? work : withoutLinksAt(work, id, place), part with { trims: part.trims.map((t, i) => i + 1 == place && t.kind != TrimKind.Turn ? trim : t) }),
   case none => work,
 }
+// ビーズの数か、ジョセフィンノットの表目の回数を決める。輪のない物の数は、0にならない
+fn trimCounted(work: Tatting, id: number, place: number, count: number) -> Tatting:
+  let trim = trimAt(work, id, place)
+  withTrimAt(work, id, place, trim with { count: max(isPicot(trim.kind) ? 0 : 1, count) })
 // ピコを消すと、前後の区間が1つになり、そのピコのつなぎも消える
-fn withoutPicot(work: Tatting, id: number, place: number) -> Tatting = match partOf(work, id).at(0) {
+fn withoutTrim(work: Tatting, id: number, place: number) -> Tatting = match partOf(work, id).at(0) {
   case some(part) => reseated(replaced(withoutLinksAt(work, id, place), unpicked(part, place)), Reseat(part=id, after=place, to=id, by=-1)),
   case none => work,
 }
-fn unpicked(part: Part, place: number) -> Part = part with { counts: spliced(part.counts, place - 1, 2, [joinedCount(part.counts.at(place - 1) ?? 0, part.counts.at(place) ?? 0)]), picots: part.picots.filter((p, i) => i + 1 != place) }
+fn unpicked(part: Part, place: number) -> Part = part with { counts: spliced(part.counts, place - 1, 2, [joinedCount(part.counts.at(place - 1) ?? 0, part.counts.at(place) ?? 0)]), trims: part.trims.filter((p, i) => i + 1 != place) }
 fn joinedCount(a: number, b: number) -> number = (a > 0 && b > 0 ? 1 : -1) * (guessed(a) + guessed(b))
 fn withoutLinksAt(work: Tatting, id: number, place: number) -> Tatting = work with { links: work.links.filter(l => !(l.part == id && l.place == place || l.to == id && l.toPlace == place)) }
 // 0 にすると、決めていない所に戻る
@@ -231,7 +238,8 @@ fn otherKind(part: Part) -> Part:
 // === スプリットリング ===
 
 // リングの先で、前半と後半に分ける。先にピコがあれば、そのピコの代わりに分ける
-fn splitRing(work: Tatting, part: Part) -> Tatting = tipPlace(part) > 0 ? replaced(work, part with { picots: part.picots.map((p, i) => i + 1 == tipPlace(part) ? PicotSize.Turn : p) }) : withPicot(work, part.id, runAtTip(part), shareAtTip(part), PicotSize.Turn)
+fn splitRing(work: Tatting, part: Part) -> Tatting = splitOpen(withoutLinksAt(work, part.id, ending()), part)
+fn splitOpen(work: Tatting, part: Part) -> Tatting = tipPlace(part) > 0 ? replaced(work, part with { trims: part.trims.map((t, i) => i + 1 == tipPlace(part) ? trimOf(TrimKind.Turn) : t) }) : withTrim(work, part.id, runAtTip(part), shareAtTip(part), trimOf(TrimKind.Turn))
 fn pastTip(part: Part) -> Reseat = Reseat(part=part.id, after=runAtTip(part), to=part.id, by=tipPlace(part) > 0 ? 0 : 1)
 fn runAtTip(part: Part) -> number = part.seats.slice(1, -1).filter(s => s.far < 0.5).length
 fn shareAtTip(part: Part) -> number:
@@ -241,12 +249,25 @@ fn shareAtTip(part: Part) -> number:
 // 先にあるピコの番号。なければ -1
 fn tipPlace(part: Part) -> number = part.seats.map(s => s.far > 0.48 && s.far < 0.52).indexOf(true)
 // ふつうのリングに戻す。分けた所の前後の目数が合わさり、そこに付いていたつなぎは消える
-fn unsplitRing(work: Tatting, part: Part) -> Tatting = withoutPicot(work, part.id, turnOf(part))
+fn unsplitRing(work: Tatting, part: Part) -> Tatting = withoutTrim(work, part.id, turnOf(part))
 fn unsplit(part: Part) -> Part = isSplit(part) ? unpicked(part, turnOf(part)) : part
 fn splitToggled(work: Tatting, id: number) -> Tatting = match partOf(work, id).filter(p => p.isRing && !p.isMiddle).at(0) {
   case some(part) => isSplit(part) ? unsplitRing(work, part) : splitRing(work, part),
   case none => work,
 }
+
+// === モックリング ===
+
+// リングの形のまま、作り方をチェインに替える。終わりを始めにつないで閉じる
+fn mockToggled(work: Tatting, id: number) -> Tatting = match partOf(work, id).filter(p => isRooted(p) && !p.isMiddle).at(0) {
+  case some(part) => isMock(work, part) ? withoutLinksAt(work, id, ending()) : linkedAll(work, [mockLink(id)]),
+  case none => work,
+}
+// 前に描いたチェインの始めへ戻ってきたチェインは、そこにつないで、輪を閉じる。間にリングを作っていれば、リングの乗ったモックリングになる。
+// 1周に1つだけの模様では、周の終わりと見分けられないので、つながない
+fn closingLink(work: Tatting, lap: Lap, part: Part, after: number) -> Link[]:
+  let made = after > 0 ? lap.parts.slice(0, lap.parts.map(p => p.id).indexOf(after) + 1) : lap.parts
+  part.isRing || work.isRound && lap.fold < 2 ? [] : made.filter(p => !p.isRing && apart(p.start, part.end) < 0.3).slice(-1).map(p => Link(part=part.id, place=ending(), to=p.id, toPlace=0, turn=0))
 
 // === チェインの途中のリング ===
 
@@ -262,10 +283,10 @@ fn partedChain(part: Part, run: number, share: number, later: number) -> Part[]:
   let points = pointsAt(part.trail, part.walked, [far / 2, far, 0.5 + far / 2])
   let at = points.at(1) ?? part.end
   // 分ける所にピコがあるとみなして、そこで切る
-  let cut = pickedPart(part, run, share, PicotSize.Normal)
+  let cut = pickedPart(part, run, share, trimOf(TrimKind.Normal))
   let halves = [
-    part with { end: at, middle: points.at(0) ?? at, counts: cut.counts.slice(0, run + 1), picots: cut.picots.slice(0, run) },
-    part with { id: later, start: at, middle: points.at(2) ?? at, counts: cut.counts.slice(run + 1), picots: cut.picots.slice(run + 1) },
+    part with { end: at, middle: points.at(0) ?? at, counts: cut.counts.slice(0, run + 1), trims: cut.trims.slice(0, run) },
+    part with { id: later, start: at, middle: points.at(2) ?? at, counts: cut.counts.slice(run + 1), trims: cut.trims.slice(run + 1) },
   ]
   halves.map(h => seated(h))
 // 分けた所より後ろを指す番号は、後ろの1本へ移る
@@ -278,13 +299,13 @@ fn chainsAround(lap: Lap, id: number) -> Part[]:
 // 途中のリングを消すと、分かれていたチェインは1本に戻る。1本にすると形が変わる2本は、そのまま残す
 fn withoutRing(work: Tatting, ids: number[], first: Part, later: Part) -> Tatting:
   let trail = first.trail.concat(later.trail)
-  let joint = first with { end: later.end, middle: pointsAt(trail, walkedOf(trail), [0.5]).at(0) ?? first.end, counts: first.counts.concat(later.counts), picots: first.picots.concat([PicotSize.Normal]).concat(later.picots) }
+  let joint = first with { end: later.end, middle: pointsAt(trail, walkedOf(trail), [0.5]).at(0) ?? first.end, counts: first.counts.concat(later.counts), trims: first.trims.concat([trimOf(TrimKind.Normal)]).concat(later.trims) }
   let whole = seated(unpicked(joint, first.counts.length))
   let kept = withoutThese(work, ids)
   [first.middle, first.end, later.middle].every(p => whole.trail.some((q, i) => offLine(whole.trail.at(max(0, i - 1)) ?? q, q, p) < 0.5)) ? rejoined(kept, whole, first, later) : kept
 fn rejoined(work: Tatting, whole: Part, first: Part, later: Part) -> Tatting:
   let free = withoutLinksAt(withoutLinksAt(work, first.id, ending()), later.id, 0)
-  let moved = withoutThese(reseated(free, Reseat(part=later.id, after=0, to=first.id, by=first.picots.length)), [later.id])
+  let moved = withoutThese(reseated(free, Reseat(part=later.id, after=0, to=first.id, by=first.trims.length)), [later.id])
   moved with { laps: moved.laps.map(l => l with { parts: l.parts.map(p => p.id == whole.id ? whole : p) }) }
 
 // 作る順を、1つ前（-1）か後（1）へ

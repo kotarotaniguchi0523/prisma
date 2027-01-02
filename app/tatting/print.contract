@@ -1,8 +1,8 @@
 use { Pane, chartTop, legendLine } from "../chart/paper.contract"
 use { Plane, Point } from "../chart/line.contract"
 use { Tatting, partsOf } from "./lace.contract"
-use { onPaper, picotGlyph, markGlyph, startMark, threadInk } from "./draw.contract"
-use { picotName, picotsUsed, markName, marksUsed, countText } from "./words.contract"
+use { onPaper, trimGlyph, markGlyph, startMark, threadInk } from "./draw.contract"
+use { legendOf, trimsUsed, markName, marksUsed, countText } from "./words.contract"
 
 // 紙に書き出す時の、タティングの目数の数字と凡例。指図の書き方は chart/paper.contract
 
@@ -15,4 +15,4 @@ fn countOnPaper(sheet: Plane, pane: Pane, left: number, at: Point, count: number
   x < 0 || x > pane.wide || y < 0 || y > pane.tall ? [] : [`text\tmiddle\t${size}\t${left + x}\t${chartTop() + y + size * 0.35}\t${countText(count)}`]
 // 部品の下に敷く、渡る糸と、作り始めの印
 fn laceUnder(sheet: Plane, work: Tatting) -> string[] = [`line\t#1b2024\t${max(0.3, sheet.unit / 40)}\t${threadInk(sheet, work)}`, `line\t#56616a\t0.6\t${startMark(sheet, work)}`]
-fn laceLegend(work: Tatting) -> string[][] = picotsUsed(work).map(s => legendLine(picotGlyph(s, 40, 18), picotName(s))).concat(marksUsed(work).map(m => legendLine(markGlyph(m, 40, 18), markName(m))))
+fn laceLegend(work: Tatting) -> string[][] = trimsUsed(work).map(s => legendLine(trimGlyph(s, 40, 18), legendOf(work, s))).concat(marksUsed(work).map(m => legendLine(markGlyph(m, 40, 18), markName(m))))

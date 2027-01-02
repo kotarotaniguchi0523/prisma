@@ -7,16 +7,32 @@ use { totalsBefore } from "../chart/fabric.contract"
 // 位置は、右と上が正で、円の図では中心が 0。長さは、図の中だけの物差しで、仕上がりの長さではない。
 // 同じ模様が並ぶ周は、1つめの模様だけを持つ。ほかの模様は、描く時に回して（平らな図では、ずらして）求める
 
-// Small は、つなぐための短いピコ。Turn はピコではなく、スプリットリングで、もう1本のシャトルに持ち替える所
-enum PicotSize = Small | Normal | Long | Turn
+// 目と目の間に付く物。Small は、つなぐための短いピコ。Bead は、芯の糸に通したビーズ。
+// Josephine は、線の上にもう1本の糸で作る小さなリング（ジョセフィンノット）。
+// Turn は飾りではなく、スプリットリングで、もう1本のシャトルに持ち替える所
+enum TrimKind = Small | Normal | Long | Bead | Josephine | Turn
+// count は、ビーズの数。ジョセフィンノットでは、表目の回数
+type Trim = { kind: TrimKind, count: number }
+// 線に触れた時に付く物。ジョセフィンノットは、指示のない時の表目10回で始める
+fn trimOf(kind: TrimKind) -> Trim = Trim(kind=kind, count=kind == TrimKind.Bead ? 1 : kind == TrimKind.Josephine ? 10 : 0)
+// もう付いている物に、kind を持って触れた時。ビーズは1つ増え、ピコの長さを替えてもビーズは残る
+fn retrimmed(trim: Trim, kind: TrimKind) -> Trim:
+  let isKnot = trim.kind == TrimKind.Josephine
+  match kind {
+    case Bead => isKnot ? trimOf(kind) : trim with { count: min(99, trim.count + 1) },
+    case Josephine => isKnot ? trim : trimOf(kind),
+    case _ => Trim(kind=kind, count=isKnot ? 0 : trim.count),
+  }
+// 糸の輪になって、つなぐことのできる物か
+fn isPicot(kind: TrimKind) -> bool = kind == TrimKind.Small || kind == TrimKind.Normal || kind == TrimKind.Long
 // 線の上の1点。out は、ピコが伸びる向き（長さ1）。far は、線の始めからどれだけ進んだ所か（0から1）
 type Seat = { at: Point, out: Point, far: number }
 
 // リングは、根元 start から出て、先 middle で折り返し、根元に戻る。wide は幅で、反時計回りなら正、時計回りなら負。
-// スプリットリングは、picots の中に Turn が1つある。前半は start から middle まで、後半も start から middle までを、別の糸で作る。
+// スプリットリングは、trims の中に Turn が1つある。前半は start から middle まで、後半も start から middle までを、別の糸で作る。
 // だから終わり end は middle にあり、次の物はそこから始まる。目数とピコは、線を1周する順に並べて持つ。後半は、作る向きの逆になる。
 // チェインは、start から、いちばんふくらむ所 middle を通って、end まで。
-// isMiddle は、図の真ん中を囲む丸いリング。counts は、ピコで区切った区間の目数で、picots より1つ多い。
+// isMiddle は、図の真ん中を囲む丸いリング。counts は、ピコで区切った区間の目数で、trims より1つ多い。
 // 0以下は、まだ決めていない所。符号を取った数は、線の長さから見積もった目数で、ピコを触れた所に留めるためだけに使う
 type Part = {
   id: number,
@@ -27,7 +43,7 @@ type Part = {
   end: Point,
   wide: number,
   counts: number[],
-  picots: PicotSize[],
+  trims: Trim[],
   isBack: bool,
   yarn: number,
   // スプリットリングの後半の糸。ほかの物では、yarn と同じ
@@ -70,10 +86,13 @@ fn lapOf(work: Tatting, id: number) -> number:
 fn lapWith(work: Tatting, id: number) -> Lap = lapAt(work, lapOf(work, id))
 fn outerLap(work: Tatting) -> number = work.laps.length - 1
 // 持ち替える所が、何番めのピコの所にあるか。なければ 0
-fn turnOf(part: Part) -> number = part.picots.map(p => p == PicotSize.Turn).indexOf(true) + 1
+fn turnOf(part: Part) -> number = part.trims.map(t => t.kind == TrimKind.Turn).indexOf(true) + 1
 fn isSplit(part: Part) -> bool = turnOf(part) > 0
 // 作り終わると、根元に戻るか。スプリットリングは、チェインと同じに先へ進む
 fn isRooted(part: Part) -> bool = part.isRing && !isSplit(part)
+// 終わりを自分の始めにつないだ、モックリングか。見た目はリングで、作り方はチェイン
+fn isMock(work: Tatting, part: Part) -> bool = isRooted(part) && work.links.some(l => l == mockLink(part.id))
+fn mockLink(id: number) -> Link = Link(part=id, place=ending(), to=id, toPlace=0, turn=0)
 // 終わりの点を指す番号
 fn lastPlace(part: Part) -> number = isSplit(part) ? turnOf(part) : part.isRing ? 0 : ending()
 
@@ -148,7 +167,7 @@ fn labelAt(part: Part, seat: Seat) -> Point:
   let isNarrow = part.isRing && !part.isMiddle && max(off, -1 * off) < 1.15 && along < apart(part.start, part.middle) * 0.6
   moved(seat.at, seat.out, isNarrow ? 0.95 : -0.95, 0)
 
-fn tallOfPicot(size: PicotSize) -> number = match size { case Small => 0.5, case Normal => 1, case Long => 2, case Turn => 0 }
+fn tallOfPicot(kind: TrimKind) -> number = match kind { case Small => 0.5, case Normal => 1, case Long => 2, case _ => 0 }
 fn seatOf(part: Part, place: number) -> Seat = part.seats.at(place == ending() ? -1 : place) ?? Seat(at=part.start, out=Point(x=0, y=1), far=0)
 // 線の上の、始めから fars だけ進んだ所の点
 fn pointsAt(trail: Point[], walked: number[], fars: number[]) -> Point[] = fars.map(f => seatAt(trail, walked, f, 1).at)
@@ -157,7 +176,7 @@ fn walkedOf(trail: Point[]) -> number[] = totalsBefore(trail.map((p, i) => i == 
 // ピコの先。始点と終点は、線の端
 fn tipOf(part: Part, place: number) -> Point:
   let seat = seatOf(part, place)
-  part.picots.slice(place - 1, place).filter(p => place > 0).map(p => moved(seat.at, seat.out, tallOfPicot(p), 0)).at(0) ?? seat.at
+  part.trims.slice(place - 1, place).filter(t => place > 0).map(t => moved(seat.at, seat.out, tallOfPicot(t.kind), 0)).at(0) ?? seat.at
 
 // === 並べる ===
 

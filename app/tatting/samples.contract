@@ -1,8 +1,8 @@
 use { Point, Ghost, Plane, pi } from "../chart/line.contract"
 use { Knot, knotsOf, laceBodies, partNear, partsWithin, OnLine, landings, placedOf, onLine } from "./touch.contract"
-use { counted, drawnFrom, linkOf, linkedAll, reordered, slidParts, withDrawing, withPicot, withoutParts, withoutPicot, swappedKind, facing, homed, linkFrom, withFold, dyedPart, bent, Grip, splitToggled, drawnOn, groundOver, passedTip } from "./edit.contract"
-use { PicotSize, Tatting, isClosed, lapAt, partOf, partsOf, tattingOf, tipOf, pitchOf, Link, foldIn, wayRound, isSplit } from "./lace.contract"
-use { LacePlan, Reach, lacePlanOf, withPicotOn, tracedRubbed, Rubbed } from "./preview.contract"
+use { counted, drawnFrom, linkOf, linkedAll, reordered, slidParts, withDrawing, withTrim, withoutParts, withoutTrim, swappedKind, facing, homed, linkFrom, withFold, dyedPart, bent, Grip, splitToggled, drawnOn, groundOver, passedTip } from "./edit.contract"
+use { TrimKind, Tatting, isClosed, lapAt, partOf, partsOf, tattingOf, tipOf, pitchOf, Link, foldIn, wayRound, isSplit, trimOf } from "./lace.contract"
+use { LacePlan, Reach, lacePlanOf, withTrimOn, tracedRubbed, Rubbed } from "./preview.contract"
 use { laceSheetOf, onPaper, laceInk } from "./draw.contract"
 use { laceIn, laceText } from "./saved.contract"
 use { laceNotices, laceSentences } from "./words.contract"
@@ -25,19 +25,19 @@ assert partsOf(drew(tattingOf(false, 1), bowFrom(p(0, 0), p(8, 0), 3))).map(q =>
 assert partsOf(drew(tattingOf(false, 1), range(9).map(i => dropAt(0, 0).at(8 - i) ?? p(0, 0)))).map(q => q.wide < 0) == [true]
 
 // 18目のリングに触れて、4、5、5、4 に分ける
-fn petal(work: Tatting, id: number) -> Tatting = withPicot(withPicot(withPicot(counted(work, id, 0, 18), id, 0, 0.23, PicotSize.Normal), id, 1, 0.36, PicotSize.Long), id, 2, 0.55, PicotSize.Normal)
+fn petal(work: Tatting, id: number) -> Tatting = withTrim(withTrim(withTrim(counted(work, id, 0, 18), id, 0, 0.23, trimOf(TrimKind.Normal)), id, 1, 0.36, trimOf(TrimKind.Long)), id, 2, 0.55, trimOf(TrimKind.Normal))
 assert partsOf(petal(oneRing(), 1)).map(q => q.counts).flat() == [4, 5, 5, 4]
-assert partsOf(petal(oneRing(), 1)).map(q => q.picots.length) == [3]
+assert partsOf(petal(oneRing(), 1)).map(q => q.trims.length) == [3]
 fn petalText() -> string = "tatting\tflat\t1\t\nlap 1\nring 0,0 0,7 0,0 4.396 4,5,5,4 nln f 1"
 assert laceText(petal(oneRing(), 1), "") == petalText()
 // 目数を決めていない区間は、割っても決めないまま。ピコは、触れた所の近くに留まる
-assert partsOf(withPicot(oneRing(), 1, 0, 0.7, PicotSize.Normal)).map(q => q.counts.every(c => c < 0)) == [true]
-assert partsOf(withPicot(oneRing(), 1, 0, 0.7, PicotSize.Normal)).map(q => q.seats.map(s => round(s.far * 10))) == [[0, 7, 10]]
+assert partsOf(withTrim(oneRing(), 1, 0, 0.7, trimOf(TrimKind.Normal))).map(q => q.counts.every(c => c < 0)) == [true]
+assert partsOf(withTrim(oneRing(), 1, 0, 0.7, trimOf(TrimKind.Normal))).map(q => q.seats.map(s => round(s.far * 10))) == [[0, 7, 10]]
 assert partsOf(counted(oneRing(), 1, 0, 0)).map(q => q.counts) == partsOf(oneRing()).map(q => q.counts)
 // 真ん中のピコは、リングの先にある
 assert round(tipOf(partOf(petal(oneRing(), 1), 1).at(0) ?? drawnFrom(oneRing(), [], [], 0).part, 2).y) == 9
 // 消すと、前後の目数が合わさる
-assert partsOf(withoutPicot(petal(oneRing(), 1), 1, 2)).map(q => q.counts).flat() == [4, 10, 4]
+assert partsOf(withoutTrim(petal(oneRing(), 1), 1, 2)).map(q => q.counts).flat() == [4, 10, 4]
 
 // 次のリングは、同じ目数とピコで始まり、続けて描いたチェインは裏返る
 fn twoRings() -> Tatting = drew(readSample(petalText()), dropAt(6.2, 0))
@@ -95,8 +95,8 @@ assert partsOf(swappedKind(flower(), 1)).map(q => q.isRing) == [false, false]
 
 // 線を読む
 fn reachOfLace(work: Tatting) -> Reach = Reach(knots=knotsOf(work), bodies=laceBodies(work))
-fn planFor(work: Tatting, line: Point[]) -> LacePlan = lacePlanOf(work, reachOfLace(work), laceSheetOf(work, 1), PicotSize.Normal, line.map(q => onPaper(laceSheetOf(work, 1), q)), 0)
-fn planName(plan: LacePlan) -> string = match plan { case Nothing => "-", case AddPicot(on, near) => `picot ${on.part} ${on.run}`, case SizePicot(part, place) => `size ${part} ${place}`, case Join(link) => `join ${link.part} ${link.place} ${link.to} ${link.toPlace} ${link.turn}`, case Unjoined => "unjoined", case Draw(drawing) => drawing.part.isRing ? "ring" : "chain", case PickRun(choice) => `run ${choice.run}`, case SlideParts(ids, by) => "slide", case BendPart(id, grip, to) => "bend" }
+fn planFor(work: Tatting, line: Point[]) -> LacePlan = lacePlanOf(work, reachOfLace(work), laceSheetOf(work, 1), TrimKind.Normal, line.map(q => onPaper(laceSheetOf(work, 1), q)), 0)
+fn planName(plan: LacePlan) -> string = match plan { case Nothing => "-", case AddTrim(on, near) => `picot ${on.part} ${on.run}`, case TouchTrim(part, place) => `size ${part} ${place}`, case Join(link) => `join ${link.part} ${link.place} ${link.to} ${link.toPlace} ${link.turn}`, case Unjoined => "unjoined", case Draw(drawing) => drawing.part.isRing ? "ring" : "chain", case PickRun(choice) => `run ${choice.run}`, case SlideParts(ids, by) => "slide", case BendPart(id, grip, to) => "bend" }
 assert planName(planFor(oneRing(), [p(0, 7)])) == "picot 1 0"
 assert planName(planFor(petal(oneRing(), 1), [p(0, 9)])) == "size 1 2"
 assert planName(planFor(oneRing(), [p(30, 30)])) == "-"
@@ -112,7 +112,7 @@ assert partsWithin(twoRings(), laceBodies(twoRings()), [p(-4, -1), p(4, -1), p(4
 assert partNear(flower(), laceBodies(flower()), p(0, 8)).map(c => c.ids) == [[1]]
 // 注意
 assert laceNotices(flower()) == []
-assert laceNotices(withPicot(oneRing(), 1, 0, 0.5, PicotSize.Small)).length == 1
+assert laceNotices(withTrim(oneRing(), 1, 0, 0.5, trimOf(TrimKind.Small))).length == 1
 
 // 描いて作ると、画面の組み立ての上限を超える。残す時と同じ文字から読む
 fn readSample(text: string) -> Tatting = laceIn(text).at(0) ?? tattingOf(false, 1)
@@ -259,7 +259,7 @@ assert isClosed(reordered(sampleFlower(), 1, 1), lapAt(reordered(sampleFlower(),
 fn nested() -> Tatting = readSample("tatting\tround\t4\t\nlap 4\nring 0,2 0,6 0,2 3 9 - f 1\nlap 4\nring 0,14 0,8.6 0,14 3 9,9 n f 1")
 fn innerPicot() -> OnLine = OnLine(part=1, copy=0, run=0, share=0.5, away=0)
 assert planName(planFor(nested(), [p(0, 6)])) == "picot 1 0"
-assert withPicotOn(nested(), innerPicot(), knotsOf(nested()).filter(k => k.part == 2 && k.place == 1 && k.copy == 0), PicotSize.Normal).links.map(l => [l.part, l.place, l.to, l.toPlace, l.turn]) == [[2, 1, 1, 1, 0]]
+assert withTrimOn(nested(), innerPicot(), knotsOf(nested()).filter(k => k.part == 2 && k.place == 1 && k.copy == 0), TrimKind.Normal).links.map(l => [l.part, l.place, l.to, l.toPlace, l.turn]) == [[2, 1, 1, 1, 0]]
 
 // 長くなぞっても、横切った線を飛ばさない
 fn longChain() -> Tatting = readSample("tatting\tflat\t1\t\nlap 1\nchain 0,-40 0.5,0 0,40 0 9 - f 1")

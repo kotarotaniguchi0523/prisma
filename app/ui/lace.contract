@@ -1,10 +1,10 @@
 use { Area } from "../chart/draw.contract"
 use { Plane, Point, Ghost, inkParts } from "../chart/line.contract"
 use { Tint, Yarn } from "../chart/work.contract"
-use { Part, PicotSize, Tatting, lapAt, lapOf, partOf, partsOf, guessed, isSplit, turnOf, lapWith } from "../tatting/lace.contract"
-use { allCopies, laceInks, onPaper, picotGlyph, startMark, threadInk } from "../tatting/draw.contract"
+use { Part, TrimKind, Tatting, lapAt, lapOf, partOf, partsOf, guessed, isSplit, turnOf, lapWith, isMock, isRooted } from "../tatting/lace.contract"
+use { allCopies, laceInks, onPaper, trimGlyph, startMark, threadInk } from "../tatting/draw.contract"
 use { LaceChoice, soleId } from "../tatting/touch.contract"
-use { countWords, laceNoticeWords, laceNotices, partSentence, picotName, countText, picotSizes } from "../tatting/words.contract"
+use { countWords, laceNoticeWords, laceNotices, partSentence, trimName, countText, trimKinds, trimWords } from "../tatting/words.contract"
 use { Balloon } from "./balloon.contract"
 use { Divider, IconKey, Pressable, Problem, Stepper } from "./controls.contract"
 use { OverPlane } from "./frame.contract"
@@ -49,7 +49,8 @@ component LaceInk(ghost: Ghost, sheet: Plane, tint: Tint):
         stroke-width=hookWidth(sheet) * 1.4
         stroke-linecap="round"
         stroke-linejoin="round"
-    path d=ghost.dots fill=threadOf(tint)
+    for part, i in inkParts(ghost.dots) key=i:
+      path d=part fill=threadOf(tint)
 
 // 目数の数字。1つめの模様にだけ書く
 component LaceCounts(work: Tatting, sheet: Plane, chosen: LaceChoice[]):
@@ -74,28 +75,28 @@ component LaceCount(at: Point, count: number, size: number, isChosen: bool):
 
 // === 台 ===
 
-component PicotKey(size: PicotSize, chosen: bool, on: action()):
+component TrimKey(kind: TrimKind, chosen: bool, on: action()):
   view:
-    DockKey(name=picotName(size), chosen=chosen, on=on, place="picot", wide=52):
-      PicotGlyph(size=size, wide=40, tall=36)
-component PicotGlyph(size: PicotSize, wide: number, tall: number):
+    DockKey(name=trimName(kind), chosen=chosen, on=on, place="picot", wide=52):
+      TrimGlyph(kind=kind, wide=40, tall=36)
+component TrimGlyph(kind: TrimKind, wide: number, tall: number):
   view:
-    HookInk(ghost=picotGlyph(size, wide, tall), wide=wide, tall=tall, color="ink", width=1.6)
-component PicotRow(held: PicotSize, isHeld: bool, on: action(PicotSize)):
+    HookInk(ghost=trimGlyph(kind, wide, tall), wide=wide, tall=tall, color="ink", width=1.6)
+component TrimRow(held: TrimKind, isHeld: bool, on: action(TrimKind)):
   view:
     DockRow():
-      for size in picotSizes() key=picotName(size):
-        PicotKey(size=size, chosen=(isHeld && size == held), on=on(size))
-component RingPicots(x: number, y: number, held: PicotSize, on: action(PicotSize)):
+      for kind in trimKinds() key=trimName(kind):
+        TrimKey(kind=kind, chosen=(isHeld && kind == held), on=on(kind))
+component RingTrims(x: number, y: number, held: TrimKind, on: action(TrimKind)):
   view:
-    for size, i in picotSizes() key=picotName(size):
-      RingKey(x=x, y=y, place=i, name=picotName(size), chosen=size == held, on=on(size)):
-        PicotGlyph(size=size, wide=36, tall=36)
+    for kind, i in trimKinds() key=trimName(kind):
+      RingKey(x=x, y=y, place=i, name=trimName(kind), chosen=kind == held, on=on(kind)):
+        TrimGlyph(kind=kind, wide=36, tall=36)
 
 // === 選んだ物のそば ===
 
 // リングかチェインを1つ選んでいる時は、区間の目数と、作る順と、面を直せる
-component LaceBubble(work: Tatting, sheet: Plane, spare: number, choice: LaceChoice, area: Area, pickRun: action(number), setCount: action(number), reorder: action(number), turn: action(), swap: action(), toggleSplit: action(), erase: action(), close: action()):
+component LaceBubble(work: Tatting, sheet: Plane, spare: number, choice: LaceChoice, area: Area, pickRun: action(number), pickTrim: action(number), setCount: action(number), reorder: action(number), turn: action(), swap: action(), toggleSplit: action(), toggleMock: action(), erase: action(), close: action()):
   derive single = partOf(work, soleId(choice))
   derive notices = laceNotices(work).filter(n => choice.ids.includes(n.part))
   view:
@@ -106,18 +107,32 @@ component LaceBubble(work: Tatting, sheet: Plane, spare: number, choice: LaceCho
             for count, i in part.counts key=i:
               if i > 0 && i == turnOf(part):
                 Divider()
-              RunKey(count=count, chosen=i == choice.run, on=pickRun(i), id=`run-${i}`)
-          Stepper(
-            label="目数。0は、まだ決めない",
-            value=max(0, part.counts.at(choice.run) ?? 0),
-            first=guessed(part.counts.at(choice.run) ?? 0),
-            least=0,
-            most=99,
-            on=setCount,
-            id="count",
-            types=true,
-            unset="？"
-          )
+              RunKey(chosen=choice.trim == 0 && i == choice.run, say=countWords(count), count=countText(count), on=pickRun(i), id=`run-${i}`)
+              for trim in part.trims.slice(i, i + 1).filter(t => t.count > 0) key=0:
+                RunKey(chosen=choice.trim == i + 1, say=trimWords(trim, false), count=`${trim.count}`, on=pickTrim(i + 1), id=`trim-${i + 1}`):
+                  TrimGlyph(kind=(trim.kind == TrimKind.Josephine ? trim.kind : TrimKind.Bead), wide=26, tall=24)
+          if choice.trim > 0:
+            Stepper(
+              label="数",
+              value=part.trims.at(choice.trim - 1)?.count ?? 0,
+              least=0,
+              most=99,
+              on=setCount,
+              id="trim-count",
+              types=true
+            )
+          else:
+            Stepper(
+              label="目数。0は、まだ決めない",
+              value=max(0, part.counts.at(choice.run) ?? 0),
+              first=guessed(part.counts.at(choice.run) ?? 0),
+              least=0,
+              most=99,
+              on=setCount,
+              id="count",
+              types=true,
+              unset="？"
+            )
       if !notices.isEmpty():
         box padding="0 12px":
           Problem(words=notices.map(n => laceNoticeWords(n.notice)).join(""))
@@ -156,13 +171,23 @@ component LaceBubble(work: Tatting, sheet: Plane, spare: number, choice: LaceCho
               id="lace-split",
               chosen=isSplit(part)
             )
+          if isRooted(part) && !part.isMiddle:
+            IconKey(
+              name="モックリング",
+              say=(isMock(work, part) ? "ふつうのリングに戻す" : "モックリングにする"),
+              on=toggleMock,
+              id="lace-mock",
+              chosen=isMock(work, part)
+            )
         IconKey(name="消しゴム", say="消す", on=erase, id="lace-erase")
         Divider()
         IconKey(name="閉じる", say="選ぶのをやめる", on=close, id="lace-close")
-component RunKey(count: number, chosen: bool, on: action(), id: string):
+component RunKey(chosen: bool, say: string, count: string, on: action(), id: string):
+  slot
   view:
-    button aria-label=countWords(count) aria-pressed=chosen press=on testId=id min-width=40 height=44 flex-shrink=0 border-radius=12 background-color=(chosen ? "chosen.wash" : "panel") class=Pressable:
-      text countText(count) font-size=17
+    button aria-label=say aria-pressed=chosen press=on testId=id min-width=40 height=44 flex-shrink=0 border-radius=12 background-color=(chosen ? "chosen.wash" : "panel") display="flex" align-items="center" justify-content="center" class=Pressable:
+      children
+      text count font-size=17
         font-weight=(chosen ? 700 : 500)
         color=(chosen ? "chosen" : "ink")
         font-variant-numeric="tabular-nums"
