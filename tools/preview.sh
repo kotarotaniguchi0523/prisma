@@ -33,8 +33,8 @@ case $1 in
     swap screens/editor.contract 'opacity=(screen.prefersReducedMotion ? 0.16 : 0)
                     animation="fade-out 500ms ease-out"' 'opacity=0.16'
     # Linux 版は、窓の大きさを聞けない。画像と同じ大きさだと答えておく
-    for file in editor crochet tatting; do
-      swap screens/$file.contract 'resource screen = exactViewport() as shape Screen' "derive screen = Screen(width=${size%x*}, height=${size#*x}, prefersReducedMotion=false)"
+    for file in screens/editor screens/crochet screens/tatting ui/frame ui/palette; do
+      swap "$file.contract" 'resource screen = exactViewport() as shape Screen' "derive screen = Screen(width=${size%x*}, height=${size#*x}, prefersReducedMotion=false)"
     done
     # Linux 版は、時計だけを聞くこともできない。作り直した時刻だと答えておく
     swap app.contract 'resource clock = exactTime() as shape Clock' "derive clock = Clock(epochAtZero=$(date +%s)000)"
@@ -42,7 +42,7 @@ case $1 in
     if [ -n "${DOING:-}" ]; then sed -i "1i use { At, Block, Side } from \"./chart/shape.contract\"" "$work/app/app.contract"; swap app.contract "firstViewing(openId, chart.id, Doing.Drawing)" "firstViewing(openId, chart.id, $DOING)"; fi
     # DARK=1 なら、暗い画面の色だけで作る
     if [ -n "${DARK:-}" ]; then sed -i -E 's/light-dark\([^,]+, *([^)]+)\)/light-dark(\1, \1)/' "$work/app/app.forma"; fi
-    cd "$work/app" && CARGO_PROFILE_DEV_OPT_LEVEL=2 exact dev linux --once | sed -n 's/^Run //p' > "$work/program"
+    cd "$work/app" && CARGO_PROFILE_DEV_OPT_LEVEL=${CARGO_PROFILE_DEV_OPT_LEVEL:-2} exact dev linux --once | sed -n 's/^Run //p' > "$work/program"
     cat "$work/program" ;;
   shot)
     url=$2; out=$3; shift 3
@@ -54,12 +54,15 @@ case $1 in
     export DISPLAY=$display GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none XDG_DATA_HOME=${DATA:-$(mktemp -d)} GTK_THEME=${THEME:-Adwaita}
     sleep 1
     dbus-run-session "$(cat "$work/program")" --url "$url" > "$XDG_DATA_HOME/app.log" 2>&1 & app=$!
+    # 小さい画面では、最初の窓も画面の大きさまで縮む
+    initial="$((wide + 8 < 540 ? wide + 8 : 540))x$((high + 55 < 480 ? high + 55 : 480))"
     window=
     for _ in $(seq 60); do
-      window=$(xwininfo -root -tree | awk '/540x480/ {print $1; exit}')
+      window=$(xwininfo -root -tree | awk -v size="$initial" 'index($0, " " size "+") {print $1; exit}')
       [ -n "$window" ] && break
       sleep 0.25
     done
+    [ -n "$window" ] || { cat "$XDG_DATA_HOME/app.log" >&2; echo "窓が見つかりません" >&2; exit 1; }
     xdotool windowsize "$window" $((wide + 8)) $((high + 55))
     sleep "${WAIT:-3}"
     for step in "$@"; do xdotool $step; sleep 0.7; done

@@ -72,8 +72,13 @@ component Dialog(title: string, done: string, mark: string, off: bool, on: actio
 // 言葉のボタン。取り返しにくい操作と、困った時の帯だけで使う
 component Key(label: string, on: action(), id: string, off: bool = false):
   view:
-    button aria-label=label disabled=off press=on testId=id min-width=44 height=44 flex-shrink=0 padding="0 14px" class=Raised:
-      text label font-size=15 color=(off ? "ink.quiet" : "ink") white-space="nowrap"
+    button aria-label=label disabled=off press=on testId=id min-width=44 max-width="100%" height=44 flex-shrink=0 padding="0 14px" class=Raised:
+      text label font-size=15
+        color=(off ? "ink.quiet" : "ink")
+        max-width="100%"
+        overflow="hidden"
+        text-overflow="ellipsis"
+        white-space="nowrap"
 
 // 打った文字の中の、整数。全角の数字も、「目」などが混じっていても読む
 fn wholeIn(text: string) -> number? = parseNumber((text.normalize("NFKC").split(".").at(0) ?? "").split("").filter(c => "0123456789".includes(c)).join(""))

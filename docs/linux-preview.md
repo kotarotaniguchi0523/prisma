@@ -27,6 +27,8 @@ tools/preview.sh shot /work/1 tapped.png "mousemove 604 451 click 1"
 
 - `DARK=1 tools/preview.sh build` は、暗い画面で作ります。
 - `SIZE=820x1180` を作る時と撮る時の両方に付けると、縦向きになります。
+- `SIZE=507x768` で、画面を分けた時の上の台の折り返しを確かめられます。
+- 置き方だけを繰り返し確かめる時は、`CARGO_PROFILE_DEV_OPT_LEVEL=0 tools/preview.sh build` で組み立てを早められます。動きの速さを比べる時は、指定を外して作り直します。
 - `DOING='Doing.Enclosed(Block(row=2, column=2, rows=4, columns=8))' tools/preview.sh build` のように書くと、開いた時からその状態にします。
 - `DATA=/tmp/a` を撮る時に付けると、作品と書き出した紙が `/tmp/a` に残ります。
 

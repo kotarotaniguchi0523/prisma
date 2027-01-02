@@ -22,7 +22,7 @@ use { pen-canvas } from "local/pen"
 // 選んだ物にできることは、その物のすぐそばに出す
 
 // paper は、100%の時の紙
-fn wholeZoom(paper: Sheet, screen: Screen) -> number = max(0.03, min(1, floor(100 * zoomIn(paper, screen.width - aroundWide() - 24, screen.height - aroundTop() - aroundBottom() - 8)) / 100))
+fn wholeZoom(paper: Sheet, screen: Screen) -> number = max(0.03, min(1, floor(100 * zoomIn(paper, screen.width - aroundWide() - 24, screen.height - aroundTop(screen) - aroundBottom() - 8)) / 100))
 
 // 選んだ糸は、図を切り替えても変えない。していること、入れかけの端の数字、倍率は、図ごとに覚えておく
 component Editor(id: string):
@@ -320,9 +320,9 @@ component ChartEditor:
     // 下の端から引き始めた線が、ホームに戻る動きにならないようにする。もう1度払えば戻れる
     box position="relative" width="100%" height="100%" -exact-defer-system-gestures="bottom":
       box position="absolute" inset=0:
-        scroll width="100%" height="100%" overflow-x="auto" overflow-y="auto" scroll-padding="72px 8px 88px":
+        scroll width="100%" height="100%" overflow-x="auto" overflow-y="auto" scroll-padding=`${aroundTop(screen) - 8}px 8px 88px`:
           // 図が小さい時は真ん中に、大きい時は端から見えるようにする
-          box min-width="100%" min-height="100%" width=sheetWide(sheet) + max(0, spread.left + spread.right) * sheet.wide + aroundWide() height=sheetTall(sheet) + max(0, spread.up) * sheet.tall + aroundTop() + aroundBottom() padding=`${aroundTop()}px 0 ${aroundBottom()}px` box-sizing="border-box" display="flex" align-items="center" justify-content="center":
+          box min-width="100%" min-height="100%" width=sheetWide(sheet) + max(0, spread.left + spread.right) * sheet.wide + aroundWide() height=sheetTall(sheet) + max(0, spread.up) * sheet.tall + aroundTop(screen) + aroundBottom() padding=`${aroundTop(screen)}px 0 ${aroundBottom()}px` box-sizing="border-box" display="flex" align-items="center" justify-content="center":
             box position="relative" width=sheetWide(sheet) height=sheetTall(sheet) flex-shrink=0 margin=`${max(0, spread.up) * sheet.tall}px ${max(0, spread.right) * sheet.wide}px 0 ${max(0, spread.left) * sheet.wide}px`:
               for area in spreadAreas(sheet, fabric, spread) key=0:
                 SpreadPaper(area=area)
@@ -487,7 +487,7 @@ component ChartEditor:
                 case _
                   box
         // ペン先のいる所。広げていて段と目の数字が見えない時も、本と見比べられる。上の見本と同じ理由で、ここだけで描き直す
-        box position="absolute" left=16 top=76 pointer-events="none":
+        box position="absolute" left=16 top=aroundTop(screen) - 4 pointer-events="none":
           for at in trail.slice(-1).slice(0, 1) key=0:
             PenPlace(words=penWords(sheet, fabric, doing, isBoxing, trail, at))
         if isBrokenChart:
@@ -587,7 +587,7 @@ component ChartEditor:
           if !locked:
             EdgeKey(on=start(Doing.Shaping(Side.Right)), waits=hasDraft)
           IconKey(name="広げる", say="図の大きさを変える", on=openSize, id="tool-size")
-      box position="absolute" left=0 right=0 top=72 z-index=4:
+      box position="absolute" left=0 right=0 top=aroundTop(screen) - 8 z-index=4:
         Troubles()
 
 fn previewOf(sheet: Sheet, fabric: Fabric, doing: Doing, held: Doing, boxing: bool, symbol: Symbol, yarn: number, cells: At[]) -> Preview:

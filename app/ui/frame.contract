@@ -8,7 +8,8 @@ use { Divider, Floating, IconKey, NameKey, Pill, Pressable, Unseen, Problem } fr
 type Screen = { width: number, height: number, prefersReducedMotion: bool }
 // 図のまわりの余白。段と目の数字と、浮かべた道具が、ここに収まる
 fn aroundWide() -> number = 128
-fn aroundTop() -> number = 80
+fn twoRows(screen: Screen) -> bool = screen.width < 760
+fn aroundTop(screen: Screen) -> number = twoRows(screen) ? 144 : 80
 fn aroundBottom() -> number = 116
 fn numbersIn(points: string) -> number[] = points.split(" ").map(p => p.split(",").map(n => parseNumber(n) ?? 0)).flat()
 
@@ -31,6 +32,7 @@ component Handle(x: number, y: number):
 
 component TopPills(show: action(number), undo: action(), redo: action(), undoable: bool, redoable: bool):
   slot
+  resource screen = exactViewport() as shape Screen
   inject:
     work: Work
     chart: Chart
@@ -39,9 +41,9 @@ component TopPills(show: action(number), undo: action(), redo: action(), undoabl
     openSettings: action()
     openExport: action()
   view:
-    row position="absolute" left=16 right=16 top=12 z-index=2 gap=10 align-items="center" pointer-events="none":
-      box pointer-events="auto" flex-shrink=0:
-        Pill():
+    row position="absolute" left=16 right=16 top=12 z-index=2 gap=10 flex-direction=(twoRows(screen) ? "column" : "row") pointer-events="none":
+      row gap=10 align-items="center" flex-grow=1 flex-shrink=1 min-width=122:
+        row style=Floating padding=5 gap=2 align-items="center" pointer-events="auto" flex-shrink=1 min-width=56:
           IconKey(name="一覧", say="一覧", on=close, id="back")
           text work.name role="heading"
             aria-level=1
@@ -49,12 +51,13 @@ component TopPills(show: action(number), undo: action(), redo: action(), undoabl
             font-weight=600
             color="ink"
             padding="0 12px 0 4px"
-            max-width=220
+            flex-shrink=1
+            min-width=0
+            max-width=min(220, screen.width / 3)
             overflow="hidden"
             text-overflow="ellipsis"
             white-space="nowrap"
-      box pointer-events="auto" flex-shrink=1 min-width=0:
-        row style=Floating padding=5 align-items="center" max-width="100%":
+        row style=Floating padding=5 align-items="center" pointer-events="auto" flex-shrink=1 min-width=56:
           if keptCharts(work).length > 1:
             scroll flex-shrink=1 min-width=0 overflow-x="auto" overflow-y="hidden":
               row gap=2:
@@ -66,9 +69,10 @@ component TopPills(show: action(number), undo: action(), redo: action(), undoabl
                     chosen=(one.id == chart.id)
                   )
           IconKey(name="足す", say="図を足す", on=openNewChart, id="add-chart")
-      box flex=1
-      row gap=10 align-items="center" pointer-events="auto" flex-shrink=0:
-        children
+      row gap=10 align-items="center" justify-content="flex-end" pointer-events="auto" flex-shrink=1:
+        scroll flex-shrink=1 min-width=0 overflow-x="auto" overflow-y="hidden":
+          row gap=10 align-items="center":
+            children
         Pill():
           IconKey(name="取り消し", say="取り消し", on=undo, id="undo", off=!undoable, keys="Mod+Z")
           IconKey(name="やり直し", say="やり直し", on=redo, id="redo", off=!redoable, keys="Mod+Shift+Z")
@@ -134,9 +138,9 @@ fn isEndless(points: string) -> bool = points.length > 36000
 // ペン先の道具を出している時に軽く触れたら、しまうだけにする
 fn putsAway(summoned: number[], line: Point[]) -> bool = !summoned.isEmpty() && isTap(line)
 // 図の全体が、画面に収まる大きさ。whole は、100%の時の紙
-fn screenZoom(whole: Plane, screen: Screen) -> number = max(0.05, fitPlane(whole, screen.width - aroundWide() - 24, screen.height - aroundTop() - aroundBottom() - 8))
+fn screenZoom(whole: Plane, screen: Screen) -> number = max(0.05, fitPlane(whole, screen.width - aroundWide() - 24, screen.height - aroundTop(screen) - aroundBottom() - 8))
 // 小さい図は画面の真ん中に置くので、上にも場所が空く
-fn spareOver(sheet: Plane, screen: Screen) -> number = max(0, (screen.height - aroundTop() - aroundBottom() - sheet.tall) / 2)
+fn spareOver(sheet: Plane, screen: Screen) -> number = max(0, (screen.height - aroundTop(screen) - aroundBottom() - sheet.tall) / 2)
 
 // マス目のない図の、紙とペンの面。children はペンの面の下に、over は上に重ねる。
 // fine は、図の長さ1を、いくつに分けてペンの点を拾うか
@@ -154,8 +158,8 @@ component PlaneDesk(sheet: Plane, screen: Screen, fine: number, sketching: bool,
     drawLine("", false)
   view:
     box position="absolute" inset=0:
-      scroll width="100%" height="100%" overflow-x="auto" overflow-y="auto" scroll-padding="72px 8px 88px":
-        box min-width="100%" min-height="100%" width=sheet.wide + aroundWide() height=sheet.tall + aroundTop() + aroundBottom() padding=`${aroundTop()}px 0 ${aroundBottom()}px` box-sizing="border-box" display="flex" align-items="center" justify-content="center":
+      scroll width="100%" height="100%" overflow-x="auto" overflow-y="auto" scroll-padding=`${aroundTop(screen) - 8}px 8px 88px`:
+        box min-width="100%" min-height="100%" width=sheet.wide + aroundWide() height=sheet.tall + aroundTop(screen) + aroundBottom() padding=`${aroundTop(screen)}px 0 ${aroundBottom()}px` box-sizing="border-box" display="flex" align-items="center" justify-content="center":
           box position="relative" width=sheet.wide height=sheet.tall flex-shrink=0:
             children
             ChartStart(left=startOf(sheet, screen).x, top=startOf(sheet, screen).y)

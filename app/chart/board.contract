@@ -1,5 +1,5 @@
 use { Figure, figureHead, fitFigure, framesIn, isMoving, isSameFigure, linesRead, pieceCount, pieceInk, pieceLines, planeOf, restLines, settledFigure, sketchOf, skippedFigure, weightOf, weightOfLine, withLinesRead, inkWeightOf } from "./figure.contract"
-use { Craft, craftOf, Work, Chart, keptCharts, shownChart, withContent } from "./work.contract"
+use { Craft, craftOf, Work, Chart, readingOrder, withContent } from "./work.contract"
 use { Picture } from "./draw.contract"
 use { rowsPerFrame } from "./fabric.contract"
 use { Plane } from "./line.contract"
@@ -38,7 +38,7 @@ fn skippedBoard(board: Board) -> Board = stoodBoard(withFigure(board, skippedFig
 // 読めなかった図の名札
 fn lostKey(work: number, chart: number) -> string = `${work} ${chart}`
 // 開いた作品の図のうち、まだ読んでいないもの。見ている図が先
-fn unreadBoards(work: Work, boards: Board[], lost: string[]) -> Chart[] = [shownChart(work)].concat(keptCharts(work)).filter(c => craftOf(c) != Craft.Knitting && !lost.includes(lostKey(work.id, c.id)) && !boards.some(b => isOn(b, work.id, c.id)))
+fn unreadBoard(work: Work, boards: Board[], lost: string[]) -> Chart? = readingOrder(work).find(c => craftOf(c) != Craft.Knitting && !lost.includes(lostKey(work.id, c.id)) && !boards.some(b => isOn(b, work.id, c.id)))
 type Opening = { board: Board, lines: string[] }
 fn openingOf(work: Work, chart: Chart) -> Opening[]:
   let lines = chart.text.split("\n")

@@ -15,13 +15,13 @@ def fresh(): return [[['CastOn' if r==0 else K,1,None] for _ in range(W)] for r 
 def copied(g): return [[x[:] for x in r] for r in g]
 def same(g,cells):
     links={g[r][c][2] for r,c in cells}-{None}
-    return set(cells)|{(r,c) for r in range(len(g)) for c in range(W) if g[r][c][2] in links}
+    return set(cells)|{(r,c) for r,row in enumerate(g) for c,x in enumerate(row) if x[2] in links}
 def write(g,r,c,s,y):
     for a,b in same(g,[(r,c)]):
         if s: g[a][b][0]=s
         if y: g[a][b][1]=y
 def cells(b): return [(b[0]-1+i,b[1]-1+j) for i in range(b[2]) for j in range(b[3])]
-def inside(g,b): return b[0]+b[2]-1<=len(g) and b[1]+b[3]-1<=W
+def inside(g,b): return b[0]+b[2]-1<=len(g) and b[1]+b[3]-1<=len(g[0])
 def twice(g,b): links=[g[r][c][2] for r,c in cells(b) if g[r][c][2]]; return len(links)!=len(set(links))
 def stamped(g,b,to,flip=False,clear=False):
     old=copied(g)
@@ -41,15 +41,15 @@ def behind(g,number):
         rows=more
 def moved(x,marks,by): return (x[0],x[1]+by*sum(1 for m in marks if m[0]==x[0] and m[1]<x[1]),x[2]) if x else None
 
-def block(rows):
-    h,w=random.randint(1,min(4,rows-2)),random.randint(1,4); return (random.randint(2,rows+1-h),random.randint(1,W+1-w),h,w)
+def block(rows,columns):
+    h,w=random.randint(1,min(4,rows-2)),random.randint(1,4); return (random.randint(2,rows+1-h),random.randint(1,columns+1-w),h,w)
 def at(b): return f'Block(row={b[0]}, column={b[1]}, rows={b[2]}, columns={b[3]})'
 def step(g,repeats,done):
     # 直しの式と、直した後の図。断られるはずなら None。初めの3つは、図に中身を入れる
     kind='draw' if done<3 else random.choice(['draw','dye','clear','move','copy','flip','insert','insert','remove','remove','repeat','repeat','repeat','turn','all'])
     g=copied(g)
     if kind in('draw','dye'):
-        spots={(random.randint(2,len(g)),random.randint(1,W)) for _ in range(random.randint(1,6))}
+        spots={(random.randint(2,len(g)),random.randint(1,len(g[0]))) for _ in range(random.randint(1,6))}
         ats='['+', '.join(f'At(row={r}, column={c})' for r,c in sorted(spots))+']'
         if kind=='draw':
             s=random.choice(SYMBOLS)
@@ -80,14 +80,21 @@ def step(g,repeats,done):
         if len(g)-len(rows)<4: return None
         for m in marks: repeats[m[0]][0]-=1
         return f'removeAt({n})',[[[x[0],x[1],moved(x[2],marks,-1)] for x in row] for r,row in enumerate(g) if r not in rows]
-    b=block(len(g)); to=(random.randint(1,len(g)),random.randint(1,W)); there=(to[0],to[1],b[2],b[3])
+    b=block(len(g),len(g[0])); to=(random.randint(1,len(g)),random.randint(1,len(g[0]))); there=(to[0],to[1],b[2],b[3])
     if kind=='clear':
         if not inside(g,b): return None
         for r,c in cells(b): write(g,r,c,K,1)
         return f'Edit.Clear({at(b)})',g
     if kind=='repeat':
         across,up=random.randint(1,3),random.randint(1,4); whole=(b[0],b[1],b[2]*up,b[3]*across); text=f'Edit.RepeatBlock({at(b)}, {across}, {up})'
-        if not inside(g,whole): return text,None
+        # 図の外までくり返すと、足りない段と目が先に増える。単色の段だけ、端の糸を引き継ぐ
+        width=max(len(g[0]),whole[1]+whole[3]-1)
+        while len(g)<whole[0]+whole[2]-1:
+            g.append([[K,1,None] for _ in range(width)])
+        for row in g:
+            symbol=row[-1][0] if row[-1][0] in ('CastOn',P) else K
+            yarn=row[-1][1] if len({x[1] for x in row})==1 else 1
+            row.extend([symbol,yarn,None] for _ in range(width-len(row)))
         old=copied(g); k=max(repeats,default=0)+1; repeats[k]=[b[2],b[3]]
         for i,(r,c) in enumerate(cells(whole)):
             v,u=(i//(b[3]*across))%b[2],(i%(b[3]*across))%b[3]; g[r][c]=old[b[0]-1+v][b[1]-1+u][:2]+[(k,v+1,u+1)]
