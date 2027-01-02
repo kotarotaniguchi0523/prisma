@@ -1,5 +1,5 @@
 use { pi } from "../chart/line.contract"
-use { Base, Into, HookSymbol, chain, heightOf, isHung, isRing, loopsMade, slackOf, plain, HookTool, skipsLoops, isAround } from "./symbol.contract"
+use { Base, Into, HookSymbol, chain, heightOf, isHung, isRing, loopsMade, slackOf, plain, HookTool, skipsLoops, isAround, isChain } from "./symbol.contract"
 use { totalsBefore } from "../chart/fabric.contract"
 
 // かぎ針の編み地。domain/crochet/fabric.sou と placement.sou を写したもの。
@@ -91,7 +91,7 @@ fn laid(row: HookRow, below: HookRow, isRound: bool) -> HookRow:
 
 // 飾りの輪（変わりピコット）か。となり合う目の間にはさんだ鎖は、下に空きがないので、横へ広げずに、上へ輪にふくらませる。
 // 目と鎖が1つおきに続く網は、目の間を広げる。total は、下の段の目の数
-fn isLoop(row: HookRow, i: number, total: number, isRound: bool) -> bool = row.stitches.slice(i, i + 1).some(s => slackOf(s.symbol) >= 3) && besideAt(row, i - 1, isRound).some(b => besideAt(row, i + 1, isRound).some(a => areNext(b, a, total, isRound))) && [i - 2, i + 2].some(n => besideAt(row, n, isRound).some(s => isPost(s)))
+fn isLoop(row: HookRow, i: number, total: number, isRound: bool) -> bool = row.stitches.slice(i, i + 1).some(s => isChain(s.symbol) && s.symbol.count >= 3) && besideAt(row, i - 1, isRound).some(b => besideAt(row, i + 1, isRound).some(a => areNext(b, a, total, isRound))) && [i - 2, i + 2].some(n => besideAt(row, n, isRound).some(s => isPost(s)))
 fn besideAt(row: HookRow, i: number, isRound: bool) -> HookStitch[]:
   let at = isRound ? (i + row.stitches.length) % row.stitches.length : i
   at < 0 ? [] : row.stitches.slice(at, at + 1)

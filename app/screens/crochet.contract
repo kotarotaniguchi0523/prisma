@@ -18,7 +18,7 @@ use { Pinch } from "local/pen"
 use { Dock, SketchRow, YarnRow } from "../ui/palette.contract"
 use { AllTools, HookPaper, HookRowBubble, OverPlane, RingTools, StitchBubble, ToolRow, hookWidth, toolsAtHand, FoldStepper, HookInk, FoldLines, Lasso, Traced } from "../ui/hook.contract"
 use { Divider, IconKey, Pill, Pressable } from "../ui/controls.contract"
-use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, numbersIn, PenPlace, PlaneDesk, aroundTop, screenZoom, spareOver, isEndless, putsAway, Zooms, slideOf, zoomedTo } from "../ui/frame.contract"
+use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, numbersIn, PenPlace, PlaneDesk, aroundTop, screenZoom, spareOver, isEndless, putsAway, Zooms, zoomedBy } from "../ui/frame.contract"
 use { Icon } from "../ui/icons.contract"
 use { Troubles } from "../ui/shelf.contract"
 
@@ -104,10 +104,9 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
     step(1)
   action zoomBy(pinch: Pinch):
     dismiss()
-    let next = zoomedTo(zooms, pinch.scale)
-    let slide = slideOf(screen, sheet.wide, sheet.tall, pinch, next / zoom)
-    putViewing(viewing with { zoom: some(next) })
-    scrollBy("desk", slide.x, slide.y)
+    let next = zoomedBy(zooms, screen, sheet.wide, sheet.tall, pinch)
+    putViewing(viewing with { zoom: next.zoom })
+    scrollBy("desk", next.slide.x, next.slide.y)
   action toggle:
     let next = !isOpen
     dismiss()

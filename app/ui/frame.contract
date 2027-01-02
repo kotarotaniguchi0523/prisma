@@ -94,20 +94,23 @@ component NoticeKey(count: number, on: action(), what: string = "段"):
 fn spareOver(tall: number, screen: Screen) -> number = max(0, screen.height - aroundTop(screen) - aroundBottom() - tall) / 2
 // 図の倍率。whole は全体が収まる時、opening は開いた時、most はいちばん広げた時
 type Zooms = { now: number, whole: number, opening: number, most: number }
-fn zoomedTo(zooms: Zooms, scale: number) -> number = max(min(0.4, zooms.whole), min(zooms.most, round(zooms.now * scale * 100) / 100))
 // 全体を見る。もう全体が見えている時は、開いた時の大きさに戻す。倍率は0.01ごとに丸めるので、その分は同じだとみなす
 fn wholeScale(zooms: Zooms) -> number = (zooms.now > zooms.whole + 0.005 ? zooms.whole : zooms.opening) / zooms.now
 // 図の左上が、スクロールする中身のどこにあるか。小さい図は、画面の真ん中に置いてある
 fn restOf(screen: Screen, wide: number, tall: number) -> Point = Point(x=max(aroundWide(), screen.width - wide) / 2, y=aroundTop(screen) + spareOver(tall, screen))
-// 図の大きさを by 倍にした時、指の下の点を動かさないために、どれだけスクロールするか
-fn slideOf(screen: Screen, wide: number, tall: number, pinch: Pinch, by: number) -> Point:
+// pinch だけ広げた後の倍率と、指の下の点を動かさないために、どれだけスクロールするか。
+// 開いた時の大きさに戻したら、倍率は覚えない。図が育ったり、画面の向きが変わったりした時に、また合わせ直せる
+type Zoomed = { zoom: number?, slide: Point }
+fn zoomedBy(zooms: Zooms, screen: Screen, wide: number, tall: number, pinch: Pinch) -> Zoomed:
+  let next = max(min(0.4, zooms.whole), min(zooms.most, round(zooms.now * pinch.scale * 100) / 100))
+  let by = next / zooms.now
   let before = restOf(screen, wide, tall)
   let after = restOf(screen, wide * by, tall * by)
-  Point(x=after.x - before.x + pinch.x * (by - 1), y=after.y - before.y + pinch.y * (by - 1))
+  Zoomed(zoom=next > zooms.opening - 0.005 && next < zooms.opening + 0.005 ? none : some(next), slide=Point(x=after.x - before.x + pinch.x * (by - 1), y=after.y - before.y + pinch.y * (by - 1)))
 
 // 画面より大きい図では、指の下の点が離れた分だけ動かす。画面に収まる図は、真ん中に置き直るので動かさない
-assert slideOf(Screen(width=1180, height=820, prefersReducedMotion=false), 2000, 2000, Pinch(scale=1.25, x=400, y=300), 1.25) == Point(x=100, y=75)
-assert slideOf(Screen(width=1180, height=820, prefersReducedMotion=false), 500, 400, Pinch(scale=1.25, x=250, y=200), 1.25) == Point(x=0, y=0)
+assert zoomedBy(Zooms(now=1, whole=0.5, opening=0.5, most=4), Screen(width=1180, height=820, prefersReducedMotion=false), 2000, 2000, Pinch(scale=1.25, x=400, y=300)) == Zoomed(zoom=some(1.25), slide=Point(x=100, y=75))
+assert zoomedBy(Zooms(now=1, whole=0.5, opening=0.5, most=4), Screen(width=1180, height=820, prefersReducedMotion=false), 500, 400, Pinch(scale=1.25, x=250, y=200)) == Zoomed(zoom=some(1.25), slide=Point(x=0, y=0))
 
 // 広げたり縮めたりするのは、2本の指。ここには、全体に戻す印だけを出す。ボタンで変える時は、画面の真ん中を動かさない
 component ZoomKeys(zooms: Zooms, screen: Screen, on: action(Pinch)):

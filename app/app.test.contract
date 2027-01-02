@@ -157,6 +157,14 @@ test "開くと図の全体が見え、拡大は40%から300%まで":
   tap "zoom-whole"
   expect name "zoom-whole" == "全体を見る。いま63パーセント"
 
+test "開いた時の大きさに戻すと、画面の大きさが変わった時に合わせ直す":
+  at "/work/1"
+  clock +200
+  tap "zoom-in"
+  tap "zoom-whole"
+  resize 900x700
+  expect name "zoom-whole" == "全体を見る。いま51パーセント"
+
 test "絵のボタンに長く触れると、名前が少しの間だけ出る":
   at "/work/1"
   clock +200

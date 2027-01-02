@@ -117,6 +117,8 @@ private final class PenSurface: UIView, PKCanvasViewDelegate, UIPencilInteractio
   private var hoveredCell: Cell?
   // ペン先が最後にいた所。軽くたたいた時に、ペン先の場所が届かないペンもある
   private var penPoint: CGPoint?
+  // つまんだ指の真ん中。画面の上の場所。先に1本を離すと、recognizer は残った指の場所を答える
+  private var pinchMiddle = CGPoint.zero
 
   init() {
     super.init(frame: .zero)
@@ -284,8 +286,9 @@ private final class PenSurface: UIView, PKCanvasViewDelegate, UIPencilInteractio
   @objc private func pinched(_ recognizer: UIPinchGestureRecognizer) {
     let isOver = recognizer.state == .ended
     guard isOver || recognizer.state == .changed else { return }
+    if recognizer.numberOfTouches > 1 { pinchMiddle = recognizer.location(in: nil) }
     guard abs(recognizer.scale - 1) > (isOver ? 0 : 0.1) else { return }
-    report?(.zoomed(recognizer.scale, recognizer.location(in: self)))
+    report?(.zoomed(recognizer.scale, convert(pinchMiddle, from: nil)))
     recognizer.scale = 1
   }
 }

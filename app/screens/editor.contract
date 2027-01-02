@@ -16,7 +16,7 @@ use { ChartSheet, inkWidth, Over, StitchNumbers, labelled, labelStep, tintOf } f
 use { AllSymbols, Dock, RingSymbols, RingYarns, ShapeRow, SketchRow, SymbolRow, YarnRow, symbolsAtHand, SizeRow } from "../ui/palette.contract"
 use { BlockBubble, NoticeBubble, PlaceBubble, RowBubble, TornBubble, sizeOf } from "../ui/bubbles.contract"
 use { Divider, IconKey, Pill, Pressable } from "../ui/controls.contract"
-use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, aroundBottom, aroundTop, aroundWide, numbersIn, BrokenChart, ChartStart, PenPlace, isEndless, Zooms, slideOf, zoomedTo } from "../ui/frame.contract"
+use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, aroundBottom, aroundTop, aroundWide, numbersIn, BrokenChart, ChartStart, PenPlace, isEndless, Zooms, zoomedBy } from "../ui/frame.contract"
 use { Troubles } from "../ui/shelf.contract"
 use { pen-canvas, Pinch } from "local/pen"
 
@@ -159,10 +159,11 @@ component ChartEditor:
         stepHistory(1)
   action zoomBy(pinch: Pinch):
     dismiss()
-    let next = zoomedTo(zooms, pinch.scale)
-    let slide = slideOf(screen, sheetWide(sheet), sheetTall(sheet), pinch, next / zoom)
-    putViewing(viewing with { zoom: some(next) })
-    scrollBy("desk", slide.x, slide.y)
+    let next = zoomedBy(zooms, screen, sheetWide(sheet), sheetTall(sheet), pinch)
+    putViewing(viewing with { zoom: next.zoom })
+    // 図の大きさを変えている間は、倍率のほかに、画面に収める決まりでも図が縮んでいる
+    if sizing == none:
+      scrollBy("desk", next.slide.x, next.slide.y)
 
   action turn(next: Doing):
     placeProblem = ""
