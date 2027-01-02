@@ -9,7 +9,7 @@ use { samples } from "./chart/samples.contract"
 use { isStuck, settledTries } from "./chart/fabric.contract"
 use { At, Fabric, Side, isCut } from "./chart/shape.contract"
 use { Form, endingOf, Included, Printed, Printing, hasPrinted, printingOf, inkedOn, griddedOn, framedOn, wordedOn, nextBegun, stepIn } from "./chart/print.contract"
-use { Board, Copying, Opening, Page, boardOf, copiedOn, copyingOf, hasCopied, hasOpened, isLoose, isOn, openedOn, openingOf, settledBoard, steppedBoard, turnedPage, uncopied, unreadBoards, withBoard, withCopied, hasMissed, skippedBoard, lostKey } from "./chart/board.contract"
+use { Board, Copying, Opening, Page, boardOf, copiedOn, copyingOf, hasCopied, hasOpened, isLoose, isOn, openedOn, openingOf, settledBoard, steppedBoard, turnedPage, uncopied, unreadBoard, withBoard, withCopied, hasMissed, skippedBoard, lostKey } from "./chart/board.contract"
 use { Base, HookTool, plain, hookOf } from "./crochet/symbol.contract"
 
 use { workText } from "./chart/saved.contract"
@@ -122,7 +122,7 @@ component App:
   derive openId = parseNumber(params(nav, "id").at(0) ?? "") ?? 0
   derive work = works.find(w => w.id == openId) ?? newWork(0, "")
   derive chart = shownChart(work)
-  derive canvas = canvases.find(c => isSame(c, emptyCanvas(openId, chart.id))) ?? emptyCanvas(openId, chart.id)
+  derive canvas = canvases.find(c => c.work == openId && c.chart == chart.id) ?? emptyCanvas(openId, chart.id)
   derive viewing = views.find(v => v.work == openId && v.chart == chart.id) ?? firstViewing(openId, chart.id, Doing.Drawing)
   derive held = heldOn(viewing, isCut(canvas.now.fabric))
   derive symbol = hand.work == openId ? hand.symbol : firstHand(openId).symbol
@@ -139,8 +139,8 @@ component App:
   derive canMove = canWait && !waiting.some(w => isStep(w.ask))
   // 開いている図を、いま直しているか
   derive isChanging = isLoaded && (isWorkingOn(working, openId, chart.id) || waiting.some(w => isSame(w.canvas, canvas)))
-  derive needsReading = reading != none || !unread(work, canvases, broken).isEmpty()
-  derive needsOpening = opening != none || !unreadBoards(work, boards, lostBoards).isEmpty()
+  derive needsReading = reading != none || unread(work, canvases, broken) != none
+  derive needsOpening = opening != none || unreadBoard(work, boards, lostBoards) != none
   derive hasLoose = boards.some(b => isLoose(b))
   derive hasSteps = working != none || needsReading || saving.writing != none || printing != none || needsOpening || copying != none || hasLoose
   // 編集画面の上に、設定などが重なっていないか。重なっている間は、図を動かせない
@@ -351,7 +351,11 @@ component App:
         else:
           passReading(current, readOn(current, tries.reading))
       case none
-        reading = unread(work, canvases, broken).slice(0, 1).map(c => readingOf(work, c)).at(0)
+        match unread(work, canvases, broken):
+          case some(next)
+            reading = some(readingOf(work, next))
+          case none
+            reading = none
   action passReading(current: Reading, next: Reading):
     if isBroken(current, next, tries.reading):
       giveUpReading(current.canvas)
@@ -375,7 +379,7 @@ component App:
         else:
           passOpening(current, openedOn(current, tries.opening))
       case none
-        match unreadBoards(work, boards, lostBoards).at(0):
+        match unreadBoard(work, boards, lostBoards):
           case some(unread)
             startOpening(openingOf(work, unread), unread.id)
           case none

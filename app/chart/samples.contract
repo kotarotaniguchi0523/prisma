@@ -127,6 +127,7 @@ assert edited(canvasOf(1, 1, lace22()), Version(fabric=applied(Edit.Draw([At(row
 
 // === 保存の確かめ ===
 
+assert chartIn("1\n1\n\n") == none
 fn reopened(fabric: Fabric) -> Fabric = match chartIn(chartText(Version(fabric=fabric, sketch=""))) {
   case some(version) => version.fabric,
   case none => castOnly(1),

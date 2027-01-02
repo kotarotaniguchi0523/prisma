@@ -16,7 +16,7 @@ use { Chart, Version, Work, baseYarn, dyedYarns } from "./work.contract"
 
 // 書き方を変えたら、数を増やす。知らない版のファイルは読まない
 fn edition() -> string = "tsukurime 1"
-fn hasEdition(text: string) -> bool = text.startsWith(`${edition()}\n`)
+fn hasWorkHeader(text: string, id: number) -> bool = text.startsWith(`${edition()}\nwork\t${id}\t`)
 
 fn numberIn(parts: string[], i: number) -> number = parseNumber(parts.at(i) ?? "") ?? 0
 // 空の文字を split すると、空の文字が1つ入った並びになる
@@ -46,7 +46,7 @@ fn chartText(version: Version) -> string = headOf(version).concat(version.fabric
 fn chartIn(text: string) -> Version?:
   let lines = text.split("\n")
   let rows = rowsIn(lines, [], lines.length)
-  rows.length + headLines() == lines.length ? some(versionIn(lines, rows)) : none
+  !rows.isEmpty() && rows.length + headLines() == lines.length ? some(versionIn(lines, rows)) : none
 
 // 段より上に書く行の数
 fn headLines() -> number = 4

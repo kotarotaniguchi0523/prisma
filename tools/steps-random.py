@@ -30,7 +30,7 @@ cases=',\n'.join(f'  Case(name="{k}", edit=Edit.Draw([At(row={r}, column={c})], 
 open(d+'/app.contract','w').write('''use { Symbol } from "./chart/symbol.contract"
 use { Row, notices, noticesAt } from "./chart/fabric.contract"
 use { At, Block, Fabric, Step, edgeOf, straightEdge } from "./chart/shape.contract"
-use { Edit, applied } from "./chart/edit.contract"
+use { Edit, applied, flippedAll } from "./chart/edit.contract"
 use { remedies } from "./chart/remedy.contract"
 use { plainFabric, reopened } from "./chart/samples.contract"
 type Case = { name: string, edit: Edit }
@@ -55,13 +55,13 @@ component App:
         case none
           stuck = `${first}段め: ${fabric.rows.map(r => look(r)).join(" ")}`
   action flip:
-    other = applied(Edit.FlipAll, applied(Edit.FlipAll, fabric))
+    other = flippedAll(flippedAll(fabric))
   action check:
     other = reopened(fabric)
   view:
     column:
       text (first > 0 && stuck == "" ? "" : stuck) testId="stuck"
-      text (other.rows.length > 1 && other.rows.map(r => look(r)) != fabric.rows.map(r => look(r)) ? `${fabric.rows.map(r => look(r)).join(" ")} / ${other.rows.map(r => look(r)).join(" ")}` : "") testId="bad"
+      text (other.rows.map(r => look(r)) != fabric.rows.map(r => look(r)) ? `${fabric.rows.map(r => look(r)).join(" ")} / ${other.rows.map(r => look(r)).join(" ")}` : "") testId="bad"
       text `${notices(fabric.rows).length}` testId="notices"
       text fabric.rows.map(r => look(r)).join(" ") testId="dump"
       button "fix" press=fix testId="fix"

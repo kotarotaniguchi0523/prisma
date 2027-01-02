@@ -1,5 +1,5 @@
 use { Chart, Craft, Work, craftOf, keptCharts, withChart } from "../chart/work.contract"
-use { Dialog, IconKey, Key, Pill, Stepper } from "../ui/controls.contract"
+use { Dialog, Floating, IconKey, Key, Pill, Stepper } from "../ui/controls.contract"
 use { NameField } from "./new.contract"
 
 // 作品の設定
@@ -34,7 +34,7 @@ component Settings:
       NameField(label="見ている図の名前", name=chart.name, on=renameChart, id="chart-name")
       // マスは、棒針の図にだけある
       if keptCharts(work).some(c => craftOf(c) == Craft.Knitting):
-        row gap=20 align-items="center":
+        row gap=20 align-items="center" max-width="100%" flex-wrap="wrap" justify-content="center":
           // マスの形の見本
           svg width=88 height=88 aria-hidden=true:
             path d=`M14 ${44 - 30 * work.ratio}h60v${60 * work.ratio}h-60Z`
@@ -64,17 +64,24 @@ component Settings:
               id="marks",
               chosen=work.marks
             )
-      row gap=12 flex-wrap="wrap" justify-content="center":
+      row gap=12 max-width="100%" flex-wrap="wrap" justify-content="center":
         Key(
-          label=`「${chart.name}」を消す`,
+          label=`図を消す「${chart.name}」`,
           on=removeChart,
           id="remove-chart",
           off=(keptCharts(work).length < 2)
         )
-        Key(label=`「${work.name}」を消す`, on=removeWork, id="remove-work")
+        Key(label=`作品を消す「${work.name}」`, on=removeWork, id="remove-work")
       for one in work.charts.filter(c => c.erasedAt != none) key=one.id:
-        Pill():
-          text one.name font-size=15 color="ink.quiet" padding="0 4px 0 12px"
+        row style=Floating padding=5 gap=2 align-items="center" max-width="100%":
+          text one.name font-size=15
+            color="ink.quiet"
+            padding="0 4px 0 12px"
+            flex-shrink=1
+            min-width=0
+            overflow="hidden"
+            text-overflow="ellipsis"
+            white-space="nowrap"
           IconKey(
             name="戻す",
             say=`「${one.name}」を元に戻す。30日たつと、なくなります`,

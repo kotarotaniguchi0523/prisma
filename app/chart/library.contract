@@ -1,8 +1,8 @@
 use { risesFor } from "./placement.contract"
 use { Row, rowsPerFrame } from "./fabric.contract"
-use { Craft, craftOf, Canvas, Chart, Work, emptyCanvas, keptCharts, shownChart, withContent } from "./work.contract"
+use { Craft, craftOf, Canvas, Chart, Work, emptyCanvas, readingOrder, withContent } from "./work.contract"
 use { Dye, Picture, Sheet, dyesIn, hasInk, joinedDyes, outline, pictureSheet, rowDots, rowLines, sheetTall, sheetWide, topOf, rowLedges } from "./draw.contract"
-use { hasEdition, headOf, headLines, rowText, rowsIn, versionIn, workIn } from "./saved.contract"
+use { hasWorkHeader, headOf, headLines, rowText, rowsIn, versionIn, workIn } from "./saved.contract"
 
 // 作品の棚。残した作品を並べ、開いた作品の図を読み、直した図を文字に写す手順。
 // 保存の状態は app-state/foundation.sou の「保存」にあたる。ファイルの書き方は saved.contract が決める。
@@ -13,8 +13,11 @@ fn workFile(work: number) -> string = `work-${work}`
 
 type SavedFile = { name: string, text: string }
 fn filesIn(text: string) -> SavedFile[] = (text.startsWith("=== ") ? text.slice(4) : text).split("\n=== ").filter(f => f != "").map(f => SavedFile(name=f.slice(0, f.indexOf("\n")), text=f.slice(f.indexOf("\n") + 1)))
-// 知らない書き方のファイルが1つでもあれば、どれも開かない。読み違えたまま上書きしないため
-fn isReadable(files: SavedFile[]) -> bool = files.every(f => hasEdition(f.text))
+// 番号が違うまま開くと、保存や削除の時に別の作品のファイルに触れてしまう
+fn matchesFile(file: SavedFile) -> bool:
+  let id = parseNumber(file.name.slice(5)) ?? 0
+  id > 0 && floor(id) == id && file.name == workFile(id) && hasWorkHeader(file.text, id)
+fn isReadable(files: SavedFile[]) -> bool = files.every(f => matchesFile(f))
 // 新しい作品を先に、見本は後ろに並べる
 fn worksIn(files: SavedFile[]) -> Work[] = sortBy(files.map(f => workIn(f.text)), w => w.sample ? w.id : -1 * w.id)
 
@@ -29,13 +32,15 @@ fn withoutExpired(works: Work[], now: number) -> Work[] = works.filter(w => !isE
 type Reading = { canvas: Canvas, lines: string[], rows: Row[] }
 
 // 開いた作品の図のうち、まだ読んでいないもの。見ている図が先
-fn unread(work: Work, canvases: Canvas[], broken: Canvas[]) -> Chart[] = [shownChart(work)].concat(keptCharts(work)).filter(c => c.text != "" && craftOf(c) == Craft.Knitting && !canvases.concat(broken).some(o => o.work == work.id && o.chart == c.id))
+fn unread(work: Work, canvases: Canvas[], broken: Canvas[]) -> Chart?:
+  let known = canvases.concat(broken)
+  readingOrder(work).find(c => c.text != "" && craftOf(c) == Craft.Knitting && !known.some(o => o.work == work.id && o.chart == c.id))
 fn readingOf(work: Work, chart: Chart) -> Reading = Reading(canvas=emptyCanvas(work.id, chart.id), lines=chart.text.split("\n"), rows=[])
 fn readOn(reading: Reading, tries: number) -> Reading = reading with { rows: reading.rows.concat(rowsIn(reading.lines, reading.rows, rowsAtOnce(reading, tries))) }
-fn rowsAtOnce(reading: Reading, tries: number) -> number = min(rowsPerFrame(700, (reading.lines.at(headLines()) ?? "").split(" ").length, tries), reading.lines.length - headLines() - reading.rows.length)
+fn rowsAtOnce(reading: Reading, tries: number) -> number = min(rowsPerFrame(700, (reading.lines.at(headLines()) ?? "").split(" ").length, tries), max(0, reading.lines.length - headLines() - reading.rows.length))
 fn hasRead(reading: Reading) -> bool = reading.rows.length + headLines() >= reading.lines.length
-// 知らない記号のある段は抜けるので、進んだ段の数が足りなくなる
-fn isBroken(reading: Reading, next: Reading, tries: number) -> bool = next.rows.length < reading.rows.length + rowsAtOnce(reading, tries)
+// 作り目の前で切れた図も、知らない記号のある段を飛ばした図も、元のまま残す
+fn isBroken(reading: Reading, next: Reading, tries: number) -> bool = reading.lines.length <= headLines() || next.rows.length < reading.rows.length + rowsAtOnce(reading, tries)
 fn canvasRead(reading: Reading) -> Canvas = reading.canvas with { now: versionIn(reading.lines, reading.rows) }
 
 // === 直した図を写す ===

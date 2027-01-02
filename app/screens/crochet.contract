@@ -16,7 +16,7 @@ use { labelStep, labelled } from "../ui/chart.contract"
 use { Dock, SketchRow, YarnRow } from "../ui/palette.contract"
 use { AllTools, HookPaper, HookRowBubble, OverPlane, RingTools, StitchBubble, ToolRow, hookWidth, toolsAtHand, FoldStepper, HookInk, FoldLines, Lasso, Traced } from "../ui/hook.contract"
 use { Divider, IconKey, Pill, Pressable } from "../ui/controls.contract"
-use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, numbersIn, PenPlace, PlaneDesk, screenZoom, spareOver, isEndless, putsAway } from "../ui/frame.contract"
+use { Handle, NoticeKey, Screen, TopPills, ZoomKeys, numbersIn, PenPlace, PlaneDesk, aroundTop, screenZoom, spareOver, isEndless, putsAway } from "../ui/frame.contract"
 use { Icon } from "../ui/icons.contract"
 use { Troubles } from "../ui/shelf.contract"
 
@@ -263,7 +263,7 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
               if !isDrawing:
                 FirstLoop(work=fabric, sheet=sheet)
         HookNumbers(work=fabric, sheet=sheet, picked=seenRow(fabric, doing), on=pickRow)
-      box position="absolute" left=16 top=76 pointer-events="none":
+      box position="absolute" left=16 top=aroundTop(screen) - 4 pointer-events="none":
         for words in [placeWords(fabric, sheet, doing, tool, pointsIn(stroke), isBoxing)].filter(w => w != "") key=0:
           PenPlace(words=words)
       TopPills(show=show, undo=undo, redo=redo, undoable=undoable, redoable=redoable):
@@ -325,7 +325,7 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
         AllTools(held=tool, on=pickTool):
           IconKey(name="糸の色", say="糸の色", on=pickYarn(lastYarn), id="tool-yarns")
           IconKey(name="下書き", say="下書き", on=start(HookDoing.Sketching), id="tool-sketch")
-      box position="absolute" left=0 right=0 top=72 z-index=4:
+      box position="absolute" left=0 right=0 top=aroundTop(screen) - 8 z-index=4:
         Troubles()
 
 fn placeWords(work: Crochet, sheet: Plane, doing: HookDoing, tool: HookTool, line: Point[], boxing: bool) -> string = line.isEmpty() || boxing ? "" : planWords(linePlan(work, sheet, doing, tool, line))

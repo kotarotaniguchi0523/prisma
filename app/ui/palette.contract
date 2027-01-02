@@ -3,6 +3,7 @@ use { keyGlyph } from "../chart/draw.contract"
 use { Recent, firstRecent, withRecent, Size } from "./doing.contract"
 use { Yarn, nextYarn, Tint, Work } from "../chart/work.contract"
 use { Centered } from "./icons.contract"
+use { Screen, aroundTop } from "./frame.contract"
 use { tintOf } from "./chart.contract"
 use { Pressable, IconKey, Divider, Floating, Problem, Stepper, Unseen } from "./controls.contract"
 use { Drop, Side, Stage, Step, stepLabel, mostCells } from "../chart/shape.contract"
@@ -106,8 +107,9 @@ component CrossMaker(chosen: Symbol, on: action(Symbol), isPurl: bool, turn: act
 // 台のすぐ上に開く、大きい台。選ぶと閉じる。名前を知りたい時も、ここを見る。keys は、いちばん上に並べる道具
 component Drawer(id: string, wide: number, @keys: view):
   slot
+  resource screen = exactViewport() as shape Screen
   view:
-    box position="absolute" left=16 right=16 bottom=88 top=72 z-index=3 display="flex" justify-content="center" align-items="flex-end" pointer-events="none":
+    box position="absolute" left=16 right=16 bottom=88 top=aroundTop(screen) - 8 z-index=3 display="flex" justify-content="center" align-items="flex-end" pointer-events="none":
       column style=Floating z-index=3 width=wide max-width="100%" max-height="100%" padding=12 gap=6 pointer-events="auto" testId=id:
         row gap=4 justify-content="center" flex-shrink=0:
           @keys
