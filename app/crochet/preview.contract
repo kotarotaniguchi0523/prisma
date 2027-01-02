@@ -34,7 +34,9 @@ fn gapsAlong(work: Crochet, sheet: Plane, spot: Spot, points: Point[]) -> number
   let total = loopCount(work, spot.row)
   let passed = loopsAlong(work, sheet, spot.row, points)
   let text = idText(passed)
-  isTap(points) ? points.slice(0, 1).map(p => rowAt(work.rows, spot.row).map(r => gapAt(r, spot.loop, placeOf(sheet, p).x, work.isRound))).flat() : passed.filter(l => has(text, work.isRound ? (l + 1) % total : l + 1))
+  let crossed = isTap(points) ? [] : passed.filter(l => has(text, work.isRound ? (l + 1) % total : l + 1))
+  // 短くなぞって、1目の上だけを通った時は、触れたのと同じ
+  crossed.isEmpty() ? points.slice(0, 1).map(p => rowAt(work.rows, spot.row).map(r => gapAt(r, spot.loop, placeOf(sheet, p).x, work.isRound))).flat() : crossed
 fn gapAt(row: HookRow, loop: number, x: number, isRound: bool) -> number:
   let away = x - (row.loops.at(loop)?.x ?? x)
   let isRight = (isRound ? nearTurn(away) : away) < 0

@@ -306,3 +306,14 @@ assert crochetIn(mirrorText(chartText(twoRows("brth 1 sc/t/0 sc/g/1"), ""))).map
 assert hookStitchesAt(hookedInto(twoRows("brth 1 sc/t/3 sc/t/4"), 2, [idAt(twoRows("brth 1 sc/t/3 sc/t/4"), 2, 1)], Into.Gap).rows, 2).map(s => s.feet).flat() == [3, 3]
 assert footingOn([-1, -1, 2, -1], Into.Gap, [1], false) == Footing(into=Into.Space, feet=[2])
 assert footingOn([1, 1, -1, -1], Into.Gap, [3], true) == Footing(into=Into.Space, feet=[1])
+// 同じ所の目の片方だけを、目の間へ移しても、戻しても、すくう順に並ぶ
+fn paired() -> Crochet = twoRows("brth 1 sc/t/1 sc/t/1")
+assert feetAt(hookedInto(paired(), 2, [idAt(paired(), 2, 0)], Into.Gap), 2) == [1, 1]
+assert hookStitchesAt(hookedInto(paired(), 2, [idAt(paired(), 2, 0)], Into.Gap).rows, 2).map(s => intoCode(s.into)) == ["t", "g"]
+fn gapped() -> Crochet = twoRows("brth 1 sc/g/1 sc/g/1")
+assert hookStitchesAt(hookedInto(gapped(), 2, [idAt(gapped(), 2, 1)], Into.Top).rows, 2).map(s => intoCode(s.into)) == ["t", "g"]
+// 記号を替える時も、左端の目は1つ右の間へ寄せる
+assert feetAt(swapped(twoRows("brth 1 sc/t/3 sc/t/4"), 2, [idAt(twoRows("brth 1 sc/t/3 sc/t/4"), 2, 1)], between(Base.Double, 1)), 2) == [3, 3]
+// 間のとなりの鎖へ移った時も、同じ。鎖を束にすくう目は、残った目の後に並ぶ
+fn besideChain() -> Crochet = crochetIn("crochet\tflat\t1\t\nbrth 1 ch-4\nflth 1 dc/t/0 dc/t/1 ch-1 dc/t/3\nbrth 1 sc/t/1 sc/t/1").at(0) ?? flatOf(1)
+assert hookStitchesAt(hookedInto(besideChain(), 2, [idAt(besideChain(), 2, 0)], Into.Gap).rows, 2).map(s => `${intoCode(s.into)}${s.feet.at(0) ?? 0}`) == ["t1", "s2"]

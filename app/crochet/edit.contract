@@ -43,6 +43,8 @@ fn keyed(stitches: HookStitch[]) -> Keyed[]:
   stitches.map((s, i) => Keyed(key=keys.at(i) ?? 0, stitch=s))
 // 同じ所をすくう目は、前からある目の左に入る。sortBy は、同じ順の物の並びを変えない
 fn merged(stitches: HookStitch[], added: Keyed[]) -> HookStitch[] = sortBy(keyed(stitches).concat(added), k => k.key).map(k => k.stitch)
+// 目の間へ移したり、目の間から戻したりすると、同じ所の目と順が入れ替わる
+fn lined(old: HookStitch[], into: Into, new: HookStitch[]) -> HookStitch[] = into == Into.Gap || old.some(s => s.into == Into.Gap) ? merged(new, []) : new
 
 // === 1周の、同じ所 ===
 
@@ -171,7 +173,10 @@ fn erased(work: Crochet, i: number, ids: number[]) -> Crochet:
 fn swapped(work: Crochet, i: number, ids: number[], tool: HookTool) -> Crochet:
   let text = idText(alikeIds(work, i, ids))
   let total = max(1, loopCount(work, i - 1))
-  numbered(work, i, hookStitchesAt(work.rows, i).map(s => !has(text, s.id) || isPost(s) == (legsOf(tool.symbol) == 0) ? [s] : swappedOne(s, tool, total, work.isRound)).flat())
+  let owners = rowAt(work.rows, i - 1).map(b => chainMiddles(b, work)).flat()
+  let old = hookStitchesAt(work.rows, i)
+  numbered(work, i, lined(old, tool.into, old.map(s => !has(text, s.id) || isPost(s) == (legsOf(tool.symbol) == 0) ? [s] : swappedOne(s, tool, total, work.isRound).map(n => n.into == Into.Gap ? regapped(n, owners, work.isRound) : n)).flat()))
+fn regapped(stitch: HookStitch, owners: number[], isRound: bool) -> HookStitch = stitch.feet.isEmpty() ? stitch : refit(stitch, footingOn(owners, Into.Gap, stitch.feet, isRound))
 fn swappedOne(stitch: HookStitch, tool: HookTool, total: number, isRound: bool) -> HookStitch[]:
   // どこもすくっていない目は、替えた後も、すくっていないまま
   let feet = stitch.feet.isEmpty() ? [] : stitch.feet.length == legsOf(tool.symbol) && stanceOf(tool.symbol).feet == stanceOf(stitch.symbol).feet ? stitch.feet : feetFrom(tool.symbol, stitch.feet.at(0) ?? 0, total, isRound)
@@ -180,14 +185,15 @@ fn swappedOne(stitch: HookStitch, tool: HookTool, total: number, isRound: bool) 
 fn hookedInto(work: Crochet, i: number, ids: number[], into: Into) -> Crochet:
   let text = idText(alikeIds(work, i, ids))
   let owners = rowAt(work.rows, i - 1).map(b => chainMiddles(b, work)).flat()
-  restitched(work, i, hookStitchesAt(work.rows, i).map(s => has(text, s.id) && picksLoop(s) ? (into == Into.Gap ? refit(s, footingOn(owners, into, s.feet, work.isRound)) : s with { into: into }) : s))
+  let old = hookStitchesAt(work.rows, i)
+  restitched(work, i, lined(old, into, old.map(s => has(text, s.id) && picksLoop(s) ? (into == Into.Gap ? regapped(s, owners, work.isRound) : s with { into: into }) : s)))
 // 選んだ目の足元を、下の段で by 目だけ左へずらす。鎖は、すぐ右の目と一緒に動く
 fn slid(work: Crochet, i: number, ids: number[], by: number) -> Crochet:
   let text = idText(alikeIds(work, i, ids))
   let total = max(1, loopCount(work, i - 1))
   let owners = rowAt(work.rows, i - 1).map(b => chainMiddles(b, work)).flat()
   let moved = hookStitchesAt(work.rows, i).map(s => has(text, s.id) ? refit(s, footingOn(owners, s.into, slidFeet(s.feet, by, total), work.isRound)) : s)
-  i == 0 || by == 0 ? work : restitched(work, i, sortBy(keyed(moved), k => k.key).map(k => k.stitch))
+  i == 0 || by == 0 ? work : restitched(work, i, merged(moved, []))
 fn refit(stitch: HookStitch, footing: Footing) -> HookStitch = stitch with { into: footing.into, feet: footing.feet }
 fn slidFeet(feet: number[], by: number, total: number) -> number[] = feet.map(f => (f + by + total) % total)
 // ずらせる分。平らな図では、選んだ目がそろって端で止まる
