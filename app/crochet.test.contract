@@ -390,6 +390,29 @@ test "300目の図でも、途中の段に編み入れられる":
   expect text "sentence" == "1段め（表を見て）: 立ち上がりの鎖1目、細編み×99、細編み2目編み入れる、細編み×200"
   expect disabled "redo"
 
+test "平らな図を、左右反転して足す":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-4\nflth 1 sc/t/0 sc/t/1 dc/t/2"
+  clock +300
+  tap "row-1"
+  expect text "sentence" == "1段め（表を見て）: 立ち上がりの鎖1目、細編み×2、長編み"
+  clock +1000
+  tap "add-chart"
+  tap "flip-chart"
+  clock +1000
+  expect name "chart-2" == "甲（反転）"
+  tap "row-1"
+  expect text "sentence" == "1段め（裏を見て）: 立ち上がりの鎖1目、細編み×2、長編み"
+  tap "chart-1"
+  tap "row-1"
+  expect text "sentence" == "1段め（表を見て）: 立ち上がりの鎖1目、細編み×2、長編み"
+
+test "円の図は、左右反転して足せない":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tround\t6\t\nfljh 1 ring-0\nfljh 1 sc/r/0 sc/r/0"
+  clock +300
+  tap "add-chart"
+  expect tree has "craft-knit"
+  expect tree missing "flip-chart"
+
 test "途中の段が読めない図も、そのまま残す":
   answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-7\nflth 1 zz/t/0\nbrth 1 sc/t/0"
   clock +300
@@ -399,7 +422,7 @@ test "途中の段が読めない図も、そのまま残す":
 test "ほかの編み方の図を、同じ作品に足す":
   clock +300
   tap "add-chart"
-  expect tree missing "flip-chart"
+  expect tree has "flip-chart"
   tap "craft-knit"
   tap "done"
   clock +2000

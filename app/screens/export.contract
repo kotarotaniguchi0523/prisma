@@ -1,13 +1,13 @@
 use { Printer } from "../ui/printer.contract"
 use { markGlyph } from "../tatting/draw.contract"
-use { noticesToPrint, trimName, legendOf, trimsUsed, undecided, markName, marksUsed } from "../tatting/words.contract"
+use { noticesToPrint, trimName, legendOf, trimsUsed, undecided, markName, marksUsed, laceSentences } from "../tatting/words.contract"
 use { LaceCounts, LacePaper, TrimGlyph } from "../ui/lace.contract"
-use { Figure, fitFigure, planeOf, sentenceCount, sentencesFrom } from "../chart/figure.contract"
+use { Figure, fitFigure, planeOf } from "../chart/figure.contract"
 use { legendName } from "../crochet/print.contract"
 use { hookName } from "../crochet/symbol.contract"
 use { HookPaper, PrintedHookNumbers, HookGlyph, HookInk } from "../ui/hook.contract"
 use { Board, isOn, isLoose } from "../chart/board.contract"
-use { hookNotices, hooksUsed } from "../crochet/words.contract"
+use { hookNotices, hooksUsed, hookSentence } from "../crochet/words.contract"
 use { Fabric } from "../chart/shape.contract"
 use { Canvas, Chart, Work, keptCharts, usedSymbols, Yarn } from "../chart/work.contract"
 use { Form, endingOf, Included, Printed, Drawn } from "../chart/print.contract"
@@ -137,8 +137,14 @@ component FigurePaper(figure: Figure, yarns: Yarn[], numbers: bool, legend: bool
                   text markName(mark) font-size=12 color="ink"
       if words:
         column gap=2 width="100%":
-          for sentence, i in sentencesFrom(figure, 0, sentenceCount(figure)) key=i:
-            text sentence font-size=12 color="ink" line-height=1.6
+          match figure:
+            // 1段ずつ作る。まとめて作ると、大きい図で上限を超える
+            case Hook(work)
+              for row, i in work.rows key=row.id:
+                text hookSentence(row, i) font-size=12 color="ink" line-height=1.6
+            case Tat(work)
+              for sentence, i in laceSentences(work) key=i:
+                text sentence font-size=12 color="ink" line-height=1.6
 
 component GridPaper(work: Work, fabric: Fabric, numbers: bool, legend: bool, words: bool):
   derive sheet = sheetOf(fabric, work.ratio, min(0.6, zoomToFit(fabric, work.ratio, 480, 4000)))

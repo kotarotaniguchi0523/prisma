@@ -1,7 +1,7 @@
 use { Crochet, isSettled } from "../crochet/fabric.contract"
 use { settledRow, skippedRow } from "../crochet/settle.contract"
-use { hookDotsOf, hookInkOf, hookSheetOf } from "../crochet/draw.contract"
-use { frameIn, headText, rowText, sketchIn, stackedLines } from "../crochet/saved.contract"
+use { hookSheetOf, hookPieceOf } from "../crochet/draw.contract"
+use { frameIn, headText, rowText, sketchIn, stackedLines, mirrorMark } from "../crochet/saved.contract"
 use { hookSentence } from "../crochet/words.contract"
 use { Tatting, partsOf } from "../tatting/lace.contract"
 use { laceFrame, laceHead, laceLineCount, laceLines, laceRead } from "../tatting/saved.contract"
@@ -35,7 +35,7 @@ fn skippedFigure(figure: Figure) -> Figure = match figure { case Hook(work) => F
 fn planeOf(figure: Figure, zoom: number) -> Plane = match figure { case Hook(work) => hookSheetOf(work, zoom), case Tat(work) => trimmedLace(work, zoom) }
 fn fitFigure(figure: Figure, width: number, height: number) -> number = fitPlane(planeOf(figure, 1), width, height)
 fn pieceInk(figure: Figure, sheet: Plane, i: number) -> Ghost = match figure {
-  case Hook(work) => Ghost(ink=hookInkOf(sheet, work, i), dots=hookDotsOf(sheet, work, i)),
+  case Hook(work) => hookPieceOf(sheet, work, i),
   case Tat(work) => partsOf(work).slice(i, i + 1).map(p => laceInk(sheet, work, p, allCopies(work, p.id))).at(0) ?? Ghost(ink="", dots=""),
 }
 fn pieceInks(figure: Figure, sheet: Plane, i: number) -> ColoredInk[] = match figure {
@@ -60,7 +60,9 @@ fn figureText(figure: Figure, sketch: string) -> string = [figureHead(figure, sk
 // 1行めから、中身のない図を作る。下書きは、どの編み方でも4つめにある
 fn framesIn(head: string) -> Figure[] = frameIn(head).map(w => Figure.Hook(w)).concat(laceFrame(head).map(w => Figure.Tat(w)))
 fn sketchOf(head: string) -> string = sketchIn(head)
+// 左右を反転できるか。円の図は、映すとそのままでは編めない。タティングは、作る順まで逆にするかが決まっていない（仮決め47）
+fn canMirror(figure: Figure) -> bool = match figure { case Hook(work) => !work.isRound, case Tat(work) => false }
 fn linesRead(figure: Figure) -> number = match figure { case Hook(work) => work.rows.length, case Tat(work) => laceLineCount(work) }
 fn withLinesRead(figure: Figure, lines: string[]) -> Figure = match figure { case Hook(work) => Figure.Hook(stackedLines(work, lines)), case Tat(work) => Figure.Tat(laceRead(work, lines)) }
 // 1行を読む重さ
-fn weightOfLine(figure: Figure, line: string) -> number = match figure { case Hook(work) => line.split(" ").length, case Tat(work) => 150 }
+fn weightOfLine(figure: Figure, line: string) -> number = match figure { case Hook(work) => line.split(" ").length * (line.startsWith(mirrorMark()) ? 3 : 1), case Tat(work) => 150 }

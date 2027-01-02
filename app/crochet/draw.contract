@@ -1,4 +1,4 @@
-use { between, Line, Oval, Plane, Point, apart, curve, heading, moved, oval, penned, rounded, segment, fitPlane, outlined } from "../chart/line.contract"
+use { between, Line, Oval, Plane, Point, apart, curve, heading, moved, oval, penned, rounded, segment, fitPlane, outlined, Ghost } from "../chart/line.contract"
 use { Base, Gather, Into, HookSymbol, baseHeight, heightOf, isChain, isHung, isRing, loopsMade, slackOf, legsOf } from "./symbol.contract"
 use { Counts, Crochet, Ending, Loop, Mate, matesOf, HookRow, HookStitch, isPost, pi, rowAt, has, isJoined } from "./fabric.contract"
 use { totalsBefore } from "../chart/fabric.contract"
@@ -232,4 +232,10 @@ fn ringInk(sheet: Plane, start: HookStitch) -> string:
 
 fn hookInkOf(sheet: Plane, work: Crochet, i: number) -> string = rowAt(work.rows, i).map(r => lineInk(sheet, r, rowAt(work.rows, i - 1))).join("")
 fn lineInk(sheet: Plane, row: HookRow, below: HookRow[]) -> string = below.isEmpty() ? startInk(sheet, row) : below.map(b => rowInk(sheet, row, b, "")).join("")
+// 1段の絵。目が小さすぎて見分けられない時（大きい図の、一覧の絵）は、段ごとに頭をつないだ線だけにする。全部の目を描くと、一覧を開く計算が上限を超える
+fn hookPieceOf(sheet: Plane, work: Crochet, i: number) -> Ghost = sheet.unit < 4 ? Ghost(ink=rowAt(work.rows, i).map(r => headLine(sheet, r)).join(""), dots="") : Ghost(ink=hookInkOf(sheet, work, i), dots=hookDotsOf(sheet, work, i))
+fn headLine(sheet: Plane, row: HookRow) -> string:
+  let step = max(1, ceil(row.loops.length / 36))
+  let heads = range(floor((row.loops.length - 1) / step) + 1).map(n => row.loops.slice(n * step, n * step + 1)).flat().concat(sheet.isRound ? row.loops.slice(0, 1) : row.loops.slice(-1)).map(l => pointAt(sheet, l.x, l.y))
+  penned(heads.slice(1).map((h, n) => segment(heads.at(n) ?? h, h)))
 fn hookDotsOf(sheet: Plane, work: Crochet, i: number) -> string = i == 0 ? "" : rowAt(work.rows, i).map(r => rowDots(sheet, r)).join("")

@@ -4,7 +4,7 @@ use { Crochet, Ending, flatOf, roundOf, hookStitchesAt, isSettled, loosened, loo
 use { settledRow } from "./settle.contract"
 use { chained, erased, inserted, removed, repeated, swapped, withEnding, worked, workedInRing, copiesOf, slid, slideWithin, periodOf, recounted, strung } from "./edit.contract"
 use { hookNoticesAt, HookNotice, sentences } from "./words.contract"
-use { chartText, crochetIn } from "./saved.contract"
+use { chartText, crochetIn, mirrorText } from "./saved.contract"
 use { hookSheetOf, pointAt } from "./draw.contract"
 use { Spot, spotNear } from "./touch.contract"
 
@@ -231,3 +231,12 @@ assert withEnding(returned(), 1, Ending.Joined) == eighteenAround()
 assert withEnding(eighteenAround(), 2, Ending.Returned).rows.map(r => r.direction) == ["右から左", "右から左", "右から左", "左から右"]
 assert removed(returned(), 2).rows.map(r => r.side) == ["表段", "表段", "裏段"]
 assert inserted(returned(), 1, into(Base.Single, 1)).rows.map(r => r.side) == ["表段", "表段", "裏段", "表段", "裏段"]
+
+// === 左右反転 ===
+
+fn flippedText(text: string) -> Crochet = opened(mirrorText(text))
+fn flippedBack(work: Crochet) -> Crochet = flippedText(chartText(flippedText(chartText(work, "")), ""))
+// 束に編む目は、映した後も鎖の真ん中をすくう。交差編みは上になる目が替わり、ピコットは乗る目と一緒に動く
+fn leaning() -> string = "crochet\tflat\t1\t線\nbrth 1 ch-8\nflth 1 sc/t/0 sc/t/1 sc/t/2 ch-2 sc/t/5 picot sc/t/6 sc/t/7\nbrth 1 dc-2left/t/1,2 dc/s/3 dc/s/3 dc/f/4 dc-1fork/t/5"
+assert chartText(flippedText(leaning()), "") == "crochet\tflat\t1\t\nflth 1 ch-8\nbrth 1 sc/t/0 sc/t/1 sc/t/2 picot ch-2 sc/t/5 sc/t/6 sc/t/7\nflth 1 dc-1fork/t/0 dc/f/3 dc/s/3 dc/s/3 dc-2right/t/5,6"
+assert chartText(flippedBack(shell()), "") == chartText(shell(), "")

@@ -253,10 +253,15 @@ fn relinked(work: Crochet, row: HookRow, below: HookRow[]) -> HookRow:
 fn inserted(work: Crochet, i: number, tool: HookTool) -> Crochet:
   let one = tool with { times: 1, into: Into.Top, symbol: stanceOf(tool.symbol).wide == 1 ? tool.symbol : plain(Base.Single) }
   let lower = work with { rows: work.rows.slice(0, i + 1) }
+  let middles = rowAt(lower.rows, i).map(b => chainMiddles(b, work)).flat()
   let count = i == 0 && work.isRound ? max(1, rowAt(work.rows, 1).map(r => sum(r.stitches.map(s => stanceOf(s.symbol).wide))).at(0) ?? work.fold) : loopCount(work, i)
-  let grown = i == 0 && work.isRound ? ringed(lower, count, one, work.rows.at(1)?.ending ?? Ending.Joined) : worked(lower with { fold: 1 }, i, range(count), one)
-  let upper = work.rows.slice(i + 1).map((r, n) => n == 0 ? relinkedOver(turnedIn(r), newLoops(rowAt(lower.rows, i).map(b => chainMiddles(b, work)).flat(), count)) : turnedIn(r))
+  let grown = i == 0 && work.isRound ? ringed(lower, count, one, work.rows.at(1)?.ending ?? Ending.Joined) : onEach(lower, i, middles, one.symbol)
+  let upper = work.rows.slice(i + 1).map((r, n) => n == 0 ? relinkedOver(turnedIn(r), newLoops(middles, count)) : turnedIn(r))
   refaced(grown with { fold: work.fold, rows: grown.rows.concat(upper), loose: min(work.loose, i + 1), stale: work.rows.length + 1 })
+// いちばん上の段 i の輪を1つずつ拾う。なぞって編み入れる worked でも同じ段になるが、300目の段では計算が上限を超える
+fn onEach(work: Crochet, i: number, middles: number[], symbol: HookSymbol) -> Crochet:
+  let stitches = middles.map((m, l) => m < 0 || m == l ? [stitchOf(work.nextId + 1 + l, symbol, m < 0 ? Into.Top : Into.Space, [l])] : []).flat()
+  work with { rows: work.rows.concat(rowAt(work.rows, i).map(r => above(r, work.nextId) with { ending: startedEnding(work, r), stitches: stitches })), nextId: work.nextId + 1 + middles.length }
 // 差し込む前の輪から、差し込んだ段の輪へ。鎖は、全体で1目に拾われる
 fn newLoops(middles: number[], count: number) -> number[]:
   let picked = range(count).map(l => (middles.at(l) ?? -1) < 0 ? l : middles.at(l) ?? l)
@@ -276,4 +281,4 @@ fn dyed(work: Crochet, i: number, yarn: number) -> Crochet = work with { rows: w
 // 作り目の鎖の数を替える。円では、0なら糸のわ、それより多ければ鎖の輪
 fn restarted(work: Crochet, count: number) -> Crochet:
   let first = startedWith(work.isRound ? plain(Base.Ring) with { count: count } : chain(count), work.isRound)
-  loosened(work, 1) with { rows: work.rows.map((r, n) => n == 0 ? first with { id: r.id, yarn: r.yarn } : n == 1 ? r with { stitches: r.stitches.map(s => s with { feet: s.feet.filter(f => f < loopsIn(first)) }) } : r) }
+  loosened(work, 1) with { rows: work.rows.map((r, n) => n == 0 ? first with { id: r.id, yarn: r.yarn, side: r.side, direction: r.direction } : n == 1 ? r with { stitches: r.stitches.map(s => s with { feet: s.feet.filter(f => f < loopsIn(first)) }) } : r) }

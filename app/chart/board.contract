@@ -1,4 +1,4 @@
-use { Figure, figureHead, fitFigure, framesIn, isMoving, isSameFigure, linesRead, pieceCount, pieceInk, pieceLines, planeOf, restLines, settledFigure, sketchOf, skippedFigure, weightOf, weightOfLine, withLinesRead, inkWeightOf } from "./figure.contract"
+use { Figure, figureHead, fitFigure, framesIn, isMoving, isSameFigure, linesRead, pieceCount, pieceLines, planeOf, restLines, settledFigure, sketchOf, skippedFigure, weightOf, weightOfLine, withLinesRead, inkWeightOf, pieceInk } from "./figure.contract"
 use { Craft, craftOf, Work, Chart, readingOrder, withContent } from "./work.contract"
 use { Picture } from "./draw.contract"
 use { rowsPerFrame } from "./fabric.contract"

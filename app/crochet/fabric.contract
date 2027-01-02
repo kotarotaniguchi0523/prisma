@@ -72,7 +72,8 @@ fn flatOf(chains: number) -> Crochet = crochetOf(false, 1, [startedWith(chain(ch
 
 // 次に編む段。編み地を返した後では、表裏と進む向きが入れ替わる
 fn above(row: HookRow, id: number) -> HookRow = turnedIn(row) with { id: id, stitches: [], loops: [], base: row.top, top: row.top + 1, kinds: [], notices: [] }
-fn turnedIn(row: HookRow) -> HookRow = row.ending == Ending.Turned || row.ending == Ending.Returned ? row with { side: row.side == "表段" ? "裏段" : "表段", direction: row.direction == "右から左" ? "左から右" : "右から左" } : row
+fn turnedIn(row: HookRow) -> HookRow = row.ending == Ending.Turned || row.ending == Ending.Returned ? turnedOver(row) : row
+fn turnedOver(row: HookRow) -> HookRow = row with { side: row.side == "表段" ? "裏段" : "表段", direction: row.direction == "右から左" ? "左から右" : "右から左" }
 // 円の図では、下で返した回数から、段ごとの表裏と向きを決め直す。平らな図は、返さない段がないので、そのまま
 fn refaced(work: Crochet) -> Crochet:
   let turns = totalsBefore(work.rows.map(r => r.ending == Ending.Returned ? 1 : 0))

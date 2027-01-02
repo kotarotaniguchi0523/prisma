@@ -1,12 +1,13 @@
+use { mirrorText } from "./crochet/saved.contract"
 use { Told, Voice } from "./ui/voice.contract"
 use { Printer } from "./ui/printer.contract"
 use { Pen } from "./ui/pen.contract"
-use { Figure, figureText } from "./chart/figure.contract"
+use { Figure, figureText, canMirror } from "./chart/figure.contract"
 use { hookBoards, hookGallery } from "./crochet/gallery.contract"
 use { laceBoards, laceGallery } from "./tatting/gallery.contract"
 use { Symbol } from "./chart/symbol.contract"
 use { Edit, Job, started, advanced, finished, keepsCells, strokeOf, result } from "./chart/edit.contract"
-use { craftOf, Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCanvas, isSame, stepped, newWork, nextChartId, nextWorkId, ownerOf, changedRows, Band, shownChart, withCanvas, withChart, withNewChart, withWork, workOf } from "./chart/work.contract"
+use { craftOf, Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCanvas, isSame, stepped, newWork, nextChartId, nextWorkId, ownerOf, changedRows, Band, shownChart, withCanvas, withChart, withNewChart, withWork, workOf, Craft } from "./chart/work.contract"
 use { samples } from "./chart/samples.contract"
 use { isStuck, settledTries } from "./chart/fabric.contract"
 use { At, Fabric, Side, isCut } from "./chart/shape.contract"
@@ -122,6 +123,8 @@ component App:
   derive busy = isOccupied || !isLoaded
   // いまの直しの後に、なぞった線や、囲みを置く直しを続けられるか
   derive canWait = isLoaded && canFollow(working)
+  // 図の全部を左右反転できるか。マス目のない図は、残した文字から作るので、写し終えるまで待つ
+  derive canFlip = !busy && (craft == Craft.Knitting || copying == none && board.some(b => b.isSaved && canMirror(b.now.figure)))
   // 取り消しが先に待っていると、置く先の段がなくなることがある
   derive canMove = canWait && !waiting.some(w => isStep(w.ask))
   // 開いている図を、いま直しているか
@@ -462,8 +465,12 @@ component App:
       start(workingOn(edit, fabric, openId, added))
   // 反転した図は、同じ作品に新しい図として足す（仮決め60）。下書きは、向きが合わなくなるので写さない
   action flipChart:
-    if isLoaded:
-      make(chartOf(nextChartId(work), `${chart.name}（反転）`), canvas.now.fabric, Edit.FlipAll, Doing.Drawing)
+    let added = chartOf(nextChartId(work), `${chart.name}（反転）`)
+    if canFlip:
+      if craft == Craft.Knitting:
+        make(added, canvas.now.fabric, Edit.FlipAll, Doing.Drawing)
+      else:
+        putWork(withNewChart(work, added with { text: mirrorText(chart.text) }))
   // 編み地は、作り目の段だけを先に作り、残りの段を足していく。新しい図は、端の形から始める
   action addChart(name: string, stitches: number, rows: number):
     make(chartOf(nextChartId(work), name), castOnly(stitches), Edit.Stretch(rows, 0, 0), Doing.Shaping(Side.Right))
@@ -579,6 +586,7 @@ component App:
     eraseWork
     eraseChart
     flipChart
+    canFlip
     editFabric
     stopStroke
     broken

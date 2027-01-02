@@ -4,7 +4,7 @@ use { fitLace, laceSheetOf } from "../tatting/draw.contract"
 use { Tatting, tattingOf } from "../tatting/lace.contract"
 use { LacePaper } from "../ui/lace.contract"
 use { FirstRing } from "./tatting.contract"
-use { Figure, fitFigure, planeOf } from "../chart/figure.contract"
+use { Figure, fitFigure, planeOf, canMirror } from "../chart/figure.contract"
 use { sampleRound, sampleFlat } from "../crochet/samples.contract"
 use { HookPaper, FoldStepper, StartStepper } from "../ui/hook.contract"
 use { hookSheetOf, fitHook } from "../crochet/draw.contract"
@@ -70,7 +70,7 @@ component NewChart:
     addBoardChart: action(string, Figure)
     flipChart: action()
     isOccupied: bool
-    busy: bool
+    canFlip: bool
   action leave:
     nav = back(nav)
   action knit(name: string, stitches: number, rows: number):
@@ -95,7 +95,7 @@ component NewChart:
       leave=leave
     ):
       // 右前と左前のように、向きだけが違う図を作る
-      if craft == Craft.Knitting:
+      if craft == Craft.Knitting || board.some(b => canMirror(b.now.figure)):
         Pill():
           text chart.name font-size=15 color="ink" padding="0 4px 0 12px"
           IconKey(
@@ -103,7 +103,7 @@ component NewChart:
             say=`「${chart.name}」を左右反転して足す`,
             on=flip,
             id="flip-chart",
-            off=busy
+            off=!canFlip
           )
 
 // 何の図から始めるか。上から、棒針、かぎ針の円、かぎ針の平らな図、タティングの円、タティングの平らな図
