@@ -1,3 +1,4 @@
+use { Printer } from "../ui/printer.contract"
 use { markGlyph } from "../tatting/draw.contract"
 use { laceNotices, trimName, legendOf, trimsUsed, undecided, markName, marksUsed } from "../tatting/words.contract"
 use { LaceCounts, LacePaper, TrimGlyph } from "../ui/lace.contract"
@@ -29,8 +30,7 @@ component Export:
     broken: Canvas[]
     boards: Board[]
     lostBoards: string[]
-    startPrinting: action(Printed[], Included, Form)
-    printer: enum<"idle", "busy", "failed">
+    printer: Printer
   state all = false
   state form = Form.Pdf
   state numbers = true
@@ -52,15 +52,15 @@ component Export:
   action setWords(on: bool):
     words = on
   action print:
-    startPrinting(ready, Included(numbers=numbers, legend=legend, words=words), form)
+    printer.start(work, ready, Included(numbers=numbers, legend=legend, words=words), form)
   action close:
     nav = back(nav)
   view:
     Dialog(
       title="書き出し",
-      done=(printer == "busy" ? "作っています" : `${nameOfForm(form)}にする`),
+      done=(printer.pace == "busy" ? "作っています" : `${nameOfForm(form)}にする`),
       mark="渡す",
-      off=(printer == "busy" || ready.isEmpty() || ready.length + unreadable.length < charts.length),
+      off=(printer.pace == "busy" || ready.isEmpty() || ready.length + unreadable.length < charts.length),
       on=print,
       close=close
     ):
@@ -75,7 +75,7 @@ component Export:
         if keptCharts(work).length > 1:
           Pill():
             IconKey(name="一覧", say="全部の図", on=setAll(!all), id="all", chosen=all)
-      if printer == "failed":
+      if printer.pace == "failed":
         Problem(words="ファイルにできませんでした。もう一度やってみてください。")
       if !unreadable.isEmpty():
         Problem(words=`${unreadable.map(c => `「${c.name}」`).join("")}は読めなかったので、紙に入りません。`)

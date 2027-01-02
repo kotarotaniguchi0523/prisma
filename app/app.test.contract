@@ -157,6 +157,15 @@ test "開くと図の全体が見え、拡大は40%から300%まで":
   tap "zoom-whole"
   expect name "zoom-whole" == "全体を見る。いま63パーセント"
 
+test "絵のボタンに長く触れると、名前が少しの間だけ出る":
+  at "/work/1"
+  clock +200
+  expect tree missing "told"
+  tap "symbols-more" contextmenu
+  expect text "told" == "ほかの記号と道具。いまは裏目"
+  clock +1800
+  expect tree missing "told"
+
 test "消した作品は、元に戻せる":
   at "/work/1/settings"
   clock +200

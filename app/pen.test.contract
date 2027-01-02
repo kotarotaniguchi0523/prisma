@@ -9,14 +9,14 @@ test "ペンでなぞると選んだ記号が入り、2本指でたたくと取�
   clock +200
   tap "symbol-裏目"
   emit "pen" hovered with "115.5,22"
-  expect state trail.0.column == 2
+  expect state pen.trail.0.column == 2
   expect text "pen-place" == "3段 2目"
   emit "pen" hovered with ""
-  expect state trail.length == 0
+  expect state pen.trail.length == 0
   emit "pen" tracing with "115.5,22"
   emit "pen" traced with "115.5,22 71.5,22"
   clock +1000
-  expect state trail.length == 0
+  expect state pen.trail.length == 0
   tap "row-3"
   expect text "sentence" == "3段め（表を見て）: 表目、裏目×2、表目"
   emit "pen" undoing
@@ -37,9 +37,9 @@ test "速い線で飛ばしたマスにも入る":
 test "線を引くのをやめると、何も変わらない":
   clock +200
   emit "pen" tracing with "159.5,22 115.5,22"
-  expect state trail.length == 2
+  expect state pen.trail.length == 2
   emit "pen" cancelled
-  expect state trail.length == 0
+  expect state pen.trail.length == 0
   clock +1000
   expect disabled "undo"
 
@@ -90,7 +90,7 @@ test "塗っても、編み方は変わらない":
 test "2本指で広げると、図が大きくなる":
   clock +200
   expect name "zoom-whole" == "全体を見る。いま100パーセント"
-  emit "pen" zoomed with {"scale": 1.5, "x": 100, "y": 100}
+  emit "pen" zoomed with { "scale": 1.5, "x": 100, "y": 100 }
   expect name "zoom-whole" == "全体を見る。いま150パーセント"
 
 test "下書きは残り、取り消せる":
@@ -368,7 +368,7 @@ test "次の線をなぞっている間に前の直しが終わっても、見�
   emit "pen" traced with "159.5,22"
   emit "pen" tracing with "71.5,22 27.5,22"
   clock +1000
-  expect state trail.length == 2
+  expect state pen.trail.length == 2
 
 test "取り消すと、戻った段が分かる":
   clock +200

@@ -1,0 +1,40 @@
+use { At } from "../chart/shape.contract"
+use { isStill } from "../chart/line.contract"
+
+// いま引いているペンの線。引き終わるまで、図は変わらない。
+// 編集画面の中に置くと、ペンが動くたびに画面を全部描き直すので、App が持つ。canHold は、待ってから引くと囲む道具か
+store Pen(canHold: bool):
+  // 棒針の図では、線がいま通っているマス
+  state trail: At [] = []
+  // マス目のない図では、線の点を、そのまま持つ
+  state stroke = ""
+  state isTracing = false
+  // ペンを置いたまま、少し待ったか。そこから引くと囲む
+  state isHolding = false
+  // ペンを近づけている所か、引き終わった後に残す所
+  action follow(cells: At []):
+    trail = cells
+    stroke = ""
+    isTracing = false
+    isHolding = false
+  // 図に入った線を消す。もう次の線をなぞり始めていたら、その線は見せたままにする
+  action forget(drawn: At []):
+    trail = trail == drawn ? [] : trail
+  action clear:
+    trail = []
+  // ペンを付けて、なぞっている間
+  action trace(cells: At []):
+    trail = cells
+    isTracing = true
+  // マス目のない図では、ペンを近づけている時（isDown が false）も、なぞっている時も、点をそのまま渡す
+  action draw(points: string, isDown: bool):
+    stroke = points
+    isTracing = isDown
+    isHolding = isHolding && isDown
+  // ペンを置いたまま動かさずに待つと、囲む線に替わる
+  action hold:
+    isHolding = true
+  task holdLine when isTracing && isStill(stroke):
+    after(450, hold)
+  task holdCell when isTracing && trail.length == 1 && canHold key = trail.map(at => `${at.row} ${at.column}`).join(""):
+    after(450, hold)

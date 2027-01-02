@@ -1,3 +1,4 @@
+use { Pen } from "../ui/pen.contract"
 use { Plane, Point, pointsIn, scaled } from "../chart/line.contract"
 use { Work } from "../chart/work.contract"
 use { Page } from "../chart/board.contract"
@@ -40,10 +41,8 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
     setErasing: action(bool)
     putPage: action(Page)
     stepBoard: action(number)
-    stroke: string
-    drawLine: action(string, bool)
+    pen: Pen
     stopStroke: action()
-    isHolding: bool
     countPick: action()
     viewing: Viewing
     putViewing: action(Viewing)
@@ -69,9 +68,9 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
   derive isEnclosing = doing == LaceDoing.LaceEnclosing
   derive isRubbing = doing == LaceDoing.LaceRubbing
   derive dyeing = match doing { case LaceDyeing(yarn) => yarn, case _ => 0 }
-  derive isBoxing = isEnclosing || isHolding && dyeing == 0 && !isRubbing
+  derive isBoxing = isEnclosing || pen.isHolding && dyeing == 0 && !isRubbing
   // ペンが動くたびに変わる。下の「ここだけで描き直す」所と、左上の言葉でだけ使う
-  derive trail = pointsIn(stroke)
+  derive trail = pointsIn(pen.stroke)
   derive plan = isBoxing ? LacePlan.Nothing : laceLinePlan(lace, reach, sheet, doing, held, trail)
   derive blank = partsOf(lace).isEmpty() && !undoable && page.sketch == ""
   // 模様の数を変える周。選んだ物のある周か、いちばん外
@@ -86,7 +85,7 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
     start(LaceDoing.LaceChosen(choice))
     countPick()
   action show(chartId: number):
-    drawLine("", false)
+    pen.draw("", false)
     putWork(work with { shown: chartId })
   action step(by: number):
     start(chosen.isEmpty() ? doing : LaceDoing.Lining)
@@ -121,14 +120,14 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
     if isSketching:
       setErasing(!erasing)
     else:
-      drawLine("", false)
+      pen.draw("", false)
       summoned = summoned.isEmpty() ? numbersIn(point) : []
   action dismiss:
     summoned = []
   action traced(points: string):
     let drawn = isEndless(points) ? [] : pointsIn(points)
     let isPutAway = putsAway(summoned, drawn)
-    drawLine("", false)
+    pen.draw("", false)
     dismiss()
     if isEndless(points):
       stopStroke()
@@ -228,7 +227,7 @@ component LaceChart(lace: Tatting, page: Page, undoable: bool, redoable: bool):
           for next in [lacePlanned(lace, held, plan)] key=0:
             for id in ghostParts(next, plan) key=id:
               TracedLace(work=next, sheet=sheet, id=id, color="chosen")
-        if blank && stroke == "":
+        if blank && pen.stroke == "":
           FirstRing(sheet=sheet)
       box position="absolute" left=16 top=aroundTop(screen) - 4 pointer-events="none":
         for words in [lacePlanWords(plan, held)].filter(w => w != "") key=0:

@@ -1,0 +1,22 @@
+// 長く触れた物の名前を、少しのあいだ出す
+store Voice:
+  state told = ""
+  action tell(name: string):
+    told = name
+  action hush:
+    told = ""
+  task hushSoon when told != "" key = told:
+    after(1800, hush)
+component Told:
+  inject:
+    voice: Voice
+  view:
+    if voice.told != "":
+      box position="absolute" left=0 right=0 bottom=96 z-index=9 display="flex" justify-content="center" pointer-events="none":
+        text voice.told testId="told"
+          font-size=15
+          font-weight=600
+          color="paper"
+          background-color="ink"
+          padding="8px 16px"
+          border-radius=18

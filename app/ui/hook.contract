@@ -103,11 +103,13 @@ component Lasso(sheet: Plane, line: Point[]):
 component FoldLines(sheet: Plane, fold: number):
   view:
     svg style=OverPlane(sheet):
-      path d=range(fold).map(n => pointAt(sheet, n / fold, sheet.centerX / sheet.unit - 0.4)).map(p => `M${sheet.centerX} ${sheet.centerY}L${p.x} ${p.y}`).join("")
-        fill="none"
-        stroke="chosen"
-        stroke-width=1.5
-        stroke-dasharray="4 6"
+      // 点線は、1本の path に1000個まで。分けて描かないと、大きい図でふつうの線に変わる
+      for tip, n in range(fold).map(n => pointAt(sheet, n / fold, sheet.centerX / sheet.unit - 0.4)) key=n:
+        path d=`M${sheet.centerX} ${sheet.centerY}L${tip.x} ${tip.y}`
+          fill="none"
+          stroke="chosen"
+          stroke-width=1.5
+          stroke-dasharray="4 6"
 
 component ToolKey(tool: HookTool, chosen: bool, on: action(), place: string = "hook"):
   view:

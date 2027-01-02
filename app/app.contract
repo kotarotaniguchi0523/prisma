@@ -1,5 +1,7 @@
+use { Told, Voice } from "./ui/voice.contract"
+use { Printer } from "./ui/printer.contract"
+use { Pen } from "./ui/pen.contract"
 use { Figure, figureText } from "./chart/figure.contract"
-use { isStill } from "./chart/line.contract"
 use { hookBoards, hookGallery } from "./crochet/gallery.contract"
 use { laceBoards, laceGallery } from "./tatting/gallery.contract"
 use { Symbol } from "./chart/symbol.contract"
@@ -8,7 +10,6 @@ use { craftOf, Canvas, Chart, Work, canvasOf, castOnly, chartOf, edited, emptyCa
 use { samples } from "./chart/samples.contract"
 use { isStuck, settledTries } from "./chart/fabric.contract"
 use { At, Fabric, Side, isCut } from "./chart/shape.contract"
-use { Form, endingOf, Included, Printed, Printing, hasPrinted, printingOf, inkedOn, griddedOn, framedOn, wordedOn, nextBegun, stepIn } from "./chart/print.contract"
 use { Board, Copying, Opening, Page, boardOf, copiedOn, copyingOf, hasCopied, hasOpened, isLoose, isOn, openedOn, openingOf, settledBoard, steppedBoard, turnedPage, uncopied, unreadBoard, withBoard, withCopied, hasMissed, skippedBoard, lostKey } from "./chart/board.contract"
 use { Base, HookTool, plain, hookOf } from "./crochet/symbol.contract"
 
@@ -17,7 +18,6 @@ use { Reading, Writing, allSaved, asked, canvasRead, filesIn, hasRead, hasWritte
 use { Shelf } from "./ui/shelf.contract"
 use { Doing, Viewing, firstViewing, Hand, canHold, firstHand, heldOn, withRecent, withViewing, withoutRow, letGo } from "./ui/doing.contract"
 use { loadFiles, saveFile, removeFile } from "local/store"
-use { sharePaper } from "local/paper"
 use { WorkList } from "./screens/list.contract"
 use { Editor } from "./screens/editor.contract"
 use { NewWork, NewChart } from "./screens/new.contract"
@@ -43,8 +43,8 @@ enum Ask = Redraw(edit: Edit) | Step(by: number)
 type Waiting = { ask: Ask, canvas: Canvas }
 fn isStep(ask: Ask) -> bool = match ask { case Step(by) => true, case _ => false }
 // いまの所を、続けて何回やってみたか。大きい値の中に入れると、数えるだけで重くなるので、分けて持つ
-type Tries = { working: number, reading: number, writing: number, printing: number, opening: number, copying: number, settling: number }
-fn untried() -> Tries = Tries(working=0, reading=0, writing=0, printing=0, opening=0, copying=0, settling=0)
+type Tries = { working: number, reading: number, writing: number, opening: number, copying: number, settling: number }
+fn untried() -> Tries = Tries(working=0, reading=0, writing=0, opening=0, copying=0, settling=0)
 type Clock = { epochAtZero: number }
 
 fn isWorkingOn(working: Working?, work: number, chart: number) -> bool = match working { case some(w) => w.work == work && w.chart.id == chart, case none => false }
@@ -76,19 +76,8 @@ component App:
   // 何拍めか。1拍ごとに、数えてから1回ずつ進める
   state beat = 0
   state waiting: Waiting[] = []
-  state printing: Printing? = none
-  state form = Form.Pdf
-  // ファイルを渡している間は、もう1つ作らない
-  state printer: enum<"idle", "busy", "failed"> = "idle"
-  // ペンの線が、いま通っているマス。編集画面に置くと、ペンが動くたびに画面を全部描き直すので、ここに置く
-  state trail: At[] = []
-  // マス目のない図では、ペンの線の点を、そのまま持つ
-  state stroke = ""
   // かぎ針で手に持っている物
   state tool = hookOf(plain(Base.Single))
-  state isTracing = false
-  // ペンを置いたまま、少し待ったか。そこから引くと囲む
-  state isHolding = false
   // 選んだ記号。編集画面に置くと、選ぶたびに編み図を全部描き直すので、ここに置く。
   // 図は表目で始まるので、裏目を持たせておく。表目のままだと、なぞっても何も変わらず、描けたかが分からない
   // 別の作品を開いたら、また裏目から始める
@@ -98,8 +87,6 @@ component App:
   // 図の上で物を選んだ回数と、見える所まで図を動かし終わった回
   state picks = 0
   state shownPick = 0
-  // 長く触れた物の名前
-  state told = ""
   // 開いたことのある図の見方。入れかけの端の数字も、ここに残る
   state views: Viewing[] = []
   // 編み始めの右下から見せ終わった画面
@@ -107,6 +94,9 @@ component App:
   // 取り消しか、やり直しで変わった段
   state turnedBack: Band[] = []
 
+  store pen = Pen(canHold(viewing.doing, held))
+  store printer = Printer()
+  store voice = Voice()
   resource clock = exactTime() as shape Clock
   mutation stored as shape string then startReading on failed(e):
     library = "unreadable"
@@ -114,9 +104,6 @@ component App:
     saving = notSent(saving, saving.sending)
   mutation removed as shape bool then finishSending on failed(e):
     saving = withoutRemovals(saving, works)
-
-  mutation shared as shape bool then finishPrinting on failed(e):
-    printer = "failed"
 
   derive shelf = library == "unreadable" ? Shelf.Unreadable : library == "waiting" ? Shelf.Reading : saving.pace == "held" ? Shelf.NotSaved : Shelf.Saved
   derive openId = parseNumber(params(nav, "id").at(0) ?? "") ?? 0
@@ -142,7 +129,7 @@ component App:
   derive needsReading = reading != none || unread(work, canvases, broken) != none
   derive needsOpening = opening != none || unreadBoard(work, boards, lostBoards) != none
   derive hasLoose = boards.some(b => isLoose(b))
-  derive hasSteps = working != none || needsReading || saving.writing != none || printing != none || needsOpening || copying != none || hasLoose
+  derive hasSteps = working != none || needsReading || saving.writing != none || needsOpening || copying != none || hasLoose
   // 編集画面の上に、設定などが重なっていないか。重なっている間は、図を動かせない
   derive isChartInFront = top(nav).name == "work"
   derive viewed = `${top(nav).id} ${chart.id}`
@@ -193,14 +180,14 @@ component App:
         turnedBack = changedRows(own, by, (turnedBack.at(0)?.nth ?? 0) + 1)
   action showTurned:
     // ペンでなぞっている間に図を動かすと、線が飛ぶ
-    if !isTracing:
+    if !pen.isTracing:
       scrollIntoView("changed-rows", block="nearest", inline="nearest")
   // 選んだ所と、そのそばに出した道具が、画面の外なら、見える所まで図を動かす
   action countPick:
     picks = picks + 1
   action showPicked:
     shownPick = picks
-    if !isTracing:
+    if !pen.isTracing:
       scrollIntoView("picked", block="nearest", inline="nearest")
   action forgetTurned:
     turnedBack = []
@@ -247,7 +234,7 @@ component App:
   // 計算の上限を超えると、その計算は無かったことになる。先に数えておけば、次のこまで気づける
   action countTries:
     beat = beat + 1
-    tries = Tries(working=working == none ? 0 : tries.working + 1, reading=reading == none ? 0 : tries.reading + 1, writing=saving.writing == none ? 0 : tries.writing + 1, printing=printing == none ? 0 : tries.printing + 1, opening=opening == none ? 0 : tries.opening + 1, copying=copying == none ? 0 : tries.copying + 1, settling=hasLoose ? tries.settling + 1 : 0)
+    tries = Tries(working=working == none ? 0 : tries.working + 1, reading=reading == none ? 0 : tries.reading + 1, writing=saving.writing == none ? 0 : tries.writing + 1, opening=opening == none ? 0 : tries.opening + 1, copying=copying == none ? 0 : tries.copying + 1, settling=hasLoose ? tries.settling + 1 : 0)
   // どうしても上限を超える所は、止まったままにせず、あきらめて知らせる
   action giveUpWorking:
     tries = untried()
@@ -256,7 +243,7 @@ component App:
     views = views.map(v => letGo(v))
     stopStroke()
   action stopStroke:
-    follow([])
+    pen.follow([])
     gaveUp = true
   action giveUpReading(canvas: Canvas):
     tries = untried()
@@ -406,45 +393,6 @@ component App:
           keep(next.board.work)
       else:
         opening = some(next)
-  // === 紙に書き出す ===
-
-  action startPrinting(charts: Printed[], included: Included, chosen: Form):
-    form = chosen
-    printer = "busy"
-    printing = some(printingOf(work, included, charts))
-  action printOn:
-    match printing:
-      case some(current)
-        if isStuck(tries.printing):
-          tries = untried()
-          printing = none
-          printer = "failed"
-        else:
-          match stepIn(current):
-            case Gridding
-              passPrinting(griddedOn(current, tries.printing))
-            case Inking
-              passPrinting(inkedOn(current, tries.printing))
-            case Framing
-              passPrinting(framedOn(current))
-            case Wording
-              passPrinting(wordedOn(current, tries.printing))
-            case Beginning
-              passPrinting(nextBegun(current))
-      case none
-        printing = none
-  action passPrinting(next: Printing):
-    tries = tries with { printing: settledTries(tries.printing) }
-    if hasPrinted(next):
-      printing = none
-      send shared = sharePaper(name=next.work.name, pages=next.paper.text, form=endingOf(form))
-    else:
-      printing = some(next)
-  action forgetFailure:
-    printer = printer == "failed" ? "idle" : printer
-  action finishPrinting:
-    printer = "idle"
-
   // ほかの作品の図は、写し終えたら手放す。次に開く時に、文字から読む
   action releaseCanvases:
     let kept = canvases.filter(c => c.work == openId || !isWritten(ownerOf(works, c), c))
@@ -456,24 +404,8 @@ component App:
   // 図が画面より大きい時は、編み始めの右下から見せる。設定などから戻った時は、見ていた所のままにする
   action showStart:
     shownFromStart = viewed
-    follow([])
+    pen.follow([])
     scrollIntoView("chart-start", block="end", inline="end")
-  action follow(cells: At[]):
-    trail = cells
-    stroke = ""
-    isTracing = false
-    isHolding = false
-  // ペンを付けて、なぞっている間
-  action trace(cells: At[]):
-    trail = cells
-    isTracing = true
-
-  // マス目のない図では、ペンを近づけている時（isDown が false）も、なぞっている時も、点をそのまま渡す
-  action drawLine(points: string, isDown: bool):
-    stroke = points
-    isTracing = isDown
-    isHolding = isHolding && isDown
-
   action start(next: Working):
     gaveUp = false
     working = some(next)
@@ -491,8 +423,7 @@ component App:
     if finished(next.job):
       let fabric = result(next.job)
       working = none
-      // もう次の線をなぞり始めていたら、その線は見せたままにする
-      trail = trail == next.stroke ? [] : trail
+      pen.forget(next.stroke)
       keep(next.work)
       match canvases.find(c => c.work == next.work && c.chart == next.chart.id):
         case some(current)
@@ -510,7 +441,7 @@ component App:
       if keepsCells(edit) && (strokeOf(edit).isEmpty() ? canMove : canWait):
         wait(Ask.Redraw(edit))
       else:
-        trail = []
+        pen.clear()
   action startWaiting:
     match waiting.at(0):
       case some(next)
@@ -565,15 +496,6 @@ component App:
     tool = chosen
   action setOpen(on: bool):
     unfolded = on ? viewed : ""
-  // ペンを置いたまま動かさずに待つと、囲む線に替わる
-  action hold:
-    isHolding = true
-  // 長く触れた物の名前を、少しのあいだ出す
-  action tell(name: string):
-    told = name
-  action hush:
-    told = ""
-
   task beginReading mount:
     after(1, readAgain)
   task gallerySoon when lacksGallery:
@@ -594,8 +516,6 @@ component App:
     after(1, keepWorking)
   task writeSteps when saving.writing != none key=beat:
     after(1, writeOn)
-  task printSteps when printing != none key=beat:
-    after(1, printOn)
   task waitingSteps when working == none && !waiting.isEmpty() key=waiting.length:
     after(1, startWaiting)
   // 直すたびに書かず、少しのあいだの直しをまとめて書く
@@ -608,12 +528,6 @@ component App:
     after(1, showTurned)
   task dimSoon when isChartInFront && !turnedBack.isEmpty() key=turnedBack.at(0)?.nth ?? 0:
     after(600, forgetTurned)
-  task holdLine when isTracing && isStill(stroke):
-    after(450, hold)
-  task holdSoon when isTracing && trail.length == 1 && canHold(viewing.doing, held) key=trail.map(at => `${at.row} ${at.column}`).join(""):
-    after(450, hold)
-  task hushSoon when told != "" key=told:
-    after(1800, hush)
   task pickedSoon when isChartInFront && picks != shownPick key=picks:
     after(1, showPicked)
   // 新しい図は、段がそろってから見せる
@@ -621,6 +535,9 @@ component App:
     after(50, showStart)
 
   provide:
+    pen
+    printer
+    voice
     works
     work
     chart
@@ -634,9 +551,6 @@ component App:
     closeGaveUp
     readAgain
     saveAgain
-    trail
-    stroke
-    drawLine
     craft
     board
     boards
@@ -647,15 +561,10 @@ component App:
     setTool
     addBoardWork
     addBoardChart
-    follow
-    trace
-    isTracing
     viewing
     putViewing
     stepHistory
     turnedBack
-    isHolding
-    tell
     held
     symbol
     recent
@@ -672,9 +581,6 @@ component App:
     flipChart
     editFabric
     stopStroke
-    startPrinting
-    forgetFailure
-    printer
     broken
     addWork
     addChart
@@ -682,12 +588,4 @@ component App:
   view:
     main navigationKey=`${top(nav).id}` position="relative" width="100%" height="100%" background-color="desk" lang="ja":
       outlet
-      if told != "":
-        box position="absolute" left=0 right=0 bottom=96 z-index=9 display="flex" justify-content="center" pointer-events="none":
-          text told testId="told"
-            font-size=15
-            font-weight=600
-            color="paper"
-            background-color="ink"
-            padding="8px 16px"
-            border-radius=18
+      Told()

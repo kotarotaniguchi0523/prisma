@@ -1,3 +1,4 @@
+use { Voice } from "./voice.contract"
 use { Symbol, codeOf, nameOf, cellsWide, purlOf, tallSymbols } from "../chart/symbol.contract"
 use { keyGlyph } from "../chart/draw.contract"
 use { Recent, firstRecent, withRecent, Size } from "./doing.contract"
@@ -141,9 +142,9 @@ component SymbolKey(symbol: Symbol, chosen: bool, on: action(), place: string = 
 component DockKey(name: string, chosen: bool, on: action(), place: string, wide: number):
   slot
   inject:
-    tell: action(string)
+    voice: Voice
   view:
-    button aria-label=name aria-pressed=chosen press=on contextmenu=tell(name) testId=`${place}-${name}` width=wide height=48 flex-shrink=0 border-radius=12 background-color=(chosen ? "chosen.wash" : "panel") class=Pressable:
+    button aria-label=name aria-pressed=chosen press=on contextmenu=voice.tell(name) testId=`${place}-${name}` width=wide height=48 flex-shrink=0 border-radius=12 background-color=(chosen ? "chosen.wash" : "panel") class=Pressable:
       Centered():
         children
 

@@ -15,6 +15,7 @@
 
 - [AGENTS.md](AGENTS.md) の「用意する」を済ませる。`prisma` と `exact` のフォルダーを並べ、固定した版の `exact` を入れる
 - Xcode。iPadOS のシミュレータも入れる。`xcrun simctl list devices available` に iPad が出るか見る
+- Xcode の版。`xcodebuild -version` で見て、[docs/handover.md](docs/handover.md) の表に書く。Exact の説明は、Xcode 27.1 より新しい版を前提にしている
 - Rust の iOS 用の部品。Exact のフォルダーの中で入れる
 
 ```sh
@@ -39,7 +40,7 @@ brew install swiftlint cameroncooke/axe/axe
 
 ## 3. ビルドする
 
-まず、アプリを載せる土台を Exact のフォルダーで作ります。何分もかかりますが、作るのは1回だけです。Exact の版を変えたら、作り直します。
+まず、アプリを載せる土台を Exact のフォルダーで作ります。何分もかかりますが、作るのは1回だけです。Exact の版を変えたら、`app` で `exact close` を実行し、`exact` を入れ直してから、この土台を作り直します。6 の `ios-host-device` も同じです。
 
 ```sh
 cd exact
@@ -124,7 +125,13 @@ exact build ios --sdk device --host-pack ../../ios-host-device --sign-identity <
 
 アプリの ID は `app/app.json` の `app.id` です。プロファイルの ID と合わない時は、`--bundle-id` で渡します。
 
-できたアプリは `.exact/build/ios/device-signed/` にあります。これを、Xcode の Devices and Simulators の画面から iPad に入れます。Exact の説明では、この入れ方はまだ実機で確かめられていません。
+直しながら確かめる時は、次の1行だけで、ビルドして iPad に入れ、保存するたびに直しを送れます。iPad を Xcode とつなぎ、デベロッパモードを入れ、Mac と同じネットワークに置きます。Swift か `app.json` を直したら、`r` を押すと作り直します。ID は `app.json` の物を使うので、`--bundle-id` は付けません。Exact の説明では、この方法は署名した iPhone でまだ確かめられていません。
+
+```sh
+exact dev ios --phone --device <UDID> --sign-identity <証明書の指紋> --provisioning-profile <プロファイルの場所>
+```
+
+うまくいかない時は、上の `exact build ios` でビルドした物を手で入れます。できたアプリは `.exact/build/ios/device-signed/` にあります。これを、Xcode の Devices and Simulators の画面から iPad に入れます。Exact の説明では、この入れ方はまだ実機で確かめられていません。
 
 - 指では描けず、ペンだけで描けるか
 - 2本指のタップで取り消し、3本指のタップでやり直せるか（シミュレータでは、指を2本までしか出せない）

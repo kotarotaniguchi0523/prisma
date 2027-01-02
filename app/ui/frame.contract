@@ -1,3 +1,4 @@
+use { Pen } from "./pen.contract"
 use { Plane, Point, fitPlane, isTap } from "../chart/line.contract"
 use { pen-canvas, Pinch } from "local/pen"
 use { Chart, Work, keptCharts } from "../chart/work.contract"
@@ -104,6 +105,10 @@ fn slideOf(screen: Screen, wide: number, tall: number, pinch: Pinch, by: number)
   let after = restOf(screen, wide * by, tall * by)
   Point(x=after.x - before.x + pinch.x * (by - 1), y=after.y - before.y + pinch.y * (by - 1))
 
+// 画面より大きい図では、指の下の点が離れた分だけ動かす。画面に収まる図は、真ん中に置き直るので動かさない
+assert slideOf(Screen(width=1180, height=820, prefersReducedMotion=false), 2000, 2000, Pinch(scale=1.25, x=400, y=300), 1.25) == Point(x=100, y=75)
+assert slideOf(Screen(width=1180, height=820, prefersReducedMotion=false), 500, 400, Pinch(scale=1.25, x=250, y=200), 1.25) == Point(x=0, y=0)
+
 // 広げたり縮めたりするのは、2本の指。ここには、全体に戻す印だけを出す。ボタンで変える時は、画面の真ん中を動かさない
 component ZoomKeys(zooms: Zooms, screen: Screen, on: action(Pinch)):
   action zoomBy(scale: number):
@@ -165,13 +170,13 @@ fn startOf(sheet: Plane, screen: Screen) -> Point = sheet.isRound ? Point(x=min(
 component PlaneDesk(sheet: Plane, screen: Screen, fine: number, sketching: bool, erasing: bool, sketch: string, traced: action(string), summon: action(string), sketched: action(string), zoomed: action(Pinch), undo: action(), redo: action(), @over: view):
   slot
   inject:
-    drawLine: action(string, bool)
+    pen: Pen
   action hovered(point: string):
-    drawLine(sketching ? "" : point, false)
+    pen.draw(sketching ? "" : point, false)
   action tracing(points: string):
-    drawLine(points, true)
+    pen.draw(points, true)
   action cancelled:
-    drawLine("", false)
+    pen.draw("", false)
   view:
     box position="absolute" inset=0:
       scroll id="desk" width="100%" height="100%" overflow-x="auto" overflow-y="auto" scroll-padding=`${aroundTop(screen) - 8}px 8px 88px`:

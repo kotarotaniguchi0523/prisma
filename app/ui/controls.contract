@@ -1,3 +1,4 @@
+use { Voice } from "./voice.contract"
 use { Centered, Icon } from "./icons.contract"
 
 // どの画面でも使う部品。押せるものは、縦横とも44以上にする。
@@ -16,9 +17,9 @@ style Raised = Pressable with:
 // say は読み上げる名前。長く触れると、画面にも出す
 component IconKey(name: string, say: string, on: action(), id: string, chosen: bool = false, off: bool = false, main: bool = false, keys: string = ""):
   inject:
-    tell: action(string)
+    voice: Voice
   view:
-    button aria-label=say aria-keyshortcuts=keys aria-pressed=chosen disabled=off press=on contextmenu=tell(say) testId=id width=44 height=44 flex-shrink=0 border-radius=12 background-color=(main ? (off ? "rule" : "chosen") : chosen ? "chosen.wash" : "panel") opacity=(off ? 0.35 : 1) class=Pressable:
+    button aria-label=say aria-keyshortcuts=keys aria-pressed=chosen disabled=off press=on contextmenu=voice.tell(say) testId=id width=44 height=44 flex-shrink=0 border-radius=12 background-color=(main ? (off ? "rule" : "chosen") : chosen ? "chosen.wash" : "panel") opacity=(off ? 0.35 : 1) class=Pressable:
       Centered():
         Icon(name=name, color=(main ? "chosen.on" : chosen ? "chosen" : "ink"))
 

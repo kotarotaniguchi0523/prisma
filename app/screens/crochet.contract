@@ -1,3 +1,4 @@
+use { Pen } from "../ui/pen.contract"
 use { Figure } from "../chart/figure.contract"
 use { Plane, Point, isOver, isTap, pointsIn } from "../chart/line.contract"
 use { Area } from "../chart/draw.contract"
@@ -49,11 +50,8 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
     setErasing: action(bool)
     putPage: action(Page)
     stepBoard: action(number)
-    stroke: string
-    drawLine: action(string, bool)
+    pen: Pen
     stopStroke: action()
-    isTracing: bool
-    isHolding: bool
     isOpen: bool
     setOpen: action(bool)
     countPick: action()
@@ -76,7 +74,7 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
   derive isSketching = doing == HookDoing.Sketching
   derive isEnclosing = doing == HookDoing.Enclosing
   // 消す時と色を付ける時は、ペンを止めても囲みに替えない
-  derive isBoxing = isEnclosing || isHolding && match doing { case Rubbing => false, case Dyeing(yarn) => false, case _ => true }
+  derive isBoxing = isEnclosing || pen.isHolding && match doing { case Rubbing => false, case Dyeing(yarn) => false, case _ => true }
   derive isRubbing = doing == HookDoing.Rubbing
   derive dyeing = match doing { case Dyeing(yarn) => yarn, case _ => 0 }
   derive blank = fabric.rows.length < 2 && !undoable && page.sketch == ""
@@ -95,7 +93,7 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
     summoned = []
     setOpen(false)
   action show(chartId: number):
-    drawLine("", false)
+    pen.draw("", false)
     putWork(work with { shown: chartId })
   action step(by: number):
     start(match doing { case Chosen(choice) => HookDoing.Hooking, case RowSeen(row) => HookDoing.Hooking, case _ => doing })
@@ -138,12 +136,12 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
     if isSketching:
       setErasing(!erasing)
     else:
-      drawLine("", false)
+      pen.draw("", false)
       summoned = summoned.isEmpty() ? numbersIn(point) : []
   action traced(points: string):
     let drawn = isEndless(points) ? [] : pointsIn(points)
     let isPutAway = putsAway(summoned, drawn)
-    drawLine("", false)
+    pen.draw("", false)
     dismiss()
     if isEndless(points):
       stopStroke()
@@ -246,7 +244,7 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
         FoldLines(sheet=sheet, fold=(choosesFold ? fabric.fold : 0))
         // ペンが動くたびに変わる。ここだけで描き直す
         box style=OverPlane(sheet):
-          for line in [pointsIn(stroke)] key=0:
+          for line in [pointsIn(pen.stroke)] key=0:
             Lasso(sheet=sheet, line=(isBoxing ? line : []))
             if isRubbing:
               for rubbed in rubbedIn(fabric, sheet, line) key=0:
@@ -262,12 +260,12 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
                 )
         if blank:
           box style=OverPlane(sheet) pointer-events="none":
-            for isDrawing in [stroke != ""] key=0:
+            for isDrawing in [pen.stroke != ""] key=0:
               if !isDrawing:
                 FirstLoop(work=fabric, sheet=sheet)
         HookNumbers(work=fabric, sheet=sheet, picked=seenRow(fabric, doing), on=pickRow)
       box position="absolute" left=16 top=aroundTop(screen) - 4 pointer-events="none":
-        for words in [placeWords(fabric, sheet, doing, tool, pointsIn(stroke), isBoxing)].filter(w => w != "") key=0:
+        for words in [placeWords(fabric, sheet, doing, tool, pointsIn(pen.stroke), isBoxing)].filter(w => w != "") key=0:
           PenPlace(words=words)
       TopPills(show=show, undo=undo, redo=redo, undoable=undoable, redoable=redoable):
         if !noticed.isEmpty():

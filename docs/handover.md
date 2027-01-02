@@ -57,7 +57,7 @@ Exact のモジュールの書き方は、Exact のフォルダーの `modules/A
 
 ### Mac と iPad で決まる所
 
-- **2本指の拡大：** 指の真ん中を動かさずに拡大する処理がありません。拡大すると、図が指の下からずれるかもしれません。
+- **2本指の拡大：** 指の真ん中にある目が動かないように、大きさを変えた分だけ図をスクロールします（`app/ui/frame.contract` の `slideOf`）。計算はテストと Linux 版のボタンで確かめましたが、指では試していません。
 - **手のひらよけ：** ペンで描いている間に手のひらや指が触れた時、図が動かないかを確かめていません。
 - **重ねる画面：** 新しい作品、図を足す、設定、書き出しは、iPad ではシートで開きます（`app/app.contract` の `routes`）。まだ見ていないので、[MAC.md](../MAC.md) の5の6番で確かめます。
 - **振って取り消し：** iPad を振ると、取り消しの確かめが出ます。Exact が、Command+Z のボタンから自動で作る動きです。
@@ -119,6 +119,8 @@ Exact のモジュールの書き方は、Exact のフォルダーの `modules/A
 | `exact test` で、書き方のエラーが急に出た | Exact の版が違うことが多い。`exact --version` では見分けられない。`git -C ../exact rev-parse HEAD` を AGENTS.md のコミットと比べ、違えば入れ直す |
 | `exact verify` や `exact press` が古い画面を答える | `app` で `exact close` を実行してからやり直す |
 | `pack-dev-sim` で `Undefined symbols: _exact_images_snapshot_slider_limits` と出る | Exact の版が古い。2026年12月27日の一時期の版にだけある不具合。AGENTS.md のコミットに合わせて入れ直す |
+| `exact check ios` が `no paint reader for stroke` と出す | 部品が受ける色の型。AGENTS.md の「Contract で書く時の落とし穴」 |
+| 図の一部か全部の線が消えた | `exact dev ios` の画面で `l` を押す。上限を超えた線の名前と、超えた上限が記録に出る |
 | Swift の型の名前が合わない | `app/modules/<名前>/module.contract` と、Exact の `modules/AUTHORING.md` |
 | シミュレータで起動してすぐ落ちる | `exact dev ios` の画面で `l` を押すと、記録が出る |
 | 「一度に計算できる量を超えたので、できませんでした」と出る | 1回の計算の上限。AGENTS.md の「Contract で書く時の落とし穴」 |

@@ -42,10 +42,11 @@ type Line = { a: Point, by1: Point, by2: Point, b: Point, isBent: bool }
 fn segment(a: Point, b: Point) -> Line = Line(a=a, by1=a, by2=b, b=b, isBent=false)
 fn curve(a: Point, by1: Point, by2: Point, b: Point) -> Line = Line(a=a, by1=by1, by2=by2, b=b, isBent=true)
 fn penned(lines: Line[]) -> string = lines.map(l => `M${n2(l.a.x)} ${n2(l.a.y)}${l.isBent ? `c${ahead(l.a, l.by1)} ${ahead(l.a, l.by2)} ` : "l"}${ahead(l.a, l.b)}`).join("")
-// 1つの path に描ける線の数には、Exact の上限（2048）がある。超えると全部が消えるので、画面では分けて描く
+// 1つの path に描ける線の数には、Exact の上限がある（16384。ここの線は、動かす分も入れて1本で2つと数える）。
+// 超えると全部が消えるので、画面では分けて描く
 fn inkParts(ink: string) -> string[]:
   let lines = ink.split("M").slice(1)
-  range(ceil(lines.length / 500)).map(i => `M${lines.slice(i * 500, i * 500 + 500).join("M")}`)
+  range(ceil(lines.length / 4000)).map(i => `M${lines.slice(i * 4000, i * 4000 + 4000).join("M")}`)
 fn ahead(from: Point, to: Point) -> string = `${n2(to.x - from.x)} ${n2(to.y - from.y)}`
 // 描いた線と、塗った点
 type Ghost = { ink: string, dots: string }
@@ -71,5 +72,5 @@ fn isWithin(ring: Point[], p: Point) -> bool = ring.filter((a, i) => crosses(a, 
 fn crosses(a: Point, b: Point, p: Point) -> bool = (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x
 
 // 分けても、線は1本も減らない
-assert inkParts(penned(range(1200).map(i => segment(Point(x=i, y=0), Point(x=i, y=1))))).map(p => p.split("M").length - 1) == [500, 500, 200]
+assert inkParts(penned(range(4500).map(i => segment(Point(x=i, y=0), Point(x=i, y=1))))).map(p => p.split("M").length - 1) == [4000, 500]
 assert inkParts("") == []

@@ -1,3 +1,5 @@
+use { Printer } from "../ui/printer.contract"
+use { Pen } from "../ui/pen.contract"
 use { FigureEditor } from "./figure.contract"
 use { Icon } from "../ui/icons.contract"
 use { Symbol, nameOf } from "../chart/symbol.contract"
@@ -29,7 +31,7 @@ component Editor(id: string):
   inject:
     chart: Chart
     craft: Craft
-    forgetFailure: action()
+    printer: Printer
   state lastYarn = 1
   state erasing = false
   action setYarn(chosen: number):
@@ -43,7 +45,7 @@ component Editor(id: string):
   action openSettings:
     nav = push(nav, path("settings", id))
   action openExport:
-    forgetFailure()
+    printer.forgetFailure()
     nav = push(nav, path("export", id))
   provide:
     lastYarn
@@ -83,10 +85,7 @@ component ChartEditor:
     putCanvas: action(Canvas)
     editFabric: action(Edit)
     stopStroke: action()
-    trail: At[]
-    follow: action(At[])
-    trace: action(At[])
-    isHolding: bool
+    pen: Pen
     held: Doing
     isOpen: bool
     setOpen: action(bool)
@@ -129,7 +128,7 @@ component ChartEditor:
   derive dye = work.yarns.find(y => y.id == yarn) ?? baseYarn()
   derive cut = cutOf(fabric, drafts.now)
   // 囲んでいる途中。囲む道具を持っている時と、ペンを置いたまま少し待ってから引いた時
-  derive isBoxing = isHolding || tool == Tool.Range
+  derive isBoxing = pen.isHolding || tool == Tool.Range
   derive selected = match doing {
     case Enclosed(block) => blockBox(sheet, block),
     case Placing(block, copying) => blockBox(sheet, block),
@@ -139,7 +138,7 @@ component ChartEditor:
   }
 
   action show(chartId: number):
-    follow([])
+    pen.follow([])
     putWork(work with { shown: chartId })
   // 端の数字を作っている間は、先に数字を1つずつ戻す。やり直す時も、数字が先になる
   action undo:
@@ -220,7 +219,7 @@ component ChartEditor:
     if tool == Tool.Sketch:
       setErasing(!erasing)
     else:
-      follow([])
+      pen.follow([])
       summoned = summoned.isEmpty() ? numbersIn(point) : []
   action dismiss:
     summoned = []
@@ -228,11 +227,11 @@ component ChartEditor:
 
   // ペンを近づけている間も、これから描くマスを見せる
   action hovered(point: string):
-    follow(point == "" || tool == Tool.Sketch ? [] : cellsAlong(sheet, numbersIn(point)))
+    pen.follow(point == "" || tool == Tool.Sketch ? [] : cellsAlong(sheet, numbersIn(point)))
   action tracing(points: string):
-    trace(cellsAlong(sheet, numbersIn(points)))
+    pen.trace(cellsAlong(sheet, numbersIn(points)))
   action cancelled:
-    follow([])
+    pen.follow([])
   action traced(points: string):
     // 3000マスほどを1本で塗ると、マスに直すだけで上限を超える
     if isEndless(points):
@@ -245,14 +244,14 @@ component ChartEditor:
   action passStroke(cells: At[]):
     let at = cells.at(0) ?? At(row=0, column=0)
     // 描く時と塗る時は、直し終わるまで、なぞった所を見せておく
-    follow([])
+    pen.follow([])
     if !cells.isEmpty():
       match landingOf(doing, cells, sheet).at(0):
         case some(landing)
           land(landing)
         case none
           // 待っただけで離した時は、囲まずに、そのマスに描く
-          if tool == Tool.Range || isHolding && cells.length > 1:
+          if tool == Tool.Range || pen.isHolding && cells.length > 1:
             turn(Doing.Enclosed(blockOf(cells)))
           else:
             drawWith(cells, at)
@@ -260,7 +259,7 @@ component ChartEditor:
     match tool:
       case Yarns
         turn(held)
-        follow(cells)
+        pen.follow(cells)
         editFabric(Edit.Dye(cells, yarn))
       case Sketch
         dismiss()
@@ -273,7 +272,7 @@ component ChartEditor:
           turn(Doing.TornPicked(at))
         else:
           turn(Doing.Drawing)
-          follow(cells)
+          pen.follow(cells)
           editFabric(Edit.Draw(cells, symbol))
   action editThen(edit: Edit, next: Doing):
     if !busy:
@@ -346,7 +345,7 @@ component ChartEditor:
                     animation="fade-out 500ms ease-out"
               // ペンが動くたびに変わる。部品にしたり、ほかの物と並べたりすると、編み図も全部描き直しになる
               box style=Over(sheet):
-                for preview in [previewOf(sheet, fabric, doing, held, isBoxing, symbol, yarn, trail)] key=0:
+                for preview in [previewOf(sheet, fabric, doing, held, isBoxing, symbol, yarn, pen.trail)] key=0:
                   svg style=Over(sheet):
                     path d=(tool == Tool.Yarns ? "" : preview.changed)
                       fill="paper"
@@ -372,12 +371,12 @@ component ChartEditor:
               if isDrafting:
                 // なぞっている間も、減らす段が止まる所を見せる。これも、ほかの物と並べない
                 box style=Over(sheet):
-                  for shape in [draggedCut(fabric, drafts.now, cut, trail)] key=0:
+                  for shape in [draggedCut(fabric, drafts.now, cut, pen.trail)] key=0:
                     CutCover(sheet=sheet, right=shape.right, left=shape.left)
               if tool == Tool.Symbols && blank:
                 // ペンの線を読むので、上の見本と同じように、ほかの物と並べない
                 box style=Over(sheet) pointer-events="none":
-                  for isDrawing in [!trail.isEmpty()] key=0:
+                  for isDrawing in [!pen.trail.isEmpty()] key=0:
                     if !isDrawing:
                       FirstStroke(sheet=sheet, fabric=fabric)
               RowNumbers(sheet=sheet, rows=fabric.rows, picked=pickedRow(doing), on=pickRow)
@@ -489,8 +488,8 @@ component ChartEditor:
                   box
         // ペン先のいる所。広げていて段と目の数字が見えない時も、本と見比べられる。上の見本と同じ理由で、ここだけで描き直す
         box position="absolute" left=16 top=aroundTop(screen) - 4 pointer-events="none":
-          for at in trail.slice(-1).slice(0, 1) key=0:
-            PenPlace(words=penWords(sheet, fabric, doing, isBoxing, trail, at))
+          for at in pen.trail.slice(-1).slice(0, 1) key=0:
+            PenPlace(words=penWords(sheet, fabric, doing, isBoxing, pen.trail, at))
         if isBrokenChart:
           BrokenChart()
       TopPills(

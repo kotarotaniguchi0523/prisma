@@ -42,7 +42,7 @@
 | `app/crochet/` | かぎ針の編み地の計算。画面を知らない |
 | `app/tatting/` | タティングの図の計算。画面を知らない |
 | `app/screens/` | 一覧、編集、新しい作品と図、設定、書き出し |
-| `app/ui/` | 編み図の紙、記号の一覧、下の欄などの部品 |
+| `app/ui/` | 編み図の紙、記号の一覧、下の欄などの部品。ペンの線（`pen`）、書き出しの進み（`printer`）、長く触れた名前（`voice`）は、`store` で持つ |
 | `app/modules/` | Swift で書く所。`pen`、`store`、`paper` の3つ。`ios` が本物、`linux` は確認用の代わり |
 | `app/*.test.contract` | 操作のテスト |
 | `tools/` | 確かめる道具。アプリには入らない |
@@ -77,7 +77,7 @@ Exact は毎日変わるので、版を固定しています。**固定した版
 git clone https://github.com/kotarotaniguchi0523/prisma.git
 git clone https://github.com/expo/exact.git
 cd exact
-git checkout 21748d157a101640055d195ed57438e16110fa1c
+git checkout cf8e99232431a55160dbf979c40b5b1314b556b1
 bun install --frozen-lockfile
 cargo install --locked --path cli   # 何分もかかる
 exact setup --check
@@ -155,7 +155,9 @@ tools/check.sh
 - **名前に日本語が使えない。** 識別子は英語（US の用語）、JIS の呼び名は文字列で持ちます。
 - **ペンの線 `trail` を編集画面で読むのは、それだけを入れた箱の中だけ。** ほかの所で読むと、ペンが動くたびに図の全体を描き直します。選んだ記号や、記号の全部を開いているかも、同じ理由で `app.contract` に置いています。編集画面の `state` を変えると、大きい図では描き直しに時間がかかります。
 - **1つの式は、組み立てた後に32,768歩まで。** 部品や関数を深く入れ子にすると `lower-fn-size` で断られます。線は並びのデータで持ち、文字にするのは最後の1回だけにします。
-- **`svg` の中では、`for` は使えるが、`if` は使えない。** 出さない線は、`d` を空にします。`for` で並べる線の色は、並べる部品の中で決めます。外で決めた色を渡すと、iPad 版が断ります。
-- **1つの `path` に描ける線は、2,048本まで。** 超えると、その `path` が全部消えます（文字では 64KB まで）。長くなる線は、`chart/line.contract` の `inkParts` で分けて描きます。
+- **`svg` の中の `if` は、Linux 版が断ることがある。** 出さない線は、`d` を空にします。
+- **部品が受ける色は、ありうる色を型に書く。** `color: enum<"ink", "chosen">` のように書きます。`string` で受けると、iPad 版が `no paint reader` と断ることがあります。`for` で並べる線の色は、並べる部品の中で決めます。
+- **1つの `path` に描ける線は、16,384本まで。** 動かす `M` も1本と数えます。超えると、その `path` が全部消えます（文字では 512KB まで）。長くなる線は、`chart/line.contract` の `inkParts` で分けて描きます。点線は、線の切れめが1,000を超えると、ふつうの線に変わります。
+- **ほかの値と関わりの薄いまとまりは、`store` に分ける。** 中の値を書けるのは、その `store` の `action` だけです。`action` の中で `store` の `action` を呼んだ後に、その値を読むと断られます。
 - **かぎ針の位置と注意は、段に覚えておく。** 図の全部から毎回求めると、大きい図で上限を超えます。書くのは `settle.contract` だけです。
-- **`persist` は数や文字列だけ。** 作品は `local/store` のファイルに残します。
+- **`persist` に作品を入れない。** 1つの値は 256KB までで、超えると残りません。作品は `local/store` のファイルに残します。

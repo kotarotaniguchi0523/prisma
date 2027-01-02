@@ -64,7 +64,8 @@ fn icon(name: string) -> string = match name {
   case _ => "",
 }
 
-component Icon(name: string, color: string = "ink"):
+// 色を外から受ける時は、ありうる色を全部、型に書く。string で受けると、iPad 版が断る
+component Icon(name: string, color: enum<"ink", "ink.quiet", "chosen", "chosen.on"> = "ink"):
   view:
     svg width=24 height=24 flex-shrink=0 aria-hidden=true:
       path d=icon(name)

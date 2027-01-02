@@ -1,0 +1,60 @@
+use { Form, Included, Printed, Printing, endingOf, framedOn, griddedOn, hasPrinted, inkedOn, nextBegun, printingOf, stepIn, wordedOn } from "../chart/print.contract"
+use { Work } from "../chart/work.contract"
+use { isStuck, settledTries } from "../chart/fabric.contract"
+use { sharePaper } from "local/paper"
+
+// 図を紙に描いて、iPad の共有の画面に渡す。1回では描ききれないので、拍ごとに少しずつ進める
+store Printer:
+  state printing: Printing? = none
+  state form = Form.Pdf
+  // ファイルを渡している間は、もう1つ作らない
+  state pace: enum < "idle", "busy", "failed" > = "idle"
+  // 数えるのと進めるのを交互にする。計算の上限を超えると、進める方だけが無かったことになる
+  state beat = 0
+  state tries = 0
+  mutation shared as shape bool then finish on failed(e):
+    pace = "failed"
+  action start(work: Work, charts: Printed [], included: Included, chosen: Form):
+    form = chosen
+    pace = "busy"
+    tries = 0
+    printing = some(printingOf(work, included, charts))
+  action count:
+    beat = beat + 1
+    tries = tries + 1
+  action step:
+    match printing:
+      case some(current)
+        if isStuck(tries):
+          printing = none
+          pace = "failed"
+        else:
+          match stepIn(current):
+            case Gridding
+              pass(griddedOn(current, tries))
+            case Inking
+              pass(inkedOn(current, tries))
+            case Framing
+              pass(framedOn(current))
+            case Wording
+              pass(wordedOn(current, tries))
+            case Beginning
+              pass(nextBegun(current))
+      case none
+        printing = none
+  action pass(next: Printing):
+    tries = settledTries(tries)
+    if hasPrinted(next):
+      printing = none
+      send shared = sharePaper(name=next.work.name, pages=next.paper.text, form=endingOf(form))
+    else:
+      printing = some(next)
+  action forgetFailure:
+    pace = pace == "failed" ? "idle" : pace
+  action finish:
+    pace = "idle"
+  // 拍の進め方は、App の beats と同じ
+  task beats when printing != none key = beat:
+    after(8, count)
+  task steps when printing != none key = beat:
+    after(1, step)
