@@ -1,11 +1,11 @@
 use { Point, Ghost, Plane, pi } from "../chart/line.contract"
 use { Knot, knotsOf, laceBodies, partNear, partsWithin, OnLine, landings, placedOf, onLine } from "./touch.contract"
 use { counted, drawnFrom, linkOf, linkedAll, reordered, slidParts, withDrawing, withTrim, withoutParts, withoutTrim, swappedKind, facing, homed, linkFrom, withFold, dyedPart, bent, Grip, splitToggled, drawnOn, groundOver, passedTip, mockToggled, retouched, trimCounted, trimAt, heartToggled } from "./edit.contract"
-use { TrimKind, Tatting, isClosed, lapAt, partOf, partsOf, tattingOf, tipOf, pitchOf, Link, foldIn, wayRound, isSplit, trimOf, Trim, ending, mockLink } from "./lace.contract"
+use { TrimKind, Tatting, isClosed, lapAt, partOf, partsOf, tattingOf, tipOf, pitchOf, Link, foldIn, wayRound, isSplit, trimOf, Trim, ending, mockLink, Lap, Part, seated } from "./lace.contract"
 use { LacePlan, Reach, lacePlanOf, withTrimOn, tracedRubbed, Rubbed } from "./preview.contract"
 use { laceSheetOf, onPaper, laceInk, LaceMark } from "./draw.contract"
 use { laceIn, laceText } from "./saved.contract"
-use { laceNotices, laceSentences, beadSentence, lapSentences, marksUsed, trimsUsed, lacePlanWords } from "./words.contract"
+use { laceNotices, laceSentences, beadSentence, lapSentences, marksUsed, trimsUsed, lacePlanWords, noticesToPrint } from "./words.contract"
 
 // 設計の実例（domain/tatting/drawing-samples.examples.sou）と同じことが、アプリの計算でも起きるかを確かめる
 
@@ -122,6 +122,13 @@ fn sampleEdge() -> Tatting = readSample("tatting\tflat\t2\t\nlap 2\nring 0,0 0,7
 assert partsOf(sampleFlower()).length == 2
 assert laceNotices(sampleFlower()) == []
 assert laceNotices(sampleEdge()) == []
+// 内の周の終わりが始めに届いていないと知らせる。いちばん外の周は、書き出す時だけ数える
+fn openInside() -> Tatting = tattingOf(true, 4) with { laps: [Lap(fold=4, parts=[chainTo(1, p(-2, 3))]), Lap(fold=4, parts=[chainTo(2, p(-2, 3))])] }
+fn chainTo(id: number, end: Point) -> Part = seated(Part(id=id, isRing=false, isMiddle=false, start=p(0, 4), middle=p(-1, 4.5), end=end, wide=0, counts=[5], trims=[], isBack=true, yarn=1, laterYarn=1, heart=false, seats=[], labels=[], trail=[], walked=[]))
+assert laceNotices(openInside()).map(n => n.part) == [1]
+assert noticesToPrint(openInside()) == 2
+assert noticesToPrint(sampleFlower()) == 0
+assert noticesToPrint(oneRing()) == 0
 
 // 白紙の図に置く見本。円の図では、中心の少し上から外へ伸ばす
 fn firstRing(sheet: Plane) -> Ghost:

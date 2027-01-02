@@ -2,7 +2,7 @@ use { trimAt } from "./edit.contract"
 use { Point } from "../chart/line.contract"
 use { distinct } from "../chart/fabric.contract"
 use { LaceMark } from "./draw.contract"
-use { Lap, Part, Trim, TrimKind, isMock, Tatting, lapAt, lapOf, partsOf, Link, isSplit, turnOf, isRooted, lastPlace, beadsIn, isShuttled, partOf, wayRound, retrimmed } from "./lace.contract"
+use { Lap, Part, Trim, TrimKind, isMock, Tatting, lapAt, lapOf, partsOf, Link, isSplit, turnOf, isRooted, lastPlace, beadsIn, isShuttled, partOf, wayRound, retrimmed, isClosed, outerLap } from "./lace.contract"
 use { LacePlan } from "./preview.contract"
 use { landings } from "./touch.contract"
 
@@ -94,13 +94,20 @@ fn markName(mark: LaceMark) -> string = match mark { case Joined => "つなぐ�
 
 // === 注意 ===
 
-// Unmet は、先の模様に、つなぐ相手のない所がある。Forgotten は、つなぐための短いピコが、どこにもつながっていない
-enum LaceNotice = Unmet | Forgotten
+// Unmet は、先の模様に、つなぐ相手のない所がある。Forgotten は、つなぐための短いピコが、どこにもつながっていない。
+// Open は、1周の終わりが、始めに届いていない
+enum LaceNotice = Unmet | Forgotten | Open
 type Noticed = { part: number, notice: LaceNotice }
 fn laceNotices(work: Tatting) -> Noticed[]:
   let unmet = work.links.filter(l => misses(work, l)).map(l => Noticed(part=l.part, notice=LaceNotice.Unmet))
   let forgotten = partsOf(work).filter(p => p.trims.some((t, i) => t.kind == TrimKind.Small && !work.links.some(l => l.part == p.id && l.place == i + 1 || l.to == p.id && l.toPlace == i + 1))).map(p => Noticed(part=p.id, notice=LaceNotice.Forgotten))
-  unmet.concat(forgotten)
+  // いちばん外の周は、描いている途中かもしれないので、書き出す時だけ知らせる
+  let opened = openEnds(work).filter(id => lapOf(work, id) < outerLap(work)).map(id => Noticed(part=id, notice=LaceNotice.Open))
+  unmet.concat(forgotten).concat(opened)
+// 始めに届いていない周の、最後の物。リングだけの周は、リングの間に糸を渡して閉じる。スプリットリングで終わる周は、そのまま外の周へ上がる
+fn openEnds(work: Tatting) -> number[] = work.isRound ? work.laps.filter(l => l.parts.some(p => !isRooted(p)) && !isClosed(work, l)).map(l => l.parts.slice(-1).filter(p => !isSplit(p)).map(p => p.id)).flat() : []
+// 書き出す時に知らせる所の数
+fn noticesToPrint(work: Tatting) -> number = laceNotices(work).length + openEnds(work).filter(id => lapOf(work, id) == outerLap(work)).length
 // 注意のある部品。1つに注意がいくつあっても、1度だけ数える
 fn noticedParts(work: Tatting) -> number[]:
   let ids = laceNotices(work).map(n => n.part)
@@ -112,7 +119,7 @@ fn misses(work: Tatting, link: Link) -> bool:
   let isSame = lapOf(work, link.to) == lap
   isSame ? !work.isRound && max(link.turn, -1 * link.turn) >= fold : isLonely(work.isRound, landings(work, link, range(fold)))
 fn isLonely(isRound: bool, found: Point[][]) -> bool = isRound ? found.some(t => t.isEmpty()) : found.every(t => t.isEmpty())
-fn laceNoticeWords(notice: LaceNotice) -> string = match notice { case Unmet => "つなぐ相手のない模様があります。", case Forgotten => "つなぐピコが、どこにもつながっていません。" }
+fn laceNoticeWords(notice: LaceNotice) -> string = match notice { case Unmet => "つなぐ相手のない模様があります。", case Forgotten => "つなぐピコが、どこにもつながっていません。", case Open => "1周の終わりが、始めに届いていません。" }
 fn undecided(work: Tatting) -> number = sum(partsOf(work).map(p => p.counts.filter(c => c <= 0).length))
 
 fn lacePlanWords(work: Tatting, plan: LacePlan, kind: TrimKind) -> string = match plan {

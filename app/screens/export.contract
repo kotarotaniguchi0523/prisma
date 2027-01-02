@@ -1,6 +1,6 @@
 use { Printer } from "../ui/printer.contract"
 use { markGlyph } from "../tatting/draw.contract"
-use { laceNotices, trimName, legendOf, trimsUsed, undecided, markName, marksUsed } from "../tatting/words.contract"
+use { noticesToPrint, trimName, legendOf, trimsUsed, undecided, markName, marksUsed } from "../tatting/words.contract"
 use { LaceCounts, LacePaper, TrimGlyph } from "../ui/lace.contract"
 use { Figure, fitFigure, planeOf, sentenceCount, sentencesFrom } from "../chart/figure.contract"
 use { legendName } from "../crochet/print.contract"
@@ -98,7 +98,7 @@ component Export:
                 words=words
               )
 
-fn noticedIn(drawn: Drawn) -> number = match drawn { case Grid(fabric) => noticedRows(fabric.rows).length, case Drawing(figure) => (match figure { case Hook(work) => hookNotices(work).length, case Tat(work) => laceNotices(work).length }) }
+fn noticedIn(drawn: Drawn) -> number = match drawn { case Grid(fabric) => noticedRows(fabric.rows).length, case Drawing(figure) => (match figure { case Hook(work) => hookNotices(work).length, case Tat(work) => noticesToPrint(work) }) }
 // まだ決めていない目数は、書き出す時だけ知らせる
 fn uncountedIn(drawn: Drawn) -> number = match drawn { case Drawing(figure) => (match figure { case Tat(work) => undecided(work), case _ => 0 }), case _ => 0 }
 
