@@ -1,5 +1,6 @@
+use { stacked, fittedNext } from "./stack.contract"
 use { headIds } from "./preview.contract"
-use { Base, Gather, Into, HookTool, gathered, plain, chain, hookOf, intoCode, loveKnots } from "./symbol.contract"
+use { Base, Gather, Into, HookTool, gathered, plain, chain, hookOf, intoCode, loveKnots, isHung } from "./symbol.contract"
 use { Crochet, Ending, flatOf, roundOf, hookStitchesAt, isSettled, loosened, loopCount } from "./fabric.contract"
 use { settledRow } from "./settle.contract"
 use { chained, erased, inserted, removed, repeated, swapped, withEnding, worked, workedInRing, copiesOf, slid, slideWithin, periodOf, recounted, strung } from "./edit.contract"
@@ -240,3 +241,27 @@ fn flippedBack(work: Crochet) -> Crochet = flippedText(chartText(flippedText(cha
 fn leaning() -> string = "crochet\tflat\t1\t線\nbrth 1 ch-8\nflth 1 sc/t/0 sc/t/1 sc/t/2 ch-2 sc/t/5 picot sc/t/6 sc/t/7\nbrth 1 dc-2left/t/1,2 dc/s/3 dc/s/3 dc/f/4 dc-1fork/t/5"
 assert chartText(flippedText(leaning()), "") == "crochet\tflat\t1\t\nflth 1 ch-8\nbrth 1 sc/t/0 sc/t/1 sc/t/2 picot ch-2 sc/t/5 sc/t/6 sc/t/7\nflth 1 dc-1fork/t/0 dc/f/3 dc/s/3 dc/s/3 dc-2right/t/5,6"
 assert chartText(flippedBack(shell()), "") == chartText(shell(), "")
+
+// === 上へ積む ===
+
+fn fitted(work: Crochet) -> Crochet = settledRow(fittedNext(work))
+fn piled(work: Crochet, i: number) -> Crochet = fitted(stacked(work, i))
+fn piledTwice(work: Crochet, i: number) -> Crochet = piled(piled(work, i), work.rows.length)
+// 円の増し目は、最後の段を積むだけで続く
+assert sentences(piledTwice(eighteenAround(), 3)).slice(4) == [
+  "4段め（表を見て）: 立ち上がりの鎖1目、（細編み×2、細編み2目編み入れる）×6、引き抜いて輪に閉じる",
+  "5段め（表を見て）: 立ち上がりの鎖1目、（細編み×3、細編み2目編み入れる）×6、引き抜いて輪に閉じる",
+]
+// 全部が増し目の段では、間にふつうの目が入る
+assert sentences(piled(eighteenAround() with { rows: eighteenAround().rows.slice(0, 3) }, 2)).slice(3) == sentences(eighteenAround()).slice(3)
+// 両端の減らし目は、端に残ったまま細くなる
+fn narrowing() -> Crochet = opened("crochet\tflat\t1\t\nbrth 1 ch-9\nflth 1 sc/t/0 sc/t/1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6 sc/t/7 sc/t/8\nbrth 1 sc-2tog/t/0,1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6 sc-2tog/t/7,8")
+assert sentences(piledTwice(narrowing(), 2)).slice(3) == [
+  "3段め（表を見て）: 立ち上がりの鎖1目、細編み2目一度、細編み×3、細編み2目一度",
+  "4段め（裏を見て）: 立ち上がりの鎖1目、細編み2目一度、細編み、細編み2目一度",
+]
+// 目数の変わらない模様は、そのまま続く
+assert sentences(fitted(piled(shell(), 1))).slice(3) == sentences(shell()).slice(1).map(s => s.replaceAll("2段め", "4段め").replaceAll("1段め", "3段め"))
+// 鎖から始まる段でも、足すのは立っている目
+fn chainFirst() -> Crochet = opened("crochet\tflat\t1\t\nbrth 1 ch-3\nflth 1 ch-2 dc/t/0 dc/t/0 dc/t/2 dc/t/2")
+assert hookStitchesAt(piled(chainFirst(), 1).rows, 2).filter(s => isHung(s.symbol)).length == 1

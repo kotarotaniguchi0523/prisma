@@ -1,3 +1,4 @@
+use { isRaised } from "./stack.contract"
 use { HookSymbol, HookTool, codeOf, hookOf, intoCode, isAround, isHung, Into, isChain, legsOf } from "./symbol.contract"
 use { Crochet, Ending, HookNotice, HookRow, HookStitch, highest, laid, loopsIn, rowAt, coveredBy } from "./fabric.contract"
 use { unique } from "../chart/fabric.contract"
@@ -13,7 +14,8 @@ fn settledWith(work: Crochet, before: HookRow, after: HookRow) -> Crochet = with
 fn withRow(work: Crochet, i: number, row: HookRow) -> Crochet = work with { rows: work.rows.slice(0, i).concat([row]).concat(work.rows.slice(i + 1)) }
 fn readied(row: HookRow, below: HookRow, isRound: bool, isFirst: bool) -> HookRow = laid(row, below, isRound) with { kinds: kindsIn(row.stitches), notices: noticesOf(row, below, isFirst) }
 // どうしても上限を超える段は、前の位置のまま先へ進む。止まったままだと、残せなくなる
-fn skippedRow(work: Crochet) -> Crochet = work with { loose: work.loose + 1 }
+// 幅を合わせられなかった、積んだ段は、外して積む前に戻す
+fn skippedRow(work: Crochet) -> Crochet = isRaised(work) ? work with { rows: work.rows.slice(0, work.loose) } : work with { loose: work.loose + 1 }
 
 // 出てくる記号を1つずつ。鎖と七宝は、数が違っても1つにする。束にすくう目も、目をすくう目と同じに数える
 fn kindsIn(stitches: HookStitch[]) -> HookTool[]:

@@ -35,6 +35,8 @@ type HookRow = {
   // 段に出てくる記号と、注意。図の全部から毎回集めると、大きい図で上限を超える
   kinds: HookTool[],
   notices: HookNotice[],
+  // 積んだばかりの段が、元は何目の上にあったか。位置を求める時に、いまの下の段に合わせて 0 にする
+  raised: number,
 }
 // Unfinished は、下の段の目を残している。上の段に進むまでは言わない。Loose は、すくう所の足りない目がある
 enum HookNotice = Unfinished(made: number, used: number) | Loose(count: number)
@@ -64,14 +66,14 @@ fn startedWith(symbol: HookSymbol, isRound: bool) -> HookRow:
   let count = max(1, symbol.count)
   // 鎖の輪は、鎖の数だけ大きくなる
   let reach = isRing(symbol) && symbol.count > 0 ? max(1, symbol.count * 0.72 / (2 * pi()) + 0.4) : 1
-  HookRow(id=1, side=isRound ? "表段" : "裏段", direction=isRound ? "右から左" : "左から右", ending=isRound ? Ending.Joined : Ending.Turned, counts=Counts.ByHeight, yarn=1, stitches=[stitchOf(1, symbol, Into.Top, []) with { x: isRound ? 0 : (count + 1) / 2, y: reach }], loops=isRound ? [Loop(x=0, y=reach)] : range(count).map(i => Loop(x=i + 1, y=reach)), base=0, top=reach, kinds=[], notices=[])
+  HookRow(id=1, side=isRound ? "表段" : "裏段", direction=isRound ? "右から左" : "左から右", ending=isRound ? Ending.Joined : Ending.Turned, counts=Counts.ByHeight, yarn=1, stitches=[stitchOf(1, symbol, Into.Top, []) with { x: isRound ? 0 : (count + 1) / 2, y: reach }], loops=isRound ? [Loop(x=0, y=reach)] : range(count).map(i => Loop(x=i + 1, y=reach)), base=0, top=reach, kinds=[], notices=[], raised=0)
 fn crochetOf(isRound: bool, fold: number, rows: HookRow[], nextId: number) -> Crochet = Crochet(isRound=isRound, fold=fold, rows=rows, nextId=nextId, loose=rows.length, stale=0)
 // 円は糸のわから、平らな図は鎖の作り目から始める
 fn roundOf(fold: number) -> Crochet = crochetOf(true, fold, [startedWith(plain(Base.Ring) with { count: 0 }, true)], 2)
 fn flatOf(chains: number) -> Crochet = crochetOf(false, 1, [startedWith(chain(chains), false)], 2)
 
 // 次に編む段。編み地を返した後では、表裏と進む向きが入れ替わる
-fn above(row: HookRow, id: number) -> HookRow = turnedIn(row) with { id: id, stitches: [], loops: [], base: row.top, top: row.top + 1, kinds: [], notices: [] }
+fn above(row: HookRow, id: number) -> HookRow = turnedIn(row) with { id: id, stitches: [], loops: [], base: row.top, top: row.top + 1, kinds: [], notices: [], raised: 0 }
 fn turnedIn(row: HookRow) -> HookRow = row.ending == Ending.Turned || row.ending == Ending.Returned ? turnedOver(row) : row
 fn turnedOver(row: HookRow) -> HookRow = row with { side: row.side == "表段" ? "裏段" : "表段", direction: row.direction == "右から左" ? "左から右" : "右から左" }
 // 円の図では、下で返した回数から、段ごとの表裏と向きを決め直す。平らな図は、返さない段がないので、そのまま

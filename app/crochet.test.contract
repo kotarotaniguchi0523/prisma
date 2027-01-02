@@ -390,6 +390,23 @@ test "300目の図でも、途中の段に編み入れられる":
   expect text "sentence" == "1段め（表を見て）: 立ち上がりの鎖1目、細編み×99、細編み2目編み入れる、細編み×200"
   expect disabled "redo"
 
+test "描いた段を積むと、端の減らし目も続く":
+  answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-9\nflth 1 sc-2tog/t/0,1 sc/t/2 sc/t/3 sc/t/4 sc/t/5 sc/t/6 sc-2tog/t/7,8"
+  clock +300
+  tap "row-0"
+  expect tree missing "row-stack"
+  tap "row-1"
+  tap "row-stack"
+  clock +100
+  expect text "sentence" == "2段め（裏を見て）: 立ち上がりの鎖1目、細編み2目一度、細編み×3、細編み2目一度"
+  tap "row-stack"
+  clock +100
+  expect text "sentence" == "3段め（表を見て）: 立ち上がりの鎖1目、細編み2目一度、細編み、細編み2目一度"
+  tap "undo"
+  tap "row-2"
+  expect text "sentence" == "2段め（裏を見て）: 立ち上がりの鎖1目、細編み2目一度、細編み×3、細編み2目一度"
+  expect disabled "row-above"
+
 test "平らな図を、左右反転して足す":
   answer call "loadFiles" with "=== work-3\ntsukurime 1\nwork\t3\tふち\t0.75\tfalse\t1\tfalse\t\t1\nchart\t1\t甲\t\t\ncrochet\tflat\t1\t\nbrth 1 ch-4\nflth 1 sc/t/0 sc/t/1 dc/t/2"
   clock +300

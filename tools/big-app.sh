@@ -47,6 +47,16 @@ steps = {
 for wide in [100, 150, 300]:
     charts[f"across{wide}"] = (flat(wide, 6), [f"stroke{wide}"])
     steps[f"stroke{wide}"] = f'  emit "pen" traced with "{" ".join(f"{(wide + 1.5 - k) * 15},19.5" for k in range(1, wide + 1))}"\n  clock +9000\n  expect tree missing "gave-up"\n  expect enabled "undo"\n  expect sent saveFile times == 2\n'
+# 両端で減らす段を積む
+def narrow(wide, tall, code="sc"):
+    rows = [f"brth 1 ch-{wide}"]
+    for r in range(tall):
+        total = wide - 2 * r
+        rows.append(("fl" if r % 2 == 0 else "br") + "th 1 " + " ".join([f"{code}-2tog/t/0,1"] + [f"{code}/t/{k}" for k in range(2, total - 2)] + [f"{code}-2tog/t/{total - 2},{total - 1}"]))
+    return crochet("flat", rows)
+charts["narrow"] = (narrow(160, 30), ["stack"])
+charts["narrow300"] = (narrow(300, 20), ["stack"])
+steps["stack"] = '  tap "row-1"\n  tap "row-stack"\n  clock +9000\n  expect enabled "undo"\n  expect sent saveFile times == 2\n'
 for name, (text, kinds) in charts.items():
     for kind in kinds:
         open(f"{name}-{kind}.test.contract", "w").write(f'''size 1180x820

@@ -1,10 +1,11 @@
+use { stacked } from "../crochet/stack.contract"
 use { showsWay } from "../crochet/print.contract"
 use { Pen } from "../ui/pen.contract"
 use { Figure } from "../chart/figure.contract"
 use { Plane, Point, isOver, isTap, pointsIn } from "../chart/line.contract"
 use { Area } from "../chart/draw.contract"
 use { Base, Into, HookTool, plain, hookName, hookOf } from "../crochet/symbol.contract"
-use { Counts, Crochet, Ending, HookRow, rowAt } from "../crochet/fabric.contract"
+use { Counts, Crochet, Ending, HookRow, rowAt, isSettled } from "../crochet/fabric.contract"
 use { pointAt, hookSheetOf } from "../crochet/draw.contract"
 use { dyed, erased, hookedInto, inserted, removed, restarted, swapped, withCounts, withEnding, loopCount, recounted } from "../crochet/edit.contract"
 use { Choice, spotNear, stitchNear, stitchesIn } from "../crochet/touch.contract"
@@ -80,8 +81,10 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
   derive dyeing = match doing { case Dyeing(yarn) => yarn, case _ => 0 }
   derive blank = fabric.rows.length < 2 && !undoable && page.sketch == ""
 
+  // 積んだ段の幅を合わせている間は、直さない。合わせ終えるまでの目は、いまの下の段をすくっていない
   action put(next: Crochet):
-    putPage(page with { figure: Figure.Hook(next) })
+    if fabric.rows.every(r => r.raised == 0):
+      putPage(page with { figure: Figure.Hook(next) })
   action turn(next: HookDoing):
     doing = next
   action start(next: HookDoing):
@@ -186,6 +189,8 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
         turn(HookDoing.Hooking)
         put(planned(fabric, tool, plan))
 
+  action seeRow(id: number):
+    look(HookDoing.RowSeen(id))
   action pickRow(i: number):
     match rowAt(fabric.rows, i).at(0):
       case some(row)
@@ -236,6 +241,7 @@ component HookChart(fabric: Crochet, page: Page, undoable: bool, redoable: bool)
                   tool=tool,
                   put=put,
                   move=pickRow,
+                  see=seeRow,
                   leave=start(HookDoing.Hooking)
                 )
             case _
@@ -359,7 +365,7 @@ component ChosenStitches(work: Crochet, sheet: Plane, spare: number, choice: Cho
       close=leave
     )
 
-component SeenRow(work: Crochet, sheet: Plane, spare: number, row: HookRow, tool: HookTool, put: action(Crochet), move: action(number), leave: action()):
+component SeenRow(work: Crochet, sheet: Plane, spare: number, row: HookRow, tool: HookTool, put: action(Crochet), move: action(number), see: action(number), leave: action()):
   derive i = indexOfRow(work, row.id)
   derive middle = (row.base + row.top) / 2 * sheet.unit
   action insert:
@@ -367,6 +373,11 @@ component SeenRow(work: Crochet, sheet: Plane, spare: number, row: HookRow, tool
   action remove:
     put(removed(work, i))
     leave()
+  // 続けて押せば、同じ段がまた積まれるように、積んだ段を選ぶ
+  action stack:
+    if isSettled(work):
+      put(stacked(work, i))
+      see(work.nextId)
   action setStart(count: number):
     put(restarted(work, count))
   action setEnding(ending: Ending):
@@ -389,6 +400,7 @@ component SeenRow(work: Crochet, sheet: Plane, spare: number, row: HookRow, tool
       area=Area(left=sheet.wide - 1, top=sheet.centerY - row.top * sheet.unit, wide=1, tall=(row.top - row.base) * sheet.unit),
       insert=insert,
       remove=remove,
+      stack=stack,
       move=move,
       setStart=setStart,
       setEnding=setEnding,

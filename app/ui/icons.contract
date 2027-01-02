@@ -26,6 +26,7 @@ fn icon(name: string) -> string = match name {
   case "残す" => "M4 5H20V19H4ZM4 13L12 5M4 19L18 5M10 19L20 9M16 19L20 15",
   case "残さない" => "M4 5H20V19H4ZM8 12L11 15L16 9",
   case "段を足す" => "M4 14H20V20H4ZM12 3V11M8 7H16",
+  case "積む" => "M4 17H20V21H4ZM4 11H20V15H4ZM12 8V2M9 5L12 2L15 5",
   case "段を消す" => "M4 14H20V20H4ZM8 7H16",
   case "表と裏" => "M4 9H18L14 5M20 15H6L10 19",
   case "上へ" => "M6 15L12 9L18 15",

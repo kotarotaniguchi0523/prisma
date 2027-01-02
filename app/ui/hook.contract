@@ -1,3 +1,4 @@
+use { canStack } from "../crochet/stack.contract"
 use { showsWay } from "../crochet/print.contract"
 use { OverPlane } from "./frame.contract"
 use { Plane, Ghost, Point, inkParts } from "../chart/line.contract"
@@ -233,16 +234,16 @@ component StitchBubble(work: Crochet, sheet: Plane, spare: number, choice: Choic
 
 // === 選んだ段のそば ===
 
-component HookRowBubble(work: Crochet, sheet: Plane, spare: number, i: number, row: HookRow, area: Area, insert: action(), remove: action(), move: action(number), setStart: action(number), setEnding: action(Ending), setCounts: action(Counts), close: action()):
+component HookRowBubble(work: Crochet, sheet: Plane, spare: number, i: number, row: HookRow, area: Area, insert: action(), remove: action(), stack: action(), move: action(number), setStart: action(number), setEnding: action(Ending), setCounts: action(Counts), close: action()):
   derive notices = hookNoticesAt(work, i)
   derive start = sum(row.stitches.map(s => s.symbol.count))
   view:
-    Balloon(area=area, sheetWide=sheet.wide, sheetTall=sheet.tall, wide=440, tall=110, spare=spare):
+    Balloon(area=area, sheetWide=sheet.wide, sheetTall=sheet.tall, wide=480, tall=110, spare=spare):
       text hookSentence(row, i) font-size=13
         color="ink"
         line-height=1.5
         padding="6px 12px 0"
-        max-width=430
+        max-width=470
         testId="sentence"
       if !notices.isEmpty():
         box padding="0 12px":
@@ -261,6 +262,8 @@ component HookRowBubble(work: Crochet, sheet: Plane, spare: number, i: number, r
         )
         Divider()
         IconKey(name="段を足す", say="上に段を差し込む", on=insert, id="row-insert")
+        if canStack(work, i):
+          IconKey(name="積む", say="ここから上を、もう1度上に積む", on=stack, id="row-stack")
         if i > 0:
           IconKey(name="段を消す", say="この段を消す", on=remove, id="row-remove")
           if work.isRound:

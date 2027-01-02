@@ -1,0 +1,64 @@
+use { intoCode, codeOf, loopsMade, plain } from "./symbol.contract"
+use { chainMiddles, footingOn, keysOf, refit } from "./edit.contract"
+use { Crochet, HookRow, HookStitch, refaced, rowAt, turnedOver, loopsIn } from "./fabric.contract"
+
+// 選んだ段から上を、いちばん上へもう1度積む。domain/crochet/stack.sou を写したもの。
+// 下の段の目数が元と違えば、真ん中の同じくり返しを足すか抜くかして、端の形を残す。円では、模様1つ分ごとに同じことをする
+
+fn canStack(work: Crochet, i: number) -> bool = i > (work.isRound ? 1 : 0) && i < work.rows.length
+// ここでは段を写すだけにして、幅は、位置を求める時に1段ずつ合わせる。何百目あっても上限を超えない。
+// 積んだ段の、いちばん下の段の名札は、積む前の nextId になる
+fn stacked(work: Crochet, i: number) -> Crochet:
+  let source = work.rows.slice(i)
+  let turns = !work.isRound && source.length % 2 == 1
+  let rows = work.rows.concat(source.map((r, k) => (turns ? turnedOver(r) : r) with { id: work.nextId + k * 10000, raised: max(1, sum(rowAt(work.rows, i - 1 + k).map(b => b.loops.length))) }))
+  refaced(work with { rows: rows, nextId: work.nextId + source.length * 10000, loose: work.rows.length, stale: rows.length })
+// 次に位置を求める段が、積んだばかりで、まだ幅を合わせていないか
+fn isRaised(work: Crochet) -> bool = rowAt(work.rows, work.loose).some(r => r.raised > 0)
+fn fittedNext(work: Crochet) -> Crochet = work with { rows: work.rows.map((r, i) => i != work.loose ? r : rowAt(work.rows, i - 1).map(b => fittedRow(work, r, b)).at(0) ?? r) }
+// 積んだばかりの段を、下の段 below の幅に合わせる
+fn fittedRow(work: Crochet, row: HookRow, below: HookRow) -> HookRow = row.raised == 0 ? row : row with { raised: 0, stitches: reseated(raisedRow(row, row.raised, loopsIn(below) - row.raised, work.fold), chainMiddles(below, work), row.id + 1) }
+// 足元が外れた目も残す。owners は、下の段の chainMiddles の答え
+fn reseated(stitches: HookStitch[], owners: number[], id: number) -> HookStitch[] = stitches.map((s, n) => (s.feet.isEmpty() ? s : refit(s, footingOn(owners, s.into, s.feet.filter(f => f < owners.length)))) with { id: id + n })
+
+// 根元が同じ目と、その後に渡した鎖をまとめた物。start は下の段の右から何目めか、uses は下で使う目数、makes は上にできる目数
+type Clump = { stitches: HookStitch[], start: number, uses: number, makes: number, look: string }
+// 左へ shift 目ずらして置く
+type Placed = { clump: Clump, shift: number }
+
+// 下の段が total 目から grown 目増えた時の、段の目
+fn raisedRow(row: HookRow, total: number, grown: number, fold: number) -> HookStitch[]:
+  let parts = total % fold == 0 && grown % fold == 0 ? fold : 1
+  let wide = total / parts
+  let clumps = grown == 0 ? [] : clumpsIn(row.stitches, wide)
+  grown == 0 ? row.stitches : range(parts).map(n => widened(clumps.filter(c => floor(c.start / wide) == n), grown / parts).map(p => p.clump.stitches.map(s => s with { feet: s.feet.map(f => f + p.shift + n * grown / parts) })).flat()).flat()
+fn clumpsIn(stitches: HookStitch[], wide: number) -> Clump[]:
+  let keys = keysOf(stitches)
+  let firsts = keys.map((f, k) => k == 0 || some(f) != keys.at(k - 1) ? [k] : []).flat()
+  firsts.map((k, n) => clumpOf(stitches.slice(k, firsts.at(n + 1) ?? stitches.length), max(0, keys.at(k) ?? 0), keys.at(firsts.at(n + 1) ?? -1000000), wide))
+fn clumpOf(stitches: HookStitch[], start: number, next: number?, wide: number) -> Clump:
+  let end = (floor(start / wide) + 1) * wide
+  Clump(stitches=stitches, start=start, uses=min(end, next ?? end) - start, makes=sum(stitches.map(s => loopsMade(s.symbol))), look=stitches.map(s => `${codeOf(s.symbol)}${intoCode(s.into)}`).join(" "))
+
+// 同じ組が続く所。every 組ごとに wide 目を使い、times 回続く
+type Run = { from: number, every: number, wide: number, times: number }
+fn widened(clumps: Clump[], by: number) -> Placed[]:
+  let single = by == 0 ? [] : runsIn(clumps, 1, by)
+  // 同じ目が並ぶ段では、2組と3組のくり返しまでは探さない
+  let runs = by == 0 || single.some(r => r.times > 2) ? single : single.concat([2, 3].map(q => runsIn(clumps, q, by)).flat())
+  let best = sortBy(runs, r => -1 * r.wide * r.times).slice(0, 1)
+  by == 0 ? placedBy(clumps, 0) : best.isEmpty() ? padded(clumps, by) : best.map(r => placedBy(clumps.slice(0, r.from), 0).concat(range(max(0, by / r.wide)).map(n => placedBy(clumps.slice(r.from, r.from + r.every), n * r.wide)).flat()).concat(placedBy(clumps.slice(r.from + max(0, -1 * by / r.wide) * r.every), by))).flat()
+fn placedBy(clumps: Clump[], shift: number) -> Placed[] = clumps.map(c => Placed(clump=c, shift=shift))
+// 下で使う目数と上にできる目数が同じ、every 組のくり返しのうち、by 目を足し引きできる物
+fn runsIn(clumps: Clump[], every: number, by: number) -> Run[]:
+  let breaks = clumps.map((c, k) => isAlike(c, clumps.at(k + every)) ? [] : [k]).flat()
+  breaks.map((k, n) => runAt(clumps, n == 0 ? 0 : (breaks.at(n - 1) ?? 0) + 1, k, every)).filter(r => r.wide > 0 && by % r.wide == 0 && r.wide * r.times + by >= 0)
+fn isAlike(c: Clump, next: Clump?) -> bool = match next { case some(n) => n.look == c.look && n.uses == c.uses, case none => false }
+fn runAt(clumps: Clump[], from: number, end: number, every: number) -> Run:
+  let unit = clumps.slice(from, from + every)
+  let uses = sum(unit.map(c => c.uses))
+  Run(from=from, every=every, wide=unit.length == every && uses == sum(unit.map(c => c.makes)) ? uses : 0, times=floor((end - from) / every) + 1)
+// くり返しがない時、増えた分は、右端に同じ高さのふつうの目を1目ずつ足す。減った分は、左の組から外れる
+fn padded(clumps: Clump[], by: number) -> Placed[]:
+  let post = clumps.map(c => c.stitches).flat().filter(s => !s.feet.isEmpty()).slice(0, 1)
+  clumps.slice(0, 1).map(c => range(max(0, by)).map(n => Placed(clump=c with { stitches: post.map(s => s with { symbol: plain(s.symbol.base), feet: [c.start] }) }, shift=n))).flat().concat(placedBy(clumps, max(0, by)))
