@@ -70,14 +70,15 @@ fn atRow(printing: Printing, tile: Tile, number: number) -> string = `at\t${tile
 // 段ごとではない線のための原点。縦も編み図の上の端に合わせる
 fn atChart(printing: Printing, tile: Tile) -> string = `at\t${tileLeft(printing, tile) - leftOf(printing.sheet, tile.column + tile.columns - 1, 1)}\t${chartTop() - topOf(printing.sheet, tile.row + tile.rows - 1)}`
 // 図の線、凡例、文章の順に進める
-// 棒針の図と、マス目のない図の線と、その残りで、進め方を分ける。1つの式にまとめると大きすぎて、組み立てられない
-enum PrintStep = Gridding | Inking | Finishing
-fn stepIn(printing: Printing) -> PrintStep = match figureIn(printing).at(0) { case some(figure) => printing.tile < printing.layout.panes.length && printing.row < pieceCount(figure) ? PrintStep.Inking : PrintStep.Finishing, case none => PrintStep.Gridding }
+// 棒針の図と、マス目のない図の線、凡例、文章で、進め方を分ける。1つの式にまとめると大きすぎて、組み立てられない
+enum PrintStep = Gridding | Inking | Framing | Wording
+fn stepIn(printing: Printing) -> PrintStep = match figureIn(printing).at(0) { case some(figure) => printing.tile >= printing.layout.panes.length ? PrintStep.Wording : printing.row < pieceCount(figure) ? PrintStep.Inking : PrintStep.Framing, case none => PrintStep.Gridding }
 fn figureIn(printing: Printing) -> Figure[] = printing.charts.slice(0, 1).map(c => match c.drawn { case Drawing(figure) => [figure], case Grid(fabric) => [] }).flat()
 fn gridIn(printing: Printing) -> Fabric[] = printing.charts.slice(0, 1).map(c => match c.drawn { case Grid(fabric) => [fabric], case Drawing(figure) => [] }).flat()
 fn griddedOn(printing: Printing, tries: number) -> Printing = gridIn(printing).map(f => gridPrinted(printing, f, tries)).at(0) ?? printing
 fn inkedOn(printing: Printing, tries: number) -> Printing = figureIn(printing).map(f => piecesPrinted(printing, f, tries)).at(0) ?? printing
-fn figuredOn(printing: Printing, tries: number) -> Printing = figureIn(printing).map(f => figurePrinted(printing, f, tries)).at(0) ?? printing
+fn framedOn(printing: Printing) -> Printing = figureIn(printing).map(f => paneAt(printing, printing.tile).map(p => paneFinished(printing, f, p))).flat().at(0) ?? printing
+fn wordedOn(printing: Printing, tries: number) -> Printing = figureIn(printing).map(f => printing.included.words && printing.word < sentenceCount(f) ? sentencesPrinted(printing, f, tries) : nextBegun(printing)).at(0) ?? printing
 fn gridPrinted(printing: Printing, fabric: Fabric, tries: number) -> Printing = match tileIn(printing).at(0) {
   case some(tile) => rowsPrinted(printing, fabric, tile, tries),
   case none => printing.included.words && printing.word < fabric.rows.length ? wordsPrinted(printing, fabric, tries) : nextBegun(printing),
@@ -90,10 +91,6 @@ fn paneStarted(printing: Printing, index: number) -> Printing:
   let paper = titled(printing, turnedOver(printing.paper with { wide: printing.layout.wide, tall: printing.layout.tall }), index, printing.layout.panes.length)
   printing with { tile: index, row: 0, paper: withLines(paper, paneAt(printing, index).map(p => paneBegun(printing.layout, p)).flat().concat(figureIn(printing).map(f => figureUnder(printing.layout.sheet, f)).flat())) }
 fn paneAt(printing: Printing, index: number) -> Pane[] = printing.layout.panes.slice(index, index + 1)
-fn figurePrinted(printing: Printing, figure: Figure, tries: number) -> Printing = match paneAt(printing, printing.tile).at(0) {
-  case some(pane) => paneFinished(printing, figure, pane),
-  case none => printing.included.words && printing.word < sentenceCount(figure) ? sentencesPrinted(printing, figure, tries) : nextBegun(printing),
-}
 fn piecesPrinted(printing: Printing, figure: Figure, tries: number) -> Printing:
   let count = pieceCount(figure)
   let pieces = range(min(count - printing.row, rowsPerFrame(500, inkWeightOf(figure) / max(1, count), tries))).map(i => printing.row + i)

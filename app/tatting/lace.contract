@@ -23,6 +23,8 @@ fn retrimmed(trim: Trim, kind: TrimKind) -> Trim:
     case Josephine => isKnot ? trim : trimOf(kind),
     case _ => Trim(kind=kind, count=isKnot ? 0 : trim.count),
   }
+// 通っているビーズの数
+fn beadsIn(trim: Trim) -> number = trim.kind == TrimKind.Josephine ? 0 : trim.count
 // 糸の輪になって、つなぐことのできる物か
 fn isPicot(kind: TrimKind) -> bool = kind == TrimKind.Small || kind == TrimKind.Normal || kind == TrimKind.Long
 // 線の上の1点。out は、ピコが伸びる向き（長さ1）。far は、線の始めからどれだけ進んだ所か（0から1）
@@ -95,6 +97,9 @@ fn isMock(work: Tatting, part: Part) -> bool = isRooted(part) && work.links.some
 fn mockLink(id: number) -> Link = Link(part=id, place=ending(), to=id, toPlace=0, turn=0)
 // 終わりの点を指す番号
 fn lastPlace(part: Part) -> number = isSplit(part) ? turnOf(part) : part.isRing ? 0 : ending()
+
+// シャトルの糸をくぐらせて留める所か。部品の終わりでつなぐ時は、いつもそうなる
+fn isShuttled(part: Part, place: number) -> bool = place == ending() || place > 0 && place == turnOf(part)
 
 // === 線の形 ===
 

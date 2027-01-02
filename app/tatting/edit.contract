@@ -86,7 +86,7 @@ fn drawnOn(ground: Ground) -> Drawing:
   let touching = part.isMiddle ? [] : part.trims.map((t, i) => !isPicot(t.kind) ? [] : knotNear(knots.filter(k => k.isPicot), tipOf(part, i + 1), 1.3).map(k => linkFrom(work, part.id, i + 1, k))).flat()
   // つなぐ相手がいなければ、写したつなぐピコは、ふつうのピコにする
   let settled = part with { trims: part.trims.map((t, i) => t.kind == TrimKind.Small && !touching.some(l => l.place == i + 1) ? t with { kind: TrimKind.Normal } : t) }
-  Drawing(onto=work, cut=ground.cut, part=settled, links=from.filter(k => isHeld(k, lap)).map(k => linkFrom(work, part.id, 0, k)).concat(to.filter(k => isHeld(k, lap)).map(k => linkFrom(work, part.id, ending(), k))).concat(closingLink(work, lapAt(work, lap), part, held)).concat(touching), lap=lap, after=held)
+  Drawing(onto=work, cut=ground.cut, part=settled, links=from.filter(k => isHeld(k, lap)).map(k => linkFrom(work, part.id, 0, k)).concat(to.filter(k => isHeld(k, lap)).map(k => linkFrom(work, part.id, ending(), k))).concat(to.some(k => isHeld(k, lap)) ? [] : closingLink(work, lapAt(work, lap), part, held)).concat(touching), lap=lap, after=held)
 // すぐ前の部品の終わりには、少し離れていても続ける
 fn startNear(work: Tatting, knots: Knot[], p: Point, after: number) -> Knot[]:
   let last = before(work, after).filter(o => !o.isMiddle).map(o => Knot(lap=lapOf(work, o.id), part=o.id, place=lastPlace(o), copy=0, at=o.end, isPicot=false)).filter(k => apart(k.at, p) < 1.8)

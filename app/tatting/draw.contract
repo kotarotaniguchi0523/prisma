@@ -1,5 +1,5 @@
 use { Ghost, Line, Oval, Plane, Point, apart, between, boundsOf, outlined, curve, moved, oval, penned, rounded, segment, fitPlane } from "../chart/line.contract"
-use { Lap, Link, Part, TrimKind, Shift, Tatting, curvesOf, lapAt, lapOf, partsOf, seatOf, shiftOf, shifted, tallOfPicot, Seat, Trim, ending, isPicot, alongCurve, isClosed, origin, outerLap, wayRound, turnOf } from "./lace.contract"
+use { Lap, Link, Part, TrimKind, Shift, Tatting, curvesOf, lapAt, lapOf, partsOf, seatOf, shiftOf, shifted, tallOfPicot, Seat, Trim, isPicot, alongCurve, isClosed, origin, outerLap, wayRound, turnOf, beadsIn, isShuttled } from "./lace.contract"
 use { LaceChoice, landings, placedOf } from "./touch.contract"
 
 // タティングの図の線。図の中の位置を、紙の上の位置（左上が原点）に直して、SVG の path の文字列を作る
@@ -37,7 +37,7 @@ fn offPaper(sheet: Plane, p: Point) -> Point = Point(x=(p.x - sheet.centerX) / s
 fn laceInk(sheet: Plane, work: Tatting, part: Part, copies: number[]) -> Ghost = inkAfter(sheet, work, part, copies, 0)
 // 糸ごとに分けた線。後半の糸が違うスプリットリングだけ、前半の糸で全部を描いた上に、後半を重ねる
 type ColoredInk = { yarn: number, ghost: Ghost }
-fn laceInks(sheet: Plane, work: Tatting, part: Part, copies: number[]) -> ColoredInk[] = [ColoredInk(yarn=part.yarn, ghost=laceInk(sheet, work, part, copies))].concat(part.laterYarn == part.yarn ? [] : [ColoredInk(yarn=part.laterYarn, ghost=inkAfter(sheet, work, part, copies, turnOf(part)))])
+fn laceInks(sheet: Plane, work: Tatting, part: Part, copies: number[]) -> ColoredInk[] = [0].concat(part.laterYarn == part.yarn ? [] : [turnOf(part)]).map(turn => ColoredInk(yarn=turn == 0 ? part.yarn : part.laterYarn, ghost=inkAfter(sheet, work, part, copies, turn)))
 // 持ち替える所 turn より後ろだけを描く。0 なら全部
 fn inkAfter(sheet: Plane, work: Tatting, part: Part, copies: number[], turn: number) -> Ghost:
   let lap = lapAt(work, lapOf(work, part.id))
@@ -47,22 +47,18 @@ fn inkAfter(sheet: Plane, work: Tatting, part: Part, copies: number[], turn: num
   let curves = curvesOf(part).slice(turn == 0 ? 0 : 1)
   let lines = shifts.map((s, i) => curves.concat(trimLines(part, turn, links, landed.map(l => l.at(i) ?? []))).map(l => paperLine(sheet, s, l)))
   let joins = links.map((l, n) => shifts.map((s, i) => (landed.at(n) ?? []).slice(i, i + 1).flat().map(to => jointOn(sheet, s, part, l, to))).flat()).flat()
-  let strung = beadsOn(part, turn, links)
-  let beads = shifts.map(s => strung.map(b => beadAt(onPaper(sheet, shifted(s, b.at)), b.reach * sheet.unit)).flat()).flat().concat(joins.map(j => beadsAlong(sheet, j)).flat())
-  Ghost(ink=penned(lines.flat().concat(joins.map(j => j.line).filter(l => apart(l.a, l.b) > 1))), dots=penned(outlined(beads).concat(joins.map(j => j.mark).flat())))
+  // 印は2つ重ねて、ビーズと同じ、だ円2つずつにそろえる。画面が線を分ける所で、ビーズの縁と穴が離れないようにするため
+  let beads = shifts.map((s, i) => beadsOn(part, turn, links, landed.map(l => l.at(i) ?? [])).map(b => beadAt(onPaper(sheet, shifted(s, b.at)), b.reach * sheet.unit)).flat()).flat().concat(joins.map(j => beadsAlong(sheet, j)).flat())
+  Ghost(ink=penned(lines.flat().concat(joins.map(j => j.line).filter(l => apart(l.a, l.b) > 1))), dots=rounded(beads.concat(joins.map(j => [j.mark, j.mark]).flat())))
 // つなぐ所。mark は、つなぎ方の印。ピコでつないだ所は塗った丸、シャトルの糸をくぐらせて留めた所は、シャトルの形
-type Joint = { line: Line, mark: Line[], beads: number }
+type Joint = { line: Line, mark: Oval, beads: number }
 fn jointOn(sheet: Plane, s: Shift, part: Part, link: Link, to: Point) -> Joint:
-  let seat = seatOf(part, link.place)
-  let along = Point(x=seat.out.y, y=-1 * seat.out.x)
-  let ends = [moved(to, turnedBy(s, along), 0.42, 0), moved(to, turnedBy(s, along), -0.42, 0)].map(q => onPaper(sheet, q))
-  Joint(line=joinLine(sheet, s, part, link, to), mark=link.place == ending() ? shuttleShape(ends.at(0) ?? to, ends.at(1) ?? to) : outlined([dotOn(sheet, onPaper(sheet, to))]), beads=link.place == ending() ? 0 : part.trims.at(link.place - 1)?.count ?? 0)
+  let out = turnedBy(s, seatOf(part, link.place).out)
+  let at = onPaper(sheet, to)
+  Joint(line=joinLine(sheet, s, part, link, to), mark=isShuttled(part, link.place) ? shuttleAt(at, Point(x=out.y, y=out.x), sheet.unit * 0.42) : dotOn(sheet, at), beads=sum(part.trims.slice(max(0, link.place - 1), link.place).map(t => beadsIn(t))))
 fn turnedBy(s: Shift, d: Point) -> Point = Point(x=d.x * s.cos - d.y * s.sin, y=d.x * s.sin + d.y * s.cos)
 // 両端のとがった、シャトルの形
-fn shuttleShape(a: Point, b: Point) -> Line[]:
-  let side = Point(x=(b.y - a.y) * 0.3, y=(a.x - b.x) * 0.3)
-  [1, -1].map(way => curve(a, bulged(between(a, b, 0.3), side, way), bulged(between(a, b, 0.7), side, way), b))
-fn bulged(p: Point, side: Point, way: number) -> Point = Point(x=p.x + side.x * way, y=p.y + side.y * way)
+fn shuttleAt(at: Point, d: Point, long: number) -> Oval = oval(at, d, long, long * 0.45) with { tip: long * 0.6 }
 
 // === ビーズとジョセフィンノット ===
 
@@ -70,11 +66,13 @@ type Bead = { at: Point, reach: number }
 // 糸の通る穴のあいた、塗った丸。穴は、逆に回る小さい丸を重ねて抜く
 fn beadAt(at: Point, reach: number) -> Oval[] = [oval(at, Point(x=0, y=-1), reach, reach), oval(at, Point(x=0, y=-1), reach * 0.38, -0.38 * reach)]
 // ピコのビーズは輪に沿って、芯のビーズは線に沿って並べる。先のピコへつないだ所のビーズは、beadsAlong がつなぐ線の上に置く
-fn beadsOn(part: Part, turn: number, links: Link[]) -> Bead[] = part.trims.map((t, i) => i < turn || t.count < 1 || t.kind == TrimKind.Josephine || links.some(l => l.place == i + 1) ? [] : strungOn(t, seatOf(part, i + 1))).flat()
+fn beadsOn(part: Part, turn: number, links: Link[], reached: Point[][]) -> Bead[] = part.trims.map((t, i) => i < turn || beadsIn(t) < 1 || isLanded(links, reached, i + 1) ? [] : strungOn(t, seatOf(part, i + 1))).flat()
 fn strungOn(trim: Trim, seat: Seat) -> Bead[]:
   let loop = loopLine(seat.at, seat.out, trim.kind, 1, wideOf(trim))
   let reach = max(0.1, min(0.25, tallOfPicot(trim.kind) * 1.6 / (trim.count + 1)))
-  range(trim.count).map(n => isPicot(trim.kind) ? Bead(at=alongCurve(loop, (n + 1) / (trim.count + 1)), reach=reach) : Bead(at=moved(seat.at, seat.out, 0, (n - (trim.count - 1) / 2) * 0.56), reach=0.27))
+  range(trim.count).map(n => isPicot(trim.kind) ? Bead(at=alongCurve(loop, (n + 1) / (trim.count + 1)), reach=reach) : Bead(at=moved(seat.at, seat.out, 0, n * 0.56 - coreReach(trim)), reach=0.27))
+// 芯のビーズの列の、真ん中から端のビーズまで
+fn coreReach(trim: Trim) -> number = (trim.count - 1) * 0.28
 fn beadsAlong(sheet: Plane, joint: Joint) -> Oval[] = range(joint.beads).map(n => beadAt(between(joint.line.a, joint.line.b, (n + 1) / (joint.beads + 1)), sheet.unit * 0.25)).flat()
 // ビーズの通ったピコは、輪をふくらませる
 fn wideOf(trim: Trim) -> number = min(3, 1 + trim.count / 2)
@@ -82,7 +80,9 @@ fn wideOf(trim: Trim) -> number = min(3, 1 + trim.count / 2)
 fn knotAt(at: Point, out: Point, u: number) -> Line[] = outlined([0.5, 0.2].map(r => oval(moved(at, out, 0.5 * u, 0), out, r * u, r * u)))
 fn paperLine(sheet: Plane, s: Shift, l: Line) -> Line = l with { a: onPaper(sheet, shifted(s, l.a)), by1: onPaper(sheet, shifted(s, l.by1)), by2: onPaper(sheet, shifted(s, l.by2)), b: onPaper(sheet, shifted(s, l.b)) }
 // ピコの輪と、ほかの印。先へつないだピコは、輪を作らずに、相手まで線を引く
-fn trimLines(part: Part, turn: number, links: Link[], reached: Point[][]) -> Line[] = part.trims.map((t, i) => i < turn || links.some((l, n) => l.place == i + 1 && !(reached.at(n) ?? []).isEmpty()) ? [] : trimLine(t, seatOf(part, i + 1))).flat()
+fn trimLines(part: Part, turn: number, links: Link[], reached: Point[][]) -> Line[] = part.trims.map((t, i) => i < turn || isLanded(links, reached, i + 1) ? [] : trimLine(t, seatOf(part, i + 1))).flat()
+// その模様の place が、先へつながっているか。平らな図の端の模様では、つなぐ相手がなく、ふつうのピコのまま残る
+fn isLanded(links: Link[], reached: Point[][], place: number) -> bool = links.some((l, n) => l.place == place && !(reached.at(n) ?? []).isEmpty())
 fn trimLine(trim: Trim, seat: Seat) -> Line[] = match trim.kind {
   case Turn => [turnLine(seat)],
   case Josephine => knotAt(seat.at, seat.out, 1),
@@ -133,9 +133,7 @@ enum LaceMark = Joined | Shuttled | Turned | Begun
 fn markGlyph(mark: LaceMark, wide: number, tall: number) -> Ghost:
   let at = Point(x=wide / 2, y=tall / 2)
   let r = tall / 6
-  match mark {
-    case Joined => Ghost(ink=penned([segment(Point(x=wide * 0.2, y=at.y), Point(x=wide * 0.8, y=at.y))]), dots=rounded([oval(at, Point(x=0, y=-1), r, r)])),
-    case Shuttled => Ghost(ink="", dots=penned(shuttleShape(Point(x=at.x - r * 2.4, y=at.y), Point(x=at.x + r * 2.4, y=at.y)))),
-    case Turned => Ghost(ink=penned([segment(Point(x=wide * 0.2, y=at.y), Point(x=wide * 0.8, y=at.y)), segment(Point(x=at.x, y=at.y - r * 1.5), Point(x=at.x, y=at.y + r * 1.5))]), dots=""),
-    case Begun => Ghost(ink=penned(triangle(Point(x=at.x - r * 1.4, y=at.y - r), Point(x=at.x + r * 1.4, y=at.y - r), Point(x=at.x, y=at.y + r * 1.4))), dots=""),
-  }
+  let along = mark == LaceMark.Joined || mark == LaceMark.Turned ? [segment(Point(x=wide * 0.2, y=at.y), Point(x=wide * 0.8, y=at.y))] : []
+  let across = match mark { case Turned => [segment(Point(x=at.x, y=at.y - r * 1.5), Point(x=at.x, y=at.y + r * 1.5))], case Begun => triangle(Point(x=at.x - r * 1.4, y=at.y - r), Point(x=at.x + r * 1.4, y=at.y - r), Point(x=at.x, y=at.y + r * 1.4)), case _ => [] }
+  let spots = match mark { case Joined => [oval(at, Point(x=1, y=0), r, r)], case Shuttled => [shuttleAt(at, Point(x=1, y=0), r * 2.4)], case _ => [] }
+  Ghost(ink=penned(along.concat(across)), dots=rounded(spots))

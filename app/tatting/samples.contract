@@ -3,9 +3,9 @@ use { Knot, knotsOf, laceBodies, partNear, partsWithin, OnLine, landings, placed
 use { counted, drawnFrom, linkOf, linkedAll, reordered, slidParts, withDrawing, withTrim, withoutParts, withoutTrim, swappedKind, facing, homed, linkFrom, withFold, dyedPart, bent, Grip, splitToggled, drawnOn, groundOver, passedTip, mockToggled, retouched, trimCounted, trimAt } from "./edit.contract"
 use { TrimKind, Tatting, isClosed, lapAt, partOf, partsOf, tattingOf, tipOf, pitchOf, Link, foldIn, wayRound, isSplit, trimOf, Trim, ending, mockLink } from "./lace.contract"
 use { LacePlan, Reach, lacePlanOf, withTrimOn, tracedRubbed, Rubbed } from "./preview.contract"
-use { laceSheetOf, onPaper, laceInk } from "./draw.contract"
+use { laceSheetOf, onPaper, laceInk, LaceMark } from "./draw.contract"
 use { laceIn, laceText } from "./saved.contract"
-use { laceNotices, laceSentences, beadSentence, lapSentences } from "./words.contract"
+use { laceNotices, laceSentences, beadSentence, lapSentences, marksUsed } from "./words.contract"
 
 // 設計の実例（domain/tatting/drawing-samples.examples.sou）と同じことが、アプリの計算でも起きるかを確かめる
 
@@ -286,9 +286,10 @@ assert partsOf(trimmedFlower()).map(q => q.trims.map(t => t.count)) == [[0, 1, 2
 assert trimAt(retouched(trimmedFlower(), 1, 3, TrimKind.Small), 1, 3) == Trim(kind=TrimKind.Small, count=2)
 // 芯のビーズを足すと、後ろのピコのつなぎも付いてくる
 assert trimmedFlower().links == [Link(part=1, place=1, to=1, toPlace=4, turn=-1)]
-// 通しておくビーズは、模様の数だけ。リングの分はシャトルに、チェインのピコの分は糸玉に。つなぐ所のビーズは、つなぐ時に通す
-assert beadSentence(trimmedFlower()) == ["始める前に、ビーズをシャトルに16個、糸玉に4個通す。"]
-assert beadSentence(retouched(trimmedFlower(), 1, 1, TrimKind.Bead)) == beadSentence(trimmedFlower())
+// 通しておくビーズは、模様の数だけ。リングの分はシャトルに、チェインのピコの分は糸玉に。つなぐ所のビーズは、つなぐ時に通すので、
+// 最後の花びらが最初の花びらへつなぐ所の1個は数えず、まだ相手のない最初の花びらの1個は数える
+assert beadSentence(trimmedFlower()) == ["始める前に、ビーズをシャトルに15個、糸玉に4個通す。"]
+assert beadSentence(retouched(trimmedFlower(), 1, 1, TrimKind.Bead)) == ["始める前に、ビーズをシャトルに16個、糸玉に4個通す。"]
 assert beadSentence(sampleFlower()) == []
 assert lapSentences(retouched(trimmedFlower(), 1, 1, TrimKind.Bead), 0).slice(1, 2) == ["リング：4目、ビーズ1個を通してつなぐ、3目、ビーズ1個、2目、ビーズ2個の長いピコ、5目、ビーズ1個のピコ、4目。裏返す。"]
 // ジョセフィンノットに替えると、そこのつなぎは消える。つなぐ先にもならない
@@ -313,3 +314,10 @@ assert laceSentences(mockWithRing()).slice(-1) == ["チェイン：9目、シャ
 fn onion() -> Tatting = drew(readSample("tatting\tflat\t1\t\nlap 1\nring 0,0 0,7 0,0 4.6 9,9 n f 1"), dropAt(0, 0).map(q => p(q.x * 1.9, q.y * 1.18)))
 assert partsOf(onion()).map(q => q.start) == [p(0, 0), p(0, 0)]
 assert onion().links.map(l => [l.part, l.to, l.toPlace]) == [[2, 1, 1]]
+// 平らな図の端の模様には、つなぐ相手がない。その分のビーズも通しておく
+assert beadSentence(retouched(retouched(sampleEdge(), 1, 3, TrimKind.Bead), 1, 3, TrimKind.Bead)) == ["始める前に、ビーズをシャトルに2個通す。"]
+// 並んだ芯のビーズは、端のビーズに触れても、その列のこと
+fn fiveBeads() -> Tatting = readSample("tatting\tround\t4\t\nlap 4\nring 0,4 0,11 0,4 4.6 9,9 b5 f 1")
+assert range(5).map(n => planName(planFor(fiveBeads(), [p(n * 0.56 - 1.12, 11)]))) == ["size 1 1", "size 1 1", "size 1 1", "size 1 1", "size 1 1"]
+// スプリットリングの先でつないだ所も、シャトルつなぎ
+assert marksUsed(readSample("tatting\tflat\t1\t\nlap 1\nring 0,0 0,7 0,0 4.6 9,9 n f 1\nring 0,8 0,15 0,15 4.6 9,9 t f 1\nlink 2 1 1 1 0")) == [LaceMark.Shuttled, LaceMark.Turned, LaceMark.Begun]

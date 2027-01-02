@@ -3,8 +3,8 @@ use { Area } from "../chart/draw.contract"
 use { Plane, Point, apart, boundsOf, isOver, isTap, thinned, grown, offLine, isCrossed, moved } from "../chart/line.contract"
 use { Grip, Drawing, Link, bent, lengthOf, linkOf, linkedAll, plus, retouched, slidParts, unlinked, withDrawing, withTrim, withoutParts, withoutTrim, reseatedKnot, pickedPart, homed, passedTip, isLoop, drawnOn, groundFor, groundOver, unshiftedAll, Ground } from "./edit.contract"
 use { Knot, LaceBody, LaceChoice, knotNear, labelNear, lineNear, OnLine, landings, placedOf, soleId, PlacedPart, partNear, partsWithin, isPicotAt } from "./touch.contract"
-use { cornersOf, offPaper, onPaper } from "./draw.contract"
-use { Part, TrimKind, trimOf, isPicot, Tatting, lapOf, origin, partOf, shiftOf, shifted, unshifted, Shift, seated, tipOf, seatOf, lapWith, isRooted, Reseat, turnOf } from "./lace.contract"
+use { cornersOf, offPaper, onPaper, coreReach } from "./draw.contract"
+use { Part, TrimKind, trimOf, isPicot, Tatting, lapOf, origin, partOf, shiftOf, shifted, unshifted, Shift, seated, tipOf, seatOf, lapWith, isRooted, Reseat, turnOf, Trim, Seat } from "./lace.contract"
 
 // なぞった線が、何をすることになるか。domain の「線を読む」にあたる。
 // なぞっている間の見本と、離した時の直しは、必ずここの同じ答えから作る
@@ -56,16 +56,18 @@ fn tapPlan(work: Tatting, reach: Reach, kind: TrimKind, p: Point) -> LacePlan:
   picot.concat(label).concat(line).at(0) ?? LacePlan.Nothing
 // 触れた模様への回し方
 fn shiftAt(work: Tatting, on: OnLine) -> Shift = shiftOf(work, lapWith(work, on.part), on.copy)
-// 付いている物の根元か、ジョセフィンノットの丸に触れたか。線の上でもあるので、新しく足すより先に見る
+// 付いている物の根元か、ジョセフィンノットの丸か、並んだビーズに触れたか。線の上でもあるので、新しく足すより先に見る
 fn footNear(work: Tatting, on: OnLine, p: Point) -> number[]:
   let home = unshifted(shiftAt(work, on), p)
-  partOf(work, on.part).map(q => [on.run, on.run + 1].filter(n => n > 0 && n <= q.trims.length && n != turnOf(q) && apart(seatOf(q, n).at, home) < 0.6 || isOnKnot(q, n, home))).flat()
+  partOf(work, on.part).map(q => [on.run, on.run + 1].filter(n => n > 0 && n <= q.trims.length && n != turnOf(q) && isOnTrim(q.trims.at(n - 1) ?? trimOf(TrimKind.Normal), seatOf(q, n), home))).flat()
 // 付けるピコのそばに、ほかの部品か、となりの模様のピコがあれば、付けたピコがそのままつながる
 fn pickedOn(work: Tatting, reach: Reach, kind: TrimKind, on: OnLine) -> LacePlan:
   let s = shiftAt(work, on)
   let tip = partOf(work, on.part).map(q => shifted(s, tipOf(seated(pickedPart(q, on.run, on.share, trimOf(kind))), on.run + 1))).at(0) ?? origin()
   LacePlan.AddTrim(on, !isPicot(kind) ? [] : knotNear(reach.knots.filter(k => k.isPicot && !(k.part == on.part && k.copy == on.copy)), tip, 1.3))
-fn isOnKnot(part: Part, place: number, p: Point) -> bool = part.trims.slice(max(0, place - 1), place).some(t => t.kind == TrimKind.Josephine) && apart(moved(seatOf(part, place).at, seatOf(part, place).out, 0.5, 0), p) < 0.6
+fn isOnTrim(trim: Trim, seat: Seat, p: Point) -> bool:
+  let long = trim.kind == TrimKind.Bead ? coreReach(trim) : 0
+  apart(seat.at, p) < 0.6 || trim.kind == TrimKind.Josephine && apart(moved(seat.at, seat.out, 0.5, 0), p) < 0.6 || long > 0 && offLine(moved(seat.at, seat.out, 0, long), moved(seat.at, seat.out, 0, -1 * long), p) < 0.45
 fn withTrimOn(work: Tatting, on: OnLine, near: Knot[], kind: TrimKind) -> Tatting:
   let next = withTrim(work, on.part, on.run, on.share, trimOf(kind))
   let lap = lapOf(work, on.part)

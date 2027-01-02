@@ -76,7 +76,8 @@ component HookInk(ghost: Ghost, wide: number, tall: number, color: string, width
           stroke-width=width
           stroke-linecap="round"
           stroke-linejoin="round"
-      path d=ghost.dots fill=color fill-opacity=opacity
+      for part, i in inkParts(ghost.dots) key=i:
+        path d=part fill=color fill-opacity=opacity
 
 // 目や線を、図の上から色で重ねる
 component Traced(ghost: Ghost, sheet: Plane, color: string, thick: number = 1.8):
