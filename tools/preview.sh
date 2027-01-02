@@ -2,7 +2,7 @@
 # Linux の Exact で画面を映して、画像に撮る。
 #   tools/preview.sh build                 アプリを作り直す
 #   tools/preview.sh shot URL OUT [操作…]  URL を開き、操作をしてから撮る
-# 作り直す時の DARK=1 は暗い画面、SIZE=820x1180 は縦向き。撮る時も同じ SIZE を渡す。
+# 撮る時の DARK=1 は暗い画面、SIZE=820x1180 は縦向き。
 # DATA=フォルダー を渡すと、作品のファイルをそこに残す。同じフォルダーでもう一度撮れば、開き直した時を確かめられる。
 # 操作は xdotool の引数を1つの文字列で渡す。例: "mousemove 600 400 click 1"（座標は、枠のぶん右へ4、下へ51 ずれる）
 # Linux 版が断る所は、写しを書き換えて避ける。見た目の確認だけに使い、iPad 版とは別に扱う。
@@ -23,25 +23,13 @@ case $1 in
     cp -r "$here/app/." "$work/app/"
     # Linux 版は、影を描けない
     swap ui/controls.contract '  box-shadow="0 2px 10px rgb(0 0 0 / 0.10)"' ''
-    # Linux 版は、キーボードの組み合わせと、自作の部品を一緒に使えない
-    sed -i -E 's/ aria-keyshortcuts=(keys|"[^"]*")//' "$work"/app/*/*.contract
     # 端の動きを後回しにする印は、iPad 版だけにある
     sed -i 's/ -exact-defer-system-gestures="bottom"//' "$work"/app/screens/*.contract
-    # 長く触れた時の名前は、置いてある部品では組み立てられない
-    sed -i -E 's/ contextmenu=tell\((say|name)\)//' "$work"/app/ui/*.contract
-    # Linux 版は、動きを付けられない。色を付けたままにする
-    swap screens/editor.contract 'opacity=(screen.prefersReducedMotion ? 0.16 : 0)
-                    animation="fade-out 500ms ease-out"' 'opacity=0.16'
-    # Linux 版は、窓の大きさを聞けない。画像と同じ大きさだと答えておく
-    for file in screens/editor screens/crochet screens/tatting ui/frame ui/palette; do
-      swap "$file.contract" 'resource screen = exactViewport() as shape Screen' "derive screen = Screen(width=${size%x*}, height=${size#*x}, prefersReducedMotion=false)"
-    done
-    # Linux 版は、時計だけを聞くこともできない。作り直した時刻だと答えておく
-    swap app.contract 'resource clock = exactTime() as shape Clock' "derive clock = Clock(epochAtZero=$(date +%s)000)"
+    # Linux 版の部品は、数と文字しか知らせられない。倍率と場所をまとめて渡す2本指の合図は外す
+    swap modules/pen/module.contract '    event zoomed(pinch: Pinch)' ''
+    sed -i -E '/^ +zoomed=zoom[A-Za-z]*$/d' "$work"/app/screens/editor.contract "$work"/app/ui/frame.contract
     # DOING に、していることを書くと、開いた時からその状態にする。ペンが要る所を撮るため
     if [ -n "${DOING:-}" ]; then sed -i "1i use { At, Block, Side } from \"./chart/shape.contract\"" "$work/app/app.contract"; swap app.contract "firstViewing(openId, chart.id, Doing.Drawing)" "firstViewing(openId, chart.id, $DOING)"; fi
-    # DARK=1 なら、暗い画面の色だけで作る
-    if [ -n "${DARK:-}" ]; then sed -i -E 's/light-dark\([^,]+, *([^)]+)\)/light-dark(\1, \1)/' "$work/app/app.forma"; fi
     cd "$work/app" && CARGO_PROFILE_DEV_OPT_LEVEL=${CARGO_PROFILE_DEV_OPT_LEVEL:-2} exact dev linux --once | sed -n 's/^Run //p' > "$work/program"
     cat "$work/program" ;;
   shot)
@@ -51,7 +39,7 @@ case $1 in
     # GTK の窓は、枠と題名のぶんだけ大きい
     Xvfb "$display" -screen 0 "$((wide + 8))x$((high + 55))x24" >/dev/null 2>&1 & screen=$!
     trap 'kill $app $screen 2>/dev/null || true' EXIT
-    export DISPLAY=$display GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none XDG_DATA_HOME=${DATA:-$(mktemp -d)} GTK_THEME=${THEME:-Adwaita}
+    export DISPLAY=$display GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none XDG_DATA_HOME=${DATA:-$(mktemp -d)} GTK_THEME=Adwaita${DARK:+:dark}
     sleep 1
     dbus-run-session "$(cat "$work/program")" --url "$url" > "$XDG_DATA_HOME/app.log" 2>&1 & app=$!
     # 小さい画面では、最初の窓も画面の大きさまで縮む

@@ -101,7 +101,7 @@ fn areNext(right: HookStitch, left: HookStitch, total: number, isRound: bool) ->
 
 // 1周を目数で等分し、分けた1つずつの真ん中に目を置く。2目編み入れた目は、すくった目の両がわへ同じだけ開く
 fn laidAround(row: HookRow, below: HookRow, made: number[]) -> HookRow:
-  // 目の間で占める幅。飾りの輪だけは、鎖の数より狭い
+  // 目の間で占める幅。飾りの輪だけは、鎖の数より狭い。円では、輪どうしが重ならないように1目ぶん空ける
   let room = row.stitches.map((s, i) => isLoop(row, i, below.loops.length, true) ? 1 : made.at(i) ?? 0)
   let starts = totalsBefore(room)
   let total = max(1, sum(room))
@@ -168,7 +168,7 @@ fn hungLoops(stitch: HookStitch, count: number, before: HookStitch?, after: Hook
 fn acrossOf(row: HookRow, posts: HookStitch[], made: number[], order: number[], below: HookRow) -> number[]:
   let places = posts.map((s, k) => k)
   // となりの目までの、いちばん狭い間。あいだの鎖の分だけ空ける
-  let between = totalsBefore(row.stitches.map((s, i) => isLoop(row, i, 0, false) ? 1 : slackOf(s.symbol)))
+  let between = totalsBefore(row.stitches.map((s, i) => isLoop(row, i, 0, false) ? 0 : slackOf(s.symbol)))
   let slackBefore = row.stitches.map((s, i) => isPost(s) ? [between.at(i) ?? 0] : []).flat()
   let widths = places.map(k => k == 0 ? 0 : ((made.at(k) ?? 1) + (made.at(k - 1) ?? 1)) / 2 + 0.6 * min(5, (slackBefore.at(k) ?? 0) - (slackBefore.at(k - 1) ?? 0)))
   let steps = totalsBefore(widths.concat([0])).slice(1)
